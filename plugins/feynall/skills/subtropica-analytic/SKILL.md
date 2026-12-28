@@ -20,17 +20,21 @@ Consult `references/subtropica-api.md` and `references/linear-propagators.md` be
    - Convert `mzv[2] -> Pi^2/6` and `mzv -> Zeta` in post-processing.
 
 ## Workflow
-1. **Translate Master Integrals**: Call `convert_conventions(family_spec_path=..., source_tool="feyncalc", target_tool="subtropica", integrals=...)` to obtain `CenterDot` propagators, kinematic substitutions, and exact sign/normalization metadata.
-2. **Generate Reproducible `.wl` Script**: Call `generate_script(stage="subtropica", workspace_dir=..., spec_path=..., options={"order": K, "method_polys_and_pairs": "Standard", "apply_universal_sign": true, ...})`.
+1. **Fast-Path Canonicalize & Cache Check First**:
+   - Call `pak_canonicalize` to prune scaleless zeros (`0`) and deduplicate symmetric integrals.
+   - Call `mi_cache_lookup(action="lookup", ...)` to check `~/.feynall/mi_cache.sqlite` and any locally indexed read-only `SubTropica/library-bundled/`. If an entry is flagged `early_route_to_amflow: true` (`elliptic` / `Genus >= 1`), skip SubTropica and hand straight to `amflow-numeric`!
+   - Ensure the warm `polymake` daemon is active (`daemon_manage(action="status"|"start")`) to avoid 1.5–4s cold spawns per integrand.
+2. **Translate Master Integrals**: Call `convert_conventions(family_spec_path=..., source_tool="feyncalc", target_tool="subtropica", integrals=...)` to obtain `CenterDot` propagators, kinematic substitutions, and exact sign/normalization metadata.
+3. **Generate Reproducible `.wl` Script**: Call `generate_script(stage="subtropica", workspace_dir=..., spec_path=..., options={"order": K, "method_polys_and_pairs": "Standard", "apply_universal_sign": true, ...})`.
    - Generated script automatically wraps evaluation in `AbsoluteTiming[...]` and exports `05_analytic/master_integrals_analytic.json` with per-order symbolic expressions, `HyperFLINT`/`HyperIntica` engine metadata, and `timing_sec`.
-3. **Execute (Tier A)**:
-   - On **macOS / Linux**, prefer native `polymake` + `HyperFLINT` (3–10× faster).
-   - On **Windows**, confirm `polymake-wsl.cmd` shim is configured (via `feynall-setup`) so `STIntegrate` calls WSL2 `polymake` transparently.
+4. **Execute (Tier A)**:
+   - On **macOS / Linux**, prefer native `HyperFLINT` + warm `polymake` daemon (`accel_profile(action="status")` shows whether `feynall-fast` fork is active).
+   - On **Windows**, confirm `polymake-daemon.cmd` (TCP→WSL2 warm daemon) or `polymake-wsl.cmd` is configured via `feynall-setup`.
    - Launch with `submit_job(stage="subtropica", ...)` (or `wolfram_eval_quick` only for trivial 1-loop library lookups).
-4. **Failure Escalation Playbook**:
+5. **Failure Escalation Playbook**:
    - **`NOLR` (not linearly reducible) / square-root alphabet**: Retry with `"MethodPolysAndPairs" -> "Standard"`, then `"Rationalize" -> True`, then explicit `"Gauge"` scan.
    - **Elliptic / persistent `NOLR` / `SingularContinuationGuard` / uncancelled `delta` / non-sign-coherent $F$ (Glauber)**: Stop analytic escalation cleanly — **never** accept a corrupted branch — and delegate numerical evaluation to **AMFlow 2.0** (`amflow-numeric` skill) or `STNIntegrate`!
-5. **Cross-Check**: Always pair Stage 5a with `amflow-numeric` + `loop-verify-report` (`compare_numeric`) to confirm ≥ 15–30 digits agreement.
+6. **Cross-Check & Persist to Cache**: Always pair Stage 5a with `amflow-numeric` + `loop-verify-report` (`compare_numeric`), then persist verified results via `mi_cache_lookup(action="store", ...)`!
 
 ## Wolfram Official MCP Cooperation
 - **Tier A (`feynall`)**: Strictly required for all `SubTropica`, `HyperFLINT`, `HyperIntica`, and `polymake` execution.

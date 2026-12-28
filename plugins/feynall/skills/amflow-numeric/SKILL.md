@@ -24,17 +24,21 @@ Consult `references/amflow2-api.md` and `references/physical-contours.md` before
 4. **Isolated Kernels**: Run each integral family in a fresh kernel (global `$D0` and `AMFlowInfo` state can leak across families in a shared session).
 
 ## Workflow
-1. **Translate Family & Pick Numeric Point(s)**:
+1. **Fast-Path Deduplicate & Check Cache**:
+   - Call `pak_canonicalize` and `mi_cache_lookup(action="lookup", ...)` first to skip scaleless zeros and reuse cached high-precision numeric evaluations at identical kinematic points.
+   - Accept integrals routed directly from `mi_cache_lookup` (`early_route_to_amflow: true`, e.g., `elliptic` / `Genus >= 1`) without waiting on SubTropica.
+   - Check `accel_profile(action="status")` to verify whether the accelerated `feynall-fast` (`Guns160/AMFlow` OpenMP C++ `desolver`) channel is enabled.
+2. **Translate Family & Pick Numeric Point(s)**:
    - Call `convert_conventions(family_spec_path=..., source_tool="feyncalc", target_tool="amflow", integrals=...)`.
    - For multi-scale integrals, select **at least 2 rational numeric points**: 1 Euclidean point (sanity check) and 1 physical Minkowskian point above threshold (verifies branch cuts & $\pm i0$ prescriptions).
-2. **Generate `.wl` Script**:
+3. **Generate `.wl` Script**:
    - Call `generate_script(stage="amflow", workspace_dir=..., spec_path=..., options={"numeric": {...}, "precision_digits": 30, "target_max_eps_order": K, "recursion_mode": "AMF", "de_solver": "C++"|"MMA"})`.
    - Generated script records `AbsoluteTiming[...]` (`timing_sec`) and writes `05_numeric/master_integrals_numeric.json`.
-3. **Route & Submit Asynchronously (Tier A)**:
+4. **Route & Submit Asynchronously (Tier A)**:
    - On **Windows native**, prefer a remote Linux SSH/Slurm profile or WSL2 Linux Wolfram Engine for AMFlow 2.0's C++ `diffeq_solver` (use `"DESolver" -> "MMA"` locally only for tiny 1-loop / simple 2-loop tests).
    - Preview heavy cluster runs with `submit_job(..., dry_run=true)`, then submit via `submit_job(stage="amflow", ...)`.
    - Poll cleanly via `job_status(workspace_dir, job_id, wait_seconds=20)`, inspect progress via `job_logs`, and pull results via `job_fetch_outputs`.
-4. **Cross-Check**: Pass `05_numeric/master_integrals_numeric.json` directly to `compare_numeric` (`loop-verify-report` skill).
+5. **Cross-Check & Log Telemetry**: Pass `05_numeric/master_integrals_numeric.json` directly to `compare_numeric` (`loop-verify-report` skill), store verified points via `mi_cache_lookup(action="store", ...)`, and view speedup comparisons via `accel_profile(action="telemetry")`.
 
 ## Wolfram Official MCP Cooperation
 - **Tier A (`feynall`)**: Strictly required for all AMFlow execution (never call Wolfram Cloud MCP for AMFlow).

@@ -1,4 +1,4 @@
-"""End-to-end real stdio MCP protocol test starting feynall-mcp and verifying all 14 tools & 4 resources."""
+"""End-to-end real stdio MCP protocol test starting feynall-mcp and verifying all 18 tools & 5 resources."""
 
 from __future__ import annotations
 
@@ -26,11 +26,16 @@ EXPECTED_TOOLS = {
     "job_logs",
     "job_fetch_outputs",
     "job_cancel",
+    "pak_canonicalize",
+    "mi_cache_lookup",
+    "daemon_manage",
+    "accel_profile",
 }
 
 EXPECTED_STATIC_RESOURCES = {
     "feynall://env/capabilities",
     "feynall://profiles",
+    "feynall://accel/status",
 }
 
 EXPECTED_RESOURCE_TEMPLATES = {
@@ -255,11 +260,61 @@ async def test_feynall_mcp_stdio_full_protocol_roundtrip(tmp_path: Path) -> None
             assert len(rep_res["output_files"]) == 3
             assert Path(rep_res["reproduce_script_path"]).exists()
 
-            # 9. Read all 4 MCP resources
+            # 9. Exercise Phase-2 acceleration tools (pak_canonicalize, mi_cache_lookup, daemon_manage, accel_profile)
+            pak_res = _extract_json(
+                await session.call_tool(
+                    "pak_canonicalize",
+                    {
+                        "family_spec_path": str(fam_file),
+                        "integrals": [[1, 0, 1, 1, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0]],
+                        "workspace_dir": str(ws),
+                    },
+                )
+            )
+            assert pak_res["unique_count"] == 1
+            assert pak_res["scaleless_count"] == 1
+            ihash = pak_res["unique_representatives"][0]["pak_integral_hash"]
+
+            st_res = _extract_json(
+                await session.call_tool(
+                    "mi_cache_lookup",
+                    {
+                        "action": "store",
+                        "entry": {
+                            "pak_integral_hash": ihash,
+                            "pak_sector_hash": pak_res["unique_representatives"][0]["pak_sector_hash"],
+                            "family_id": "n11fam",
+                            "indices": [1, 0, 1, 1, 0, 0, 0],
+                            "eps_order": 0,
+                            "analytic_wl": "1/(2*eps^2) + 5/(4*eps) + 11/8 + 5*Pi^2/12",
+                            "verified_digits": 35.0,
+                        },
+                    },
+                )
+            )
+            assert st_res["stored"] is True
+
+            lk_res = _extract_json(
+                await session.call_tool("mi_cache_lookup", {"action": "lookup", "pak_hashes": [ihash]})
+            )
+            assert ihash in lk_res["mi_cache_hits"]
+
+            dm_res = _extract_json(await session.call_tool("daemon_manage", {"action": "status"}))
+            assert dm_res["daemon"] == "polymake"
+
+            ap_res = _extract_json(
+                await session.call_tool("accel_profile", {"action": "configure", "mode": "max", "workspace_dir": str(ws)})
+            )
+            assert ap_res["accel"]["mode"] == "max"
+            assert ap_res["accel"]["subtropica_channel"] == "feynall-fast"
+
+            # 10. Read all 5 MCP resources
             r_cap = await session.read_resource("feynall://env/capabilities")
             assert "host" in r_cap.contents[0].text
             r_prof = await session.read_resource("feynall://profiles")
             assert "local" in r_prof.contents[0].text
+            r_acc = await session.read_resource("feynall://accel/status")
+            assert "fork_registry" in r_acc.contents[0].text
             r_ws = await session.read_resource("feynall://workspace/N11_demo/status")
             assert "N11_demo" in r_ws.contents[0].text
             r_job = await session.read_resource(f"feynall://jobs/{jid}")

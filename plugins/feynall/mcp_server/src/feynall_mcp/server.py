@@ -48,6 +48,22 @@ from feynall_mcp.profiles import (
     save_workspace_routing,
     test_profile_connectivity,
 )
+from feynall_mcp.accel.pak_canon import (
+    MICacheStore,
+    SubTropicaLibraryIndex,
+    canonicalize_family_integrals,
+)
+from feynall_mcp.accel.parallel_orchestrator import TelemetryStore
+from feynall_mcp.accel.polymake_daemon import manage_daemon as _manage_daemon
+from feynall_mcp.accel.upstream_forks import (
+    AccelMode,
+    EngineName,
+    ForkChannel,
+    configure_accel as _configure_accel,
+    get_accel_status as _get_accel_status,
+    install_fork as _install_fork,
+    switch_fork as _switch_fork,
+)
 from feynall_mcp.schemas import ConventionsSpec, ProjectSpec, SCHEMA_REGISTRY
 from feynall_mcp.templates import generate_stage_scripts
 from feynall_mcp.verifier import compare_numeric_files, export_calculation_report
@@ -56,13 +72,13 @@ from feynall_mcp.verifier import compare_numeric_files, export_calculation_repor
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[feynall-mcp] %(levelname)s %(message)s")
 logger = logging.getLogger("feynall_mcp")
 
-# Concise <= 512-char server-level routing instructions (critical for Codex/Claude auto-routing)
+# Concise <= 512-char server-level routing instructions (critical for Codex/Claude/Antigravity auto-routing)
 SERVER_INSTRUCTIONS = (
-    "FeynALL Tier-A local HEP MCP: use for FeynRules, FeynArts, FeynCalc, Kira/FIRE7/Blade IBP, "
-    "SubTropica, AMFlow, WSL2/SSH/Slurm async jobs, convention conversion, and numeric verification. "
-    "Never block on multi-minute runs: use submit_job + job_status + job_fetch_outputs. "
-    "If Wolfram Cloud MCP (Tier B) is connected, use it only for WL docs or fast stateless MZV/PolyLog checks "
-    "(never local HEP packages/files). If Wolfram Local MCP (Tier C, Mma 15+) is connected, use it only for .nb I/O or linting."
+    "FeynALL Tier-A HEP MCP: FeynRules, FeynArts, FeynCalc, Kira/FIRE7/Blade, SubTropica, AMFlow, "
+    "WSL2/SSH/Slurm async jobs, conventions, verification, and 10x accel (pak_canonicalize -> mi_cache_lookup -> "
+    "daemon_manage warm polymake -> accel_profile). Never block on long runs: use submit_job+job_status+job_fetch_outputs. "
+    "Wolfram Cloud MCP (Tier B): WL docs/fast stateless MZV checks only (never local HEP). "
+    "Wolfram Local MCP (Tier C, Mma 15+): .nb I/O or linting only."
 )
 
 assert len(SERVER_INSTRUCTIONS) <= 512, f"SERVER_INSTRUCTIONS too long: {len(SERVER_INSTRUCTIONS)}"
@@ -473,7 +489,180 @@ def job_cancel(
 
 
 # ---------------------------------------------------------------------------
-# Read-Only MCP Resources (4 resources: 2 static + 2 templated)
+# Group C: Phase-2 Acceleration & Cache Tools (4 tools)
+# ---------------------------------------------------------------------------
+
+
+def _load_family_list(spec_path: str, workspace_dir: str | None = None) -> list[dict[str, Any]]:
+    p = Path(spec_path)
+    p = validate_workspace_path(p, workspace_dir, write=False) if workspace_dir else p.expanduser().resolve()
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if "families" in raw and isinstance(raw["families"], list):
+        return raw["families"]
+    if "physics" in raw:
+        phys = raw["physics"]
+        return [
+            {
+                "family_id": phys.get("family_id", raw.get("id", "fam1")),
+                "loops": phys["loops"],
+                "external_momenta": phys.get("external_momenta", []),
+                "conservation": phys.get("conservation", []),
+                "kinematics_wl": phys.get("kinematics_wl", []),
+                "propagators_wl": phys["propagators_wl"],
+            }
+        ]
+    return [raw]
+
+
+@mcp.tool()
+def pak_canonicalize(
+    family_spec_path: str,
+    integrals: list[list[int]],
+    workspace_dir: str | None = None,
+    deduplicate_across_families: bool = False,
+    conventions_key: str = "metric=+---|d=4-2*eps|measure=msbar",
+) -> dict[str, Any]:
+    """Compute exact Symanzik (U,F), prune Lee scaleless zeros, and deduplicate integrals via Alexey Pak canonicalization."""
+    families = _load_family_list(family_spec_path, workspace_dir)
+    if not deduplicate_across_families or len(families) == 1:
+        return canonicalize_family_integrals(families[0], integrals, conventions_key=conventions_key)
+
+    per_family = [canonicalize_family_integrals(fam, integrals, conventions_key=conventions_key) for fam in families]
+    seen_hashes: dict[str, dict[str, Any]] = {}
+    scaleless: list[dict[str, Any]] = []
+    for pf in per_family:
+        scaleless.extend({"family_id": pf["family_id"], **z} for z in pf["scaleless_zeros"])
+        for rep in pf["unique_representatives"]:
+            seen_hashes.setdefault(rep["pak_integral_hash"], {"family_id": pf["family_id"], **rep})
+    return {
+        "families_checked": [pf["family_id"] for pf in per_family],
+        "unique_count": len(seen_hashes),
+        "scaleless_count": len(scaleless),
+        "unique_representatives": list(seen_hashes.values()),
+        "scaleless_zeros": scaleless,
+        "per_family": per_family,
+    }
+
+
+@mcp.tool()
+def mi_cache_lookup(
+    action: Literal["lookup", "store", "stats", "index_library"],
+    pak_hashes: list[str] | None = None,
+    cni_keys: list[str] | None = None,
+    entry: dict[str, Any] | None = None,
+    subtropica_dir: str | None = None,
+    min_eps_order: int | None = None,
+    force_reindex: bool = False,
+) -> dict[str, Any]:
+    """O(1) master-integral SQLite cache and read-only local SubTropica library-bundled index lookup."""
+    cache = MICacheStore()
+    lib_idx = SubTropicaLibraryIndex()
+
+    if action == "stats":
+        return {"mi_cache": cache.stats(), "subtropica_library": lib_idx.stats()}
+
+    if action == "store":
+        if not entry or "pak_integral_hash" not in entry:
+            raise ValueError("entry dict containing 'pak_integral_hash' is required for action='store'")
+        return cache.store(entry)
+
+    if action == "index_library":
+        target_dir = subtropica_dir
+        if not target_dir:
+            st_info = _get_accel_status()["resolved_paths"]["subtropica"]
+            target_dir = st_info.get("path")
+        if not target_dir:
+            raise ValueError("subtropica_dir is required (or install/register SubTropica via accel_profile)")
+        return lib_idx.build_index(target_dir, force=force_reindex)
+
+    if action == "lookup":
+        mi_hits = cache.lookup(pak_hashes or [], min_eps_order=min_eps_order)
+        lib_hits: dict[str, Any] = {}
+        elliptic_routes: list[str] = []
+        for cni in cni_keys or []:
+            hit = lib_idx.lookup_cni(cni, load_compressed_results=True)
+            if hit is not None:
+                lib_hits[cni] = hit
+                if hit.get("early_route_to_amflow"):
+                    elliptic_routes.append(cni)
+        return {
+            "mi_cache_hits": mi_hits,
+            "library_hits": lib_hits,
+            "elliptic_early_routes": elliptic_routes,
+            "hit_count": len(mi_hits) + len(lib_hits),
+        }
+
+    raise ValueError(f"Unsupported mi_cache_lookup action: {action!r}")
+
+
+@mcp.tool()
+def daemon_manage(
+    action: Literal["status", "start", "stop", "restart", "benchmark", "install_shim"],
+    daemon: Literal["polymake"] = "polymake",
+    workers: int = 2,
+    transport: Literal["unix", "tcp"] = "unix",
+    wsl_distro: str | None = None,
+    backend: Literal["auto", "polymake", "perl_mock"] = "auto",
+) -> dict[str, Any]:
+    """Manage the persistent warm polymake worker daemon, SQLite tropical cache, drop-in shim, and cold-vs-warm benchmark."""
+    return _manage_daemon(
+        action=action,
+        daemon=daemon,
+        workers=workers,
+        transport=transport,
+        wsl_distro=wsl_distro,
+        backend=backend,
+    )
+
+
+@mcp.tool()
+def accel_profile(
+    action: Literal["status", "configure", "install_fork", "switch_fork", "telemetry"],
+    mode: AccelMode | None = None,
+    overrides: dict[str, Any] | None = None,
+    engine: EngineName | None = None,
+    channel: ForkChannel = "feynall-fast",
+    subtropica_channel: ForkChannel | None = None,
+    amflow_channel: ForkChannel | None = None,
+    local_source_path: str | None = None,
+    commit_pin: str | None = None,
+    dry_run: bool = False,
+    benchmark_id: str | None = None,
+    workspace_dir: str | None = None,
+) -> dict[str, Any]:
+    """Configure Phase-2 acceleration modes, install/switch upstream vs Guns160 fast forks, and inspect speedup telemetry."""
+    if action == "status":
+        return {
+            **_get_accel_status(workspace_dir),
+            "mi_cache": MICacheStore().stats(),
+            "daemon": _manage_daemon(action="status"),
+            "telemetry": TelemetryStore().speedup_summary(benchmark_id),
+        }
+    if action == "configure":
+        return _configure_accel(mode=mode, overrides=overrides, workspace_dir=workspace_dir)
+    if action == "install_fork":
+        if engine is None:
+            raise ValueError("engine ('subtropica' or 'amflow') is required for action='install_fork'")
+        return _install_fork(
+            engine=engine,
+            channel=channel,
+            commit_pin=commit_pin,
+            local_source_path=local_source_path,
+            dry_run=dry_run,
+        )
+    if action == "switch_fork":
+        return _switch_fork(
+            subtropica_channel=subtropica_channel,
+            amflow_channel=amflow_channel,
+            workspace_dir=workspace_dir,
+        )
+    if action == "telemetry":
+        return TelemetryStore().speedup_summary(benchmark_id)
+    raise ValueError(f"Unsupported accel_profile action: {action!r}")
+
+
+# ---------------------------------------------------------------------------
+# Read-Only MCP Resources (5 resources: 3 static + 2 templated)
 # ---------------------------------------------------------------------------
 
 
@@ -487,6 +676,19 @@ def resource_env_capabilities() -> str:
 def resource_profiles() -> str:
     """Active FeynALL execution profiles and per-stage routing table."""
     return json.dumps(load_profiles(), indent=2, ensure_ascii=False)
+
+
+@mcp.resource("feynall://accel/status", mime_type="application/json")
+def resource_accel_status() -> str:
+    """Live snapshot of Phase-2 acceleration channels, warm polymake daemon, caches, and speedup telemetry."""
+    payload = {
+        **_get_accel_status(),
+        "mi_cache": MICacheStore().stats(),
+        "subtropica_library": SubTropicaLibraryIndex().stats(),
+        "daemon": _manage_daemon(action="status"),
+        "telemetry": TelemetryStore().speedup_summary(),
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False)
 
 
 @mcp.resource("feynall://workspace/{id}/status", mime_type="application/json")

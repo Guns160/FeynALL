@@ -14,11 +14,16 @@ Consult `references/pipeline-contracts.md` for full JSON schemas and `references
 - **Stage 2 — Diagrams (`feynarts-feyncalc`)**: Generate `02_diagrams/diagrams_manifest.json`, diagram images (PNG/PDF), and selected amplitudes (`amp_*.m`).
 - **Stage 3 — Algebra & Family (`feynarts-feyncalc`)**: Run FeynCalc 10.x traces, forward/on-shell kinematics, `ApartFF` + `FCLoopFindTopologies`, and emit `03_amplitude/amplitude_family.json`. Validate via `spec_validate(schema_type="amplitude_family", ...)`.
 - **Stage 4 — IBP Reduction (`ibp-reduction`)**: Translate propagators via `convert_conventions`, run Kira/FIRE7/Blade asynchronously (`submit_job` → `job_status` → `job_fetch_outputs`), and produce `04_ibp/ibp_reduction.json`.
+- **Stage 4.5 — Fast-Path Canonicalization, Pruning & O(1) Cache (Automatic)**:
+  - Run `pak_canonicalize(family_spec_path="03_amplitude/amplitude_family.json", integrals=..., deduplicate_across_families=true)` to prune exact Lee-criterion scaleless zeros (`0`) and deduplicate symmetric master integrals across diagrams.
+  - Run `mi_cache_lookup(action="lookup", pak_hashes=..., cni_keys=...)` to return verified cached/library hits in <1 ms and immediately route known `elliptic` / `Genus >= 1` topologies straight to AMFlow (skipping hopeless SubTropica LR search).
+  - Ensure the warm `polymake` worker pool is running via `daemon_manage(action="status"|"start")` before launching SubTropica.
 - **Stage 5 — Parallel Analytic + Numeric Evaluation (`subtropica-analytic` + `amflow-numeric`)**:
-  - Launch **SubTropica** (analytic) and **AMFlow 1.x/2.0** (30+ digit independent numeric cross-check) **concurrently** using `submit_job`!
+  - Launch **SubTropica** (analytic, backed by warm `polymake` daemon + `feynall-fast` fork when enabled) and **AMFlow 1.x/2.0** (30+ digit independent numeric cross-check) **concurrently** using `submit_job`!
   - Always translate via `convert_conventions` so SubTropica's universal `(-1)^Total[a]` sign, AMFlow's `e^{L γ_E ε}` factor, AMFlow's `epsorder = K + 2L + 2` headroom, and `"RecursionMode" -> "AMF"` physical-region guard are enforced automatically.
-- **Stage 6 — Verify & Export (`loop-verify-report`)**:
+- **Stage 6 — Verify, Cache & Export (`loop-verify-report`)**:
   - Call `compare_numeric` to verify order-by-order agreement (target ≥ 15–30 digits across ≥ 2 kinematic points when multi-scale).
+  - Store newly verified master integrals into `~/.feynall/mi_cache.sqlite` via `mi_cache_lookup(action="store", ...)` and inspect measured speedup telemetry via `accel_profile(action="telemetry")`.
   - Call `export_report(formats=["latex", "markdown", "mathematica_bundle"])` to emit `.tex`, `.md`, `verification_report.json`, and standalone `reproduce_in_mathematica.wl`.
 
 ## Execution & Routing Rules

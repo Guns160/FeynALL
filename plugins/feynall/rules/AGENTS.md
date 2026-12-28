@@ -2,27 +2,24 @@
 
 Follow these invariants on every multi-loop Feynman diagram calculation handled by FeynALL.
 
-## 1. Six-Stage Pipeline & Reproducibility
-- Maintain the canonical 6-stage layout (`01_model/`, `02_diagrams/`, `03_amplitude/`, `04_ibp/`, `05_analytic/`, `05_numeric/`, `06_report/`) with `project.json` as the sole convention authority.
-- Validate every stage JSON contract via `spec_validate` before launching downstream compute.
-- Always generate standalone, human-readable `.wl` / YAML scripts via `generate_script` (never ad-hoc hidden state) so every calculation reproduces identically in desktop Mathematica.
-- For multi-minute/multi-hour IBP, SubTropica, or AMFlow jobs, ALWAYS use the non-blocking async tools (`submit_job`, `job_status`, `job_logs`, `job_fetch_outputs`, `job_cancel`); never block a synchronous call for long runs.
+## 1. Six-Stage Pipeline & 10x Fast Path
+- Maintain the canonical 6-stage layout (`01_model/`..`06_report/`) with `project.json` as convention authority; validate JSON contracts via `spec_validate` before compute.
+- Always generate standalone `.wl`/YAML scripts via `generate_script` so runs reproduce in desktop Mathematica.
+- Before Stage 5, ALWAYS run the fast path: `pak_canonicalize` (prune Lee scaleless zeros + deduplicate isomorphic MIs) → `mi_cache_lookup` (O(1) MI cache + read-only local SubTropica library hit; skip SubTropica on `elliptic`/`Genus >= 1` and route straight to AMFlow) → warm `daemon_manage(action="start")` for `polymake` → concurrent Stage 5a/5b `submit_job` overlap.
+- Use non-blocking async tools (`submit_job`, `job_status`, `job_logs`, `job_fetch_outputs`, `job_cancel`) for all multi-minute/multi-hour IBP, SubTropica, and AMFlow jobs.
 
 ## 2. Physics Convention Guards (Mandatory)
-- **Canonical default**: metric `(+,-,-,-)`, $d = 4 - 2\epsilon$, Minkowski propagators $q^2 - m^2 + i0$, $\overline{\text{MS}}$ loop measure $e^{L\gamma_E\epsilon}\prod_{l=1}^L \int \frac{d^d k_l}{i\pi^{d/2}}$.
-- **QFT-to-target factor**: $\prod_{l=1}^L \int \frac{d^d k_l}{(2\pi)^d} = \frac{i^L e^{-L\gamma_E\epsilon}}{(4\pi)^{Ld/2}} \left[e^{L\gamma_E\epsilon}\prod_{l=1}^L\int\frac{d^d k_l}{i\pi^{d/2}}\right]$ (watch $i^2 = -1$ at two loops).
-- **FeynCalc `SFAD` mass sign**: `SFAD[{{q, 0}, {m^2, 1}, n}]` auto-subtracts `m^2`; internal `StandardPropagatorDenominator` adds `-m^2`. Always use `convert_conventions` instead of hand-translating.
-- **SubTropica Form 2 universal sign theorem**: Raw `STIntegrate` Form 2 (`"Normalization" -> Automatic`) omits $(-1)^{\sum_i \nu_i}$. Multiply by `(-1)^Total[a]` unless denominators were pre-negated or a paper-specific `"Normalization"` already absorbs the sign. Always bind `eps = SubTropica`eps`, pass `"LoopMomenta"` explicitly, use `CenterDot`, and set `"MethodPolysAndPairs" -> "Standard"` for linear/eikonal propagators.
-- **AMFlow `epsorder` headroom & `RecursionMode` guard**:
-  - To match coefficients up to $\epsilon^K$ at $L$ loops, ALWAYS pass `epsorder = K + 2*L + 2` (2-order edge headroom), multiply the full padded series by $e^{L\gamma_E\epsilon}$, and truncate to $\epsilon^K$ only afterward.
-  - ALWAYS enforce `"RecursionMode" -> "AMF"` whenever any kinematic invariant is timelike/physical ($p^2 > 0$, $s > s_{\text{th}}$) or linear propagators are present; `"FT"` is strictly Euclidean-only.
-  - `Length[AMFlowInfo["Prescription"]] == Length[Loop]`; `Length[AMFlowInfo["Cut"]] == Length[Propagator]`.
+- **Canonical default**: metric `(+,-,-,-)`, $d = 4 - 2\epsilon$, Minkowski propagators $q^2 - m^2 + i0$, $\overline{\text{MS}}$ measure $e^{L\gamma_E\epsilon}\prod_{l=1}^L \int \frac{d^d k_l}{i\pi^{d/2}}$.
+- **QFT factor**: $\prod_{l=1}^L \int \frac{d^d k_l}{(2\pi)^d} = \frac{i^L e^{-L\gamma_E\epsilon}}{(4\pi)^{Ld/2}} \int_L^{\overline{\text{MS}}}$ (watch $i^2 = -1$ at 2 loops).
+- **FeynCalc `SFAD`**: `SFAD[{{q,0},{m^2,1},n}]` auto-subtracts `m^2`; internal `StandardPropagatorDenominator` adds `-m^2`. Always use `convert_conventions`.
+- **SubTropica Form 2 universal sign**: Raw `STIntegrate` Form 2 (`"Normalization" -> Automatic`) omits $(-1)^{\sum_i \nu_i}$. Multiply by `(-1)^Total[a]` unless pre-negated/custom-normalized. Always bind `eps = SubTropica`eps`, pass `"LoopMomenta"` explicitly, use `CenterDot`, and set `"MethodPolysAndPairs" -> "Standard"` for linear propagators.
+- **AMFlow headroom & `RecursionMode`**: ALWAYS set `epsorder = K + 2*L + 2`, multiply full padded series by $e^{L\gamma_E\epsilon}$ BEFORE truncating to $\epsilon^K$, and enforce `"RecursionMode" -> "AMF"` on physical/timelike invariants ($p^2>0, s>s_{\text{th}}$) or linear propagators (`"FT"` is Euclidean-only). `Length[Prescription] == Length[Loop]`; `Length[Cut] == Length[Propagator]`.
 
 ## 3. Cross-OS Safety
-- **Windows non-ASCII paths**: Encode non-ASCII strings inside `.wl` with `\:xxxx` 7-bit ASCII escapes + `$CharacterEncoding = "UTF-8";` and stage `polymake`/Kira/FIRE7 inside ASCII scratch directories (WSL2 native ext4, never `/mnt/*` for Kira/FIRE databases).
-- **macOS Apple Silicon (`arm64`)**: Run `env_doctor(mode="verify")` before Kira reductions; block unpatched Kira 3.1 `mod_mul` (`long double` 53-bit truncation bug).
+- **Windows non-ASCII paths**: Emit `\:xxxx` 7-bit ASCII escapes + `$CharacterEncoding = "UTF-8";` in `.wl` and stage `polymake`/Kira/FIRE7 in ASCII scratch (WSL2 native ext4, never `/mnt/*` for Kira/FIRE DBs).
+- **macOS Apple Silicon (`arm64`)**: Run `env_doctor(mode="verify")` before Kira; block unpatched Kira 3.1 (`long double` 53-bit `mod_mul` bug).
 
 ## 4. Three-Tier Wolfram MCP Cooperation
-- **Tier A (`feynall` local MCP)**: Primary engine for ALL HEP packages (`FeynRules`, `FeynArts`, `FeynCalc`, `Kira`, `FIRE`, `Blade`, `SubTropica`, `AMFlow`), local files, WSL2, and SSH/Slurm jobs (Mathematica 12.1–15+).
-- **Tier B (Wolfram Cloud MCP, if connected)**: Use ONLY for stateless WL syntax/doc lookup (`WolframContext`), quick (<60s) PolyLog/MZV numerical evaluation, or algebraic sanity checks. NEVER call Tier B for local files, third-party HEP packages, or unpublished/private Lagrangians without user consent.
-- **Tier C (Wolfram Local MCP `Wolfram/AgentTools`, optional Mathematica 15+)**: Use for `.nb` notebook I/O (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, `TestReport`, and interactive debugging — never as a substitute for Tier A reproducible batch `.wl` scripts.
+- **Tier A (`feynall` local MCP)**: Primary engine for ALL HEP packages, local files, WSL2, SSH/Slurm, and 10x acceleration (Mathematica 12.1–15+).
+- **Tier B (Wolfram Cloud MCP, if connected)**: Stateless WL syntax lookup (`WolframContext`) and quick (<60s) PolyLog/MZV sanity checks ONLY. Never send local HEP packages or unpublished models without user consent.
+- **Tier C (Wolfram Local MCP `Wolfram/AgentTools`, optional Mathematica 15+)**: `.nb` notebook I/O (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, `TestReport` — never replaces Tier A batch `.wl` reproducibility.
