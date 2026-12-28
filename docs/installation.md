@@ -9,15 +9,20 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
 - **macOS / Linux**:
   ```bash
   bash scripts/setup_deps.sh --profile full --dry-run   # preview what is found vs missing
-  bash scripts/setup_deps.sh --profile full             # install only missing tools (or --profile minimal)
+  bash scripts/setup_deps.sh --profile full --with-wl   # install only missing tools (fault-tolerant)
   ```
+  > **macOS 26/27 (Apple Clang 21 / libc++ 21) note**: `polymake` and `mpsolve` are no longer in Homebrew core, and upstream `polymake 4.15` does not compile under Apple Clang 21 / libc++ 21. `setup_deps.sh` automatically builds `mpsolve` from source (`~/.local/bin/mpsolve`), builds HyperFLINT (`hyperflint-cli` + `hyperflint_librarylink` with Homebrew `libomp`/`mimalloc`/static `libflint.a`) and AMFlow `desolver` with Apple Clang + `libomp`, and never aborts if `polymake` is skipped. To build `polymake 4.15` natively on macOS 26/27 via Homebrew `gcc` or `llvm@19` (with automatic `support/configure.pl` `-iwithsysroot` & GCC 14 `lrs` patches):
+  > ```bash
+  > bash scripts/build_polymake_macos.sh --yes
+  > ```
 - **Windows 10/11 (PowerShell)**:
   ```powershell
   powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full -DryRun
   powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full
   ```
-- **Mathematica / Wolfram Packages Only** (`FeynArts`, `FeynCalc`, `FeynRules`, `SubTropica`, `AMFlow` — checks `$UserBaseDirectory/Applications` and skips existing packages):
+- **Mathematica / Wolfram Packages Only** (`FeynArts`, `FeynCalc`, `FeynHelpers`, `FeynRules`, `SubTropica`, `AMFlow` — checks `$UserBaseDirectory/Applications`, skips existing packages, and falls back to `git clone` if Mathematica's `Import` hits proxy/503 errors):
   ```bash
+  FEYNALL_WL_DRY_RUN=1 wolframscript -file scripts/install_wl_packages.wl dry-run
   wolframscript -file scripts/install_wl_packages.wl
   ```
 

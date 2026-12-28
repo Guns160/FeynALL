@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "feynall-mcp"
-version = "0.2.1"
+version = "0.2.2"
 description = "Cross-OS local MCP server for FeynALL multi-loop Feynman diagram calculations (FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade, SubTropica, AMFlow)."
 requires-python = ">=3.10"
 license = { text = "MIT" }

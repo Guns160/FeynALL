@@ -3,7 +3,8 @@
 # FeynALL Smart Incremental Dependency Installer (macOS / Linux / WSL2)
 #
 # Zero Docker required! Detects everything already installed on the machine
-# and ONLY installs missing components.
+# and ONLY installs missing components. Individual component failures are
+# collected and summarized at the end instead of aborting independent steps.
 #
 # Usage:
 #   ./scripts/setup_deps.sh --dry-run                 # Inspect what is found vs missing
@@ -12,6 +13,7 @@
 #   ./scripts/setup_deps.sh --profile analytic --yes  # Add polymake + Guns160/SubTropica + HyperFLINT
 #   ./scripts/setup_deps.sh --profile full --yes      # Full 10x+ stack (+ Guns160/AMFlow desolver)
 #   ./scripts/setup_deps.sh --with-wl                 # Also check/install Mathematica packages via wolframscript
+#   ./scripts/setup_deps.sh --build-polymake          # Force patched macOS source build of polymake 4.15
 # ==============================================================================
 
 set -euo pipefail
@@ -20,13 +22,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 MCP_DIR="${REPO_ROOT}/plugins/feynall/mcp_server"
 ENGINES_DIR="${FEYNALL_ENGINES_DIR:-${HOME}/.feynall/engines}"
+SRC_BASE="${FEYNALL_SRC_DIR:-${HOME}/.feynall/src}"
 
-PROFILE="full"       # minimal | analytic | full
+PROFILE="full"          # minimal | analytic | full
 DRY_RUN=0
 ASSUME_YES=0
 WITH_WL=0
 KEEP_BUILD=0
-CHANNEL="feynall-fast" # feynall-fast | upstream
+BUILD_POLYMAKE=0
+CHANNEL="feynall-fast"  # feynall-fast | upstream
 
 SUBTROPICA_REPO_FAST="https://github.com/Guns160/SubTropica.git"
 SUBTROPICA_BRANCH_FAST="feat/feynall-10x-accel"
@@ -36,6 +40,9 @@ AMFLOW_REPO_FAST="https://github.com/Guns160/AMFlow.git"
 AMFLOW_BRANCH_FAST="feat/feynall-10x-accel"
 AMFLOW_REPO_UPSTREAM="https://gitlab.com/multiloop-pku/amflow.git"
 
+MPSOLVE_REPO="https://github.com/robol/MPSolve.git"
+MPSOLVE_TAG="3.2.1"
+
 usage() {
   cat <<'EOF'
 FeynALL Incremental Dependency Installer (macOS / Linux / WSL2 — Zero Docker)
@@ -43,15 +50,16 @@ FeynALL Incremental Dependency Installer (macOS / Linux / WSL2 — Zero Docker)
 Options:
   --profile <minimal|analytic|full>
         minimal  : uv + feynall-mcp Python environment only (~95 MB)
-        analytic : minimal + polymake + SubTropica (HyperFLINT)
+        analytic : minimal + polymake + SubTropica (HyperFLINT CLI & LibraryLink)
         full     : analytic + AMFlow 2.0 C++ desolver deps & binary (default)
   --channel <feynall-fast|upstream>
         Which SubTropica/AMFlow source to install if missing (default: feynall-fast)
-  --with-wl     Also invoke scripts/install_wl_packages.wl if wolframscript is found
-  --dry-run     Detect installed vs missing components without modifying the system
-  --yes, -y     Skip confirmation prompts
-  --keep-build  Keep CMake/make intermediate build objects after compiling binaries
-  --help, -h    Show this help
+  --with-wl         Also invoke scripts/install_wl_packages.wl if wolframscript is found
+  --build-polymake  On macOS, build polymake 4.15 from patched source via build_polymake_macos.sh
+  --dry-run         Detect installed vs missing components without modifying the system
+  --yes, -y         Skip confirmation prompts
+  --keep-build      Keep CMake/make intermediate build objects after compiling binaries
+  --help, -h        Show this help
 EOF
 }
 
@@ -67,6 +75,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --with-wl)
       WITH_WL=1
+      shift
+      ;;
+    --build-polymake)
+      BUILD_POLYMAKE=1
       shift
       ;;
     --dry-run)
@@ -114,24 +126,32 @@ esac
 # ------------------------------------------------------------------------------
 OS_RAW="$(uname -s)"
 ARCH_RAW="$(uname -m)"
+DARWIN_MAJOR=0
 IS_WSL=0
-if [[ "${OS_RAW}" == "Linux" ]] && grep -qiE "(microsoft|wsl)" /proc/version 2>/dev/null; then
+if [[ "${OS_RAW}" == "Darwin" ]]; then
+  DARWIN_MAJOR="$(uname -r | cut -d. -f1)"
+elif [[ "${OS_RAW}" == "Linux" ]] && grep -qiE "(microsoft|wsl)" /proc/version 2>/dev/null; then
   IS_WSL=1
 fi
 
-# Ensure Homebrew paths on macOS GUI shells
+# Ensure Homebrew & user-local paths on macOS/Linux GUI shells
 if [[ "${OS_RAW}" == "Darwin" ]]; then
   for p in /opt/homebrew/bin /opt/homebrew/sbin /usr/local/bin; do
     [[ -d "${p}" ]] && [[ ":${PATH}:" != *":${p}:"* ]] && export PATH="${p}:${PATH}"
   done
 fi
-for p in "${HOME}/.local/bin" "${HOME}/.cargo/bin"; do
+for p in "${HOME}/.feynall/bin" "${HOME}/.local/bin" "${HOME}/.cargo/bin"; do
   [[ -d "${p}" ]] && [[ ":${PATH}:" != *":${p}:"* ]] && export PATH="${p}:${PATH}"
 done
 
 PKG_MGR="none"
+BREW_PREFIX=""
 if [[ "${OS_RAW}" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
   PKG_MGR="brew"
+  BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"
+  if [[ -z "${BREW_PREFIX}" ]]; then
+    [[ "${ARCH_RAW}" == "arm64" ]] && BREW_PREFIX="/opt/homebrew" || BREW_PREFIX="/usr/local"
+  fi
 elif command -v apt-get >/dev/null 2>&1; then
   PKG_MGR="apt"
 elif command -v dnf >/dev/null 2>&1; then
@@ -148,9 +168,36 @@ elif [[ "${OS_RAW}" == "Darwin" ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 2. Smart Probe Helpers (Detect Existing Installations First!)
+# 2. Smart Probe & Fault-Tolerant Reporting Helpers
 # ------------------------------------------------------------------------------
+SUCCEEDED_STEPS=()
+SKIPPED_STEPS=()
+FAILED_STEPS=()
+
+record_ok()   { SUCCEEDED_STEPS+=("$1"); }
+record_skip() { SKIPPED_STEPS+=("$1"); }
+record_fail() { FAILED_STEPS+=("$1"); echo "ERROR: $1" >&2; }
+
 has_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+brew_safe_install() {
+  local pkg="$1"
+  if brew list --formula "${pkg}" >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! brew info --formula "${pkg}" >/dev/null 2>&1; then
+    record_skip "Homebrew formula '${pkg}' is unavailable in configured taps"
+    return 1
+  fi
+  echo "==> Installing Homebrew package: ${pkg} (with cleanup/auto-update disabled)..."
+  if HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install "${pkg}"; then
+    record_ok "brew:${pkg}"
+    return 0
+  else
+    record_fail "brew install ${pkg} failed (check Xcode CLT / macOS compatibility)"
+    return 1
+  fi
+}
 
 find_wolframscript() {
   if [[ -n "${FEYNALL_WOLFRAMSCRIPT:-}" && -x "${FEYNALL_WOLFRAMSCRIPT}" ]]; then
@@ -182,17 +229,68 @@ find_wolframscript() {
   return 1
 }
 
+find_wolfram_include_dir() {
+  if [[ -n "${WOLFRAM_LIBRARY_INCLUDE_DIR:-}" && -f "${WOLFRAM_LIBRARY_INCLUDE_DIR}/WolframLibrary.h" ]]; then
+    echo "${WOLFRAM_LIBRARY_INCLUDE_DIR}"
+    return 0
+  fi
+  local cand
+  for cand in \
+    "/Applications/Wolfram.app/Contents/SystemFiles/IncludeFiles/C" \
+    "/Applications/Mathematica.app/Contents/SystemFiles/IncludeFiles/C" \
+    "${HOME}/Applications/Wolfram.app/Contents/SystemFiles/IncludeFiles/C" \
+    "${HOME}/Applications/Mathematica.app/Contents/SystemFiles/IncludeFiles/C" \
+    /usr/local/Wolfram/Wolfram/*/SystemFiles/IncludeFiles/C \
+    /usr/local/Wolfram/Mathematica/*/SystemFiles/IncludeFiles/C \
+    /opt/Wolfram/WolframEngine/*/SystemFiles/IncludeFiles/C; do
+    if [[ -f "${cand}/WolframLibrary.h" ]]; then
+      echo "${cand}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 has_header() {
   local hdr="$1"
   for dir in /usr/include /usr/local/include /opt/homebrew/include "/usr/include/${ARCH_RAW}-linux-gnu"; do
     [[ -f "${dir}/${hdr}" ]] && return 0
   done
-  # Homebrew kegs (e.g. flint, gmp, mpfr, libmpc, yaml-cpp, boost)
-  if [[ "${PKG_MGR}" == "brew" ]]; then
-    local bp
-    bp="$(brew --prefix 2>/dev/null || true)"
-    [[ -n "${bp}" && -f "${bp}/include/${hdr}" ]] && return 0
+  if [[ -n "${BREW_PREFIX}" ]]; then
+    [[ -f "${BREW_PREFIX}/include/${hdr}" ]] && return 0
+    # Check keg-only formulae such as libomp
+    local opt_dir
+    for opt_dir in "${BREW_PREFIX}"/opt/*/include; do
+      [[ -f "${opt_dir}/${hdr}" ]] && return 0
+    done
   fi
+  return 1
+}
+
+has_brew_libomp() {
+  local lp
+  lp="$(brew --prefix libomp 2>/dev/null || true)"
+  [[ -n "${lp}" && -f "${lp}/include/omp.h" && -f "${lp}/lib/libomp.dylib" ]] && return 0
+  [[ -f "${BREW_PREFIX}/opt/libomp/include/omp.h" && -f "${BREW_PREFIX}/opt/libomp/lib/libomp.dylib" ]] && return 0
+  return 1
+}
+
+has_mimalloc() {
+  if [[ "${PKG_MGR}" == "brew" ]]; then
+    brew list --formula mimalloc >/dev/null 2>&1 && return 0
+    [[ -f "${BREW_PREFIX}/include/mimalloc.h" ]] && return 0
+    return 1
+  fi
+  has_header mimalloc.h
+}
+
+has_macos_polymake_compiler() {
+  local p v
+  p="$(brew --prefix llvm@19 2>/dev/null || true)"
+  [[ -n "${p}" && -x "${p}/bin/clang++" ]] && return 0
+  for v in 17 16 15 14 13 12; do
+    [[ -x "${BREW_PREFIX}/bin/g++-${v}" ]] && return 0
+  done
   return 1
 }
 
@@ -212,6 +310,7 @@ find_subtropica_dir() {
 find_hyperflint_bin() {
   local st_dir="$1"
   for b in \
+    "${st_dir}/HyperFLINT/build-release/hyperflint" \
     "${st_dir}/HyperFLINT/bin/hyperflint" \
     "${st_dir}/HyperFLINT/build/hyperflint" \
     "${HOME}/.feynall/bin/hyperflint"; do
@@ -257,6 +356,9 @@ NEED_MCP_SYNC=0
 NEED_POLYMAKE=0
 NEED_CMAKE=0
 NEED_CXX=0
+NEED_PKGCONF=0
+NEED_LIBOMP=0
+NEED_MIMALLOC=0
 NEED_FLINT=0
 NEED_GMP=0
 NEED_MPFR=0
@@ -296,6 +398,7 @@ fi
 
 # Informational: Mathematica / Wolfram Engine
 WOLFRAM_BIN="$(find_wolframscript || true)"
+WOLFRAM_INC="$(find_wolfram_include_dir || true)"
 if [[ -n "${WOLFRAM_BIN}" ]]; then
   printf "  [FOUND  ] wolframscript    (%s)\n" "${WOLFRAM_BIN}"
 else
@@ -308,7 +411,15 @@ if [[ "${PROFILE}" == "analytic" || "${PROFILE}" == "full" ]]; then
   if has_cmd polymake; then
     printf "  [FOUND  ] polymake         (%s)\n" "$(command -v polymake)"
   else
-    printf "  [MISSING] polymake         (~350 MB) -> will install via %s\n" "${PKG_MGR}"
+    if [[ "${OS_RAW}" == "Darwin" ]]; then
+      if [[ "${DARWIN_MAJOR}" -ge 25 ]]; then
+        printf "  [MISSING] polymake         (macOS 26+/27: not in Homebrew; patched source build via build_polymake_macos.sh)\n"
+      else
+        printf "  [MISSING] polymake         (~350 MB) -> tap or patched source build\n"
+      fi
+    else
+      printf "  [MISSING] polymake         (~350 MB) -> will install via %s\n" "${PKG_MGR}"
+    fi
     NEED_POLYMAKE=1
     EST_MB=$((EST_MB + 350))
   fi
@@ -327,6 +438,30 @@ if [[ "${PROFILE}" == "analytic" || "${PROFILE}" == "full" ]]; then
     printf "  [MISSING] cmake            (~45 MB) -> will install\n"
     NEED_CMAKE=1
     EST_MB=$((EST_MB + 45))
+  fi
+
+  if ! has_cmd pkg-config && ! has_cmd pkgconf; then
+    printf "  [MISSING] pkg-config       (~2 MB) -> will install\n"
+    NEED_PKGCONF=1
+    EST_MB=$((EST_MB + 2))
+  fi
+
+  if [[ "${OS_RAW}" == "Darwin" ]]; then
+    if has_brew_libomp; then
+      printf "  [FOUND  ] libomp           (%s)\n" "$(brew --prefix libomp 2>/dev/null || echo "${BREW_PREFIX}/opt/libomp")"
+    else
+      printf "  [MISSING] libomp           (~5 MB) -> will install via brew (OpenMP for Apple Clang)\n"
+      NEED_LIBOMP=1
+      EST_MB=$((EST_MB + 5))
+    fi
+  fi
+
+  if has_mimalloc; then
+    printf "  [FOUND  ] mimalloc\n"
+  else
+    printf "  [MISSING] mimalloc         (~3 MB) -> will install (recommended allocator for HyperFLINT/AMFlow)\n"
+    NEED_MIMALLOC=1
+    EST_MB=$((EST_MB + 3))
   fi
 
   if has_header gmp.h; then
@@ -360,7 +495,8 @@ if [[ "${PROFILE}" == "analytic" || "${PROFILE}" == "full" ]]; then
     if [[ -n "${HF_BIN}" ]]; then
       printf "  [FOUND  ] HyperFLINT bin   (%s)\n" "${HF_BIN}"
     else
-      printf "  [MISSING] HyperFLINT bin   (~10 MB final) -> will compile C++17 engine\n"
+      printf "  [MISSING] HyperFLINT bin   (~10 MB final) -> will compile hyperflint-cli%s\n" \
+        "$([[ -n "${WOLFRAM_INC}" ]] && echo " + hyperflint_librarylink" || echo "")"
       NEED_HYPERFLINT_BUILD=1
       EST_MB=$((EST_MB + 10))
     fi
@@ -403,7 +539,11 @@ if [[ "${PROFILE}" == "full" ]]; then
   if has_cmd mpsolve; then
     printf "  [FOUND  ] mpsolve          (%s)\n" "$(command -v mpsolve)"
   else
-    printf "  [MISSING] mpsolve          (~5 MB) -> will install\n"
+    if [[ "${OS_RAW}" == "Darwin" ]]; then
+      printf "  [MISSING] mpsolve          (~5 MB) -> will build from source (robol/MPSolve %s -> ~/.local/bin/mpsolve)\n" "${MPSOLVE_TAG}"
+    else
+      printf "  [MISSING] mpsolve          (~5 MB) -> will install\n"
+    fi
     NEED_MPSOLVE=1
     EST_MB=$((EST_MB + 5))
   fi
@@ -437,6 +577,7 @@ fi
 
 TOTAL_MISSING=$((
   NEED_UV + NEED_MCP_SYNC + NEED_POLYMAKE + NEED_CMAKE + NEED_CXX +
+  NEED_PKGCONF + NEED_LIBOMP + NEED_MIMALLOC +
   NEED_FLINT + NEED_GMP + NEED_MPFR + NEED_MPC + NEED_BOOST +
   NEED_YAMLCPP + NEED_MPSOLVE + NEED_SUBTROPICA_CLONE +
   NEED_HYPERFLINT_BUILD + NEED_AMFLOW_CLONE + NEED_DESOLVER_BUILD
@@ -447,6 +588,10 @@ echo " Summary: ${TOTAL_MISSING} missing component(s) | Estimated incremental di
 echo "------------------------------------------------------------------------"
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
+  if [[ "${WITH_WL}" -eq 1 && -n "${WOLFRAM_BIN}" ]]; then
+    echo "[DRY-RUN] Previewing Wolfram Language package status..."
+    FEYNALL_WL_DRY_RUN=1 "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl" dry-run || true
+  fi
   echo "[DRY-RUN] No changes were made. Re-run without --dry-run to install missing items."
   exit 0
 fi
@@ -468,32 +613,42 @@ if [[ "${ASSUME_YES}" -ne 1 && "${TOTAL_MISSING}" -gt 0 ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 4. Incremental Installation (ONLY Missing Components)
+# 4. Incremental Installation (ONLY Missing Components, Fault-Tolerant)
 # ------------------------------------------------------------------------------
 
 # 4a. uv
 if [[ "${NEED_UV}" -eq 1 ]]; then
   echo "==> Installing uv..."
   if [[ "${PKG_MGR}" == "brew" ]]; then
-    brew install uv
+    brew_safe_install uv || true
   else
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    export PATH="${HOME}/.local/bin:${PATH}"
+    if curl -LsSf https://astral.sh/uv/install.sh | sh; then
+      export PATH="${HOME}/.local/bin:${PATH}"
+      record_ok "uv"
+    else
+      record_fail "uv installation failed"
+    fi
   fi
 fi
 
 # 4b. MCP Server Python env
 if [[ "${NEED_MCP_SYNC}" -eq 1 ]]; then
   echo "==> Syncing feynall-mcp environment via uv..."
-  uv sync --directory "${MCP_DIR}"
+  if uv sync --directory "${MCP_DIR}"; then
+    record_ok "feynall-mcp venv"
+  else
+    record_fail "uv sync for feynall-mcp failed"
+  fi
 fi
 
-# 4c. System packages (ONLY the missing ones!)
+# 4c. System packages (ONLY the missing ones! Never pass unavailable brew formulae)
 SYS_PKGS=()
 if [[ "${PKG_MGR}" == "apt" ]]; then
   [[ "${NEED_CXX}" -eq 1 ]] && SYS_PKGS+=(build-essential)
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja-build)
+  [[ "${NEED_PKGCONF}" -eq 1 ]] && SYS_PKGS+=(pkg-config)
   [[ "${NEED_POLYMAKE}" -eq 1 ]] && SYS_PKGS+=(polymake)
+  [[ "${NEED_MIMALLOC}" -eq 1 ]] && SYS_PKGS+=(libmimalloc-dev)
   [[ "${NEED_GMP}" -eq 1 ]] && SYS_PKGS+=(libgmp-dev)
   [[ "${NEED_MPFR}" -eq 1 ]] && SYS_PKGS+=(libmpfr-dev)
   [[ "${NEED_FLINT}" -eq 1 ]] && SYS_PKGS+=(libflint-dev)
@@ -503,27 +658,38 @@ if [[ "${PKG_MGR}" == "apt" ]]; then
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing apt packages: ${SYS_PKGS[*]}"
-    sudo apt-get update -qq
-    sudo apt-get install -y "${SYS_PKGS[@]}"
+    if sudo apt-get update -qq && sudo apt-get install -y "${SYS_PKGS[@]}"; then
+      record_ok "apt:${SYS_PKGS[*]}"
+    else
+      record_fail "apt-get install (${SYS_PKGS[*]}) failed"
+    fi
   fi
 elif [[ "${PKG_MGR}" == "brew" ]]; then
+  # NOTE: polymake and mpsolve are NOT in Homebrew core (404) — handled separately below.
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja)
-  [[ "${NEED_POLYMAKE}" -eq 1 ]] && SYS_PKGS+=(polymake)
+  [[ "${NEED_PKGCONF}" -eq 1 ]] && SYS_PKGS+=(pkgconf)
+  [[ "${NEED_LIBOMP}" -eq 1 ]] && SYS_PKGS+=(libomp)
+  [[ "${NEED_MIMALLOC}" -eq 1 ]] && SYS_PKGS+=(mimalloc)
   [[ "${NEED_GMP}" -eq 1 ]] && SYS_PKGS+=(gmp)
   [[ "${NEED_MPFR}" -eq 1 ]] && SYS_PKGS+=(mpfr)
   [[ "${NEED_FLINT}" -eq 1 ]] && SYS_PKGS+=(flint)
   [[ "${NEED_MPC}" -eq 1 ]] && SYS_PKGS+=(libmpc)
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp)
-  [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
-  if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
-    echo "==> Installing missing Homebrew packages: ${SYS_PKGS[*]}"
-    brew install "${SYS_PKGS[@]}"
+  if [[ "${NEED_MPSOLVE}" -eq 1 ]]; then
+    has_cmd autoconf || SYS_PKGS+=(autoconf)
+    has_cmd automake || SYS_PKGS+=(automake)
+    has_cmd glibtoolize || has_cmd libtoolize || SYS_PKGS+=(libtool)
   fi
+  for pkg in "${SYS_PKGS[@]}"; do
+    brew_safe_install "${pkg}" || true
+  done
 elif [[ "${PKG_MGR}" == "dnf" ]]; then
   [[ "${NEED_CXX}" -eq 1 ]] && SYS_PKGS+=(gcc-c++ make)
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja-build)
+  [[ "${NEED_PKGCONF}" -eq 1 ]] && SYS_PKGS+=(pkgconf-pkg-config)
   [[ "${NEED_POLYMAKE}" -eq 1 ]] && SYS_PKGS+=(polymake)
+  [[ "${NEED_MIMALLOC}" -eq 1 ]] && SYS_PKGS+=(mimalloc-devel)
   [[ "${NEED_GMP}" -eq 1 ]] && SYS_PKGS+=(gmp-devel)
   [[ "${NEED_MPFR}" -eq 1 ]] && SYS_PKGS+=(mpfr-devel)
   [[ "${NEED_FLINT}" -eq 1 ]] && SYS_PKGS+=(flint-devel)
@@ -533,12 +699,18 @@ elif [[ "${PKG_MGR}" == "dnf" ]]; then
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing dnf packages: ${SYS_PKGS[*]}"
-    sudo dnf install -y "${SYS_PKGS[@]}"
+    if sudo dnf install -y "${SYS_PKGS[@]}"; then
+      record_ok "dnf:${SYS_PKGS[*]}"
+    else
+      record_fail "dnf install (${SYS_PKGS[*]}) failed"
+    fi
   fi
 elif [[ "${PKG_MGR}" == "pacman" ]]; then
   [[ "${NEED_CXX}" -eq 1 ]] && SYS_PKGS+=(base-devel)
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja)
+  [[ "${NEED_PKGCONF}" -eq 1 ]] && SYS_PKGS+=(pkgconf)
   [[ "${NEED_POLYMAKE}" -eq 1 ]] && SYS_PKGS+=(polymake)
+  [[ "${NEED_MIMALLOC}" -eq 1 ]] && SYS_PKGS+=(mimalloc)
   [[ "${NEED_GMP}" -eq 1 ]] && SYS_PKGS+=(gmp)
   [[ "${NEED_MPFR}" -eq 1 ]] && SYS_PKGS+=(mpfr)
   [[ "${NEED_FLINT}" -eq 1 ]] && SYS_PKGS+=(flint)
@@ -548,36 +720,155 @@ elif [[ "${PKG_MGR}" == "pacman" ]]; then
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing pacman packages: ${SYS_PKGS[*]}"
-    sudo pacman -S --needed --noconfirm "${SYS_PKGS[@]}"
+    if sudo pacman -S --needed --noconfirm "${SYS_PKGS[@]}"; then
+      record_ok "pacman:${SYS_PKGS[*]}"
+    else
+      record_fail "pacman install (${SYS_PKGS[*]}) failed"
+    fi
   fi
 elif [[ $((NEED_POLYMAKE + NEED_CXX + NEED_CMAKE + NEED_GMP + NEED_MPFR + NEED_FLINT + NEED_MPC + NEED_BOOST + NEED_YAMLCPP + NEED_MPSOLVE)) -gt 0 ]]; then
-  echo "WARNING: No supported system package manager detected. Please install missing native C++/polymake dependencies manually." >&2
+  record_skip "No supported system package manager detected; install native C++/polymake dependencies manually"
 fi
 
-# 4d. SubTropica clone & HyperFLINT build
+# 4c-2. macOS MPSolve source build fallback (robol/MPSolve -> ~/.local/bin/mpsolve)
+build_mpsolve_macos() {
+  local mp_src="${SRC_BASE}/MPSolve-${MPSOLVE_TAG}"
+  mkdir -p "${SRC_BASE}" "${HOME}/.local/bin" "${HOME}/.feynall/bin"
+  if [[ ! -d "${mp_src}" ]]; then
+    echo "==> Cloning robol/MPSolve (${MPSOLVE_TAG}) -> ${mp_src}..."
+    git clone --depth 1 --branch "${MPSOLVE_TAG}" "${MPSOLVE_REPO}" "${mp_src}"
+  fi
+  pushd "${mp_src}" >/dev/null
+  if [[ ! -x ./configure ]]; then
+    if [[ -x ./autogen.sh ]]; then
+      ./autogen.sh
+    else
+      autoreconf -fi
+    fi
+  fi
+  # MPSolve configure.ac honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
+  CPPFLAGS="-I${BREW_PREFIX}/include" \
+  LDFLAGS="-L${BREW_PREFIX}/lib" \
+  GMP_CFLAGS="-I${BREW_PREFIX}/include" \
+  GMP_LDFLAGS="-L${BREW_PREFIX}/lib" \
+  ./configure --prefix="${HOME}/.local" --disable-matlab --disable-octave --disable-examples --disable-ui
+  make -j "${NCPU}"
+  make install
+  popd >/dev/null
+  ln -sf "${HOME}/.local/bin/mpsolve" "${HOME}/.feynall/bin/mpsolve"
+  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
+    rm -rf "${mp_src}"
+  fi
+}
+
+if [[ "${NEED_MPSOLVE}" -eq 1 && "${OS_RAW}" == "Darwin" ]] && ! has_cmd mpsolve; then
+  echo "==> Building MPSolve ${MPSOLVE_TAG} from source into ~/.local/bin/mpsolve..."
+  if build_mpsolve_macos; then
+    record_ok "mpsolve (${HOME}/.local/bin/mpsolve)"
+  else
+    record_fail "MPSolve macOS source build failed (ensure autoconf/automake/libtool/gmp/mpfr/libmpc are installed)"
+  fi
+fi
+
+# 4d. SubTropica clone & HyperFLINT build (hyperflint-cli + optional hyperflint_librarylink)
 if [[ "${NEED_SUBTROPICA_CLONE}" -eq 1 ]]; then
   mkdir -p "$(dirname "${ST_DIR}")"
   if [[ "${CHANNEL}" == "feynall-fast" ]]; then
     echo "==> Cloning Guns160/SubTropica (${SUBTROPICA_BRANCH_FAST}) -> ${ST_DIR}"
-    git clone --depth 1 --branch "${SUBTROPICA_BRANCH_FAST}" "${SUBTROPICA_REPO_FAST}" "${ST_DIR}"
+    if git clone --depth 1 --branch "${SUBTROPICA_BRANCH_FAST}" "${SUBTROPICA_REPO_FAST}" "${ST_DIR}"; then
+      record_ok "SubTropica clone (${CHANNEL})"
+    else
+      record_fail "Failed to clone ${SUBTROPICA_REPO_FAST}"
+    fi
   else
     echo "==> Cloning upstream SubTropica -> ${ST_DIR}"
-    git clone --depth 1 "${SUBTROPICA_REPO_UPSTREAM}" "${ST_DIR}"
+    if git clone --depth 1 "${SUBTROPICA_REPO_UPSTREAM}" "${ST_DIR}"; then
+      record_ok "SubTropica clone (upstream)"
+    else
+      record_fail "Failed to clone ${SUBTROPICA_REPO_UPSTREAM}"
+    fi
   fi
 fi
 
+build_hyperflint() {
+  local hf_dir="${ST_DIR}/HyperFLINT"
+  local hf_build="${hf_dir}/build-release"
+  local cmake_args=(-S "${hf_dir}" -B "${hf_build}" -DCMAKE_BUILD_TYPE=Release -DHF_BUILD_TESTS=OFF)
+  local targets=(hyperflint-cli)
+
+  if [[ "${OS_RAW}" == "Darwin" ]]; then
+    local libomp_prefix
+    libomp_prefix="$(brew --prefix libomp 2>/dev/null || echo "${BREW_PREFIX}/opt/libomp")"
+    if [[ -f "${libomp_prefix}/include/omp.h" && -f "${libomp_prefix}/lib/libomp.dylib" ]]; then
+      cmake_args+=(
+        "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp -I${libomp_prefix}/include"
+        "-DOpenMP_CXX_LIB_NAMES=omp"
+        "-DOpenMP_omp_LIBRARY=${libomp_prefix}/lib/libomp.dylib"
+      )
+    fi
+
+    if [[ -n "${WOLFRAM_INC}" ]]; then
+      cmake_args+=("-DWOLFRAM_LIBRARY_INCLUDE_DIR=${WOLFRAM_INC}")
+      # Ensure static FLINT archive exists for macOS LibraryLink ABI isolation
+      local flint_arch_dir="${hf_dir}/third_party/macos-${ARCH_RAW}"
+      local static_flint=""
+      for cand in \
+        "${flint_arch_dir}/libflint.a" \
+        "${flint_arch_dir}/lib/libflint.a" \
+        "${hf_dir}/flint-static/lib/libflint.a"; do
+        if [[ -f "${cand}" ]]; then
+          static_flint="${cand}"
+          break
+        fi
+      done
+      if [[ -z "${static_flint}" && -x "${hf_dir}/scripts/build_static_flint.sh" ]]; then
+        echo "==> Building static libflint.a for HyperFLINT LibraryLink (${flint_arch_dir})..."
+        if bash "${hf_dir}/scripts/build_static_flint.sh" "${flint_arch_dir}" "${BREW_PREFIX}"; then
+          static_flint="${flint_arch_dir}/lib/libflint.a"
+        else
+          echo "WARNING: static FLINT build failed; building HyperFLINT CLI without LibraryLink static deps." >&2
+          cmake_args+=("-DHF_LIBRARYLINK=OFF")
+        fi
+      fi
+      if [[ -n "${static_flint}" && -f "${static_flint}" ]]; then
+        cmake_args+=(
+          "-DHF_FLINT_STATIC_ARCHIVE=${static_flint}"
+          "-DHF_GMP_STATIC_ARCHIVE=${BREW_PREFIX}/lib/libgmp.a"
+          "-DHF_MPFR_STATIC_ARCHIVE=${BREW_PREFIX}/lib/libmpfr.a"
+        )
+        targets+=(hyperflint_librarylink)
+      fi
+    fi
+  elif [[ -n "${WOLFRAM_INC}" ]]; then
+    cmake_args+=("-DWOLFRAM_LIBRARY_INCLUDE_DIR=${WOLFRAM_INC}" "-DHF_LIBRARYLINK_STATIC_DEPS=OFF")
+    targets+=(hyperflint_librarylink)
+  fi
+
+  cmake "${cmake_args[@]}"
+  cmake --build "${hf_build}" --target "${targets[@]}" -j "${NCPU}"
+
+  mkdir -p "${hf_dir}/bin" "${HOME}/.feynall/bin"
+  if [[ -x "${hf_build}/hyperflint" ]]; then
+    cp "${hf_build}/hyperflint" "${hf_dir}/bin/hyperflint"
+    ln -sf "${hf_dir}/bin/hyperflint" "${HOME}/.feynall/bin/hyperflint"
+  else
+    return 1
+  fi
+
+  # Keep final binary + LibraryLink dylib in build-release/ (auto-discovered by SubTropica.wl),
+  # removing only large intermediate object trees unless --keep-build is set.
+  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
+    echo "==> Cleaning intermediate HyperFLINT build objects (preserving build-release/hyperflint & dylib)..."
+    rm -rf "${hf_build}/CMakeFiles" "${hf_build}"/libhyperflint*.a "${hf_build}/_deps"
+  fi
+}
+
 if [[ "${NEED_HYPERFLINT_BUILD}" -eq 1 && -d "${ST_DIR}/HyperFLINT" ]]; then
   echo "==> Building HyperFLINT C++17 analytic engine (${NCPU} threads)..."
-  cmake -S "${ST_DIR}/HyperFLINT" -B "${ST_DIR}/HyperFLINT/build" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DHF_BUILD_TESTS=OFF
-  cmake --build "${ST_DIR}/HyperFLINT/build" --target hyperflint -j "${NCPU}"
-  mkdir -p "${ST_DIR}/HyperFLINT/bin" "${HOME}/.feynall/bin"
-  cp "${ST_DIR}/HyperFLINT/build/hyperflint" "${ST_DIR}/HyperFLINT/bin/hyperflint"
-  ln -sf "${ST_DIR}/HyperFLINT/bin/hyperflint" "${HOME}/.feynall/bin/hyperflint"
-  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
-    echo "==> Cleaning intermediate HyperFLINT build objects (saving ~50 MB)..."
-    rm -rf "${ST_DIR}/HyperFLINT/build"
+  if build_hyperflint; then
+    record_ok "HyperFLINT (${ST_DIR}/HyperFLINT/build-release/hyperflint)"
+  else
+    record_fail "HyperFLINT C++17 build failed"
   fi
 fi
 
@@ -586,35 +877,148 @@ if [[ "${NEED_AMFLOW_CLONE}" -eq 1 ]]; then
   mkdir -p "$(dirname "${AMF_DIR}")"
   if [[ "${CHANNEL}" == "feynall-fast" ]]; then
     echo "==> Cloning Guns160/AMFlow (${AMFLOW_BRANCH_FAST}) -> ${AMF_DIR}"
-    git clone --depth 1 --branch "${AMFLOW_BRANCH_FAST}" "${AMFLOW_REPO_FAST}" "${AMF_DIR}"
+    if git clone --depth 1 --branch "${AMFLOW_BRANCH_FAST}" "${AMFLOW_REPO_FAST}" "${AMF_DIR}"; then
+      record_ok "AMFlow clone (${CHANNEL})"
+    else
+      record_fail "Failed to clone ${AMFLOW_REPO_FAST}"
+    fi
   else
     echo "==> Cloning upstream AMFlow -> ${AMF_DIR}"
-    git clone --depth 1 "${AMFLOW_REPO_UPSTREAM}" "${AMF_DIR}"
+    if git clone --depth 1 "${AMFLOW_REPO_UPSTREAM}" "${AMF_DIR}"; then
+      record_ok "AMFlow clone (upstream)"
+    else
+      record_fail "Failed to clone ${AMFLOW_REPO_UPSTREAM}"
+    fi
   fi
 fi
+
+build_amflow_desolver() {
+  local ds_dir="${AMF_DIR}/diffeq_solver"
+  if [[ "${OS_RAW}" == "Darwin" ]]; then
+    local libomp_prefix mpsolve_bin cxx_cmd ldflags_cmd
+    libomp_prefix="$(brew --prefix libomp 2>/dev/null || echo "${BREW_PREFIX}/opt/libomp")"
+    mpsolve_bin="$(command -v mpsolve 2>/dev/null || echo "${HOME}/.local/bin/mpsolve")"
+    [[ -x "${mpsolve_bin}" ]] || mpsolve_bin=""
+
+    if [[ -f "${libomp_prefix}/include/omp.h" && -f "${libomp_prefix}/lib/libomp.dylib" ]]; then
+      cxx_cmd="clang++ -Xpreprocessor -fopenmp -I${libomp_prefix}/include -DOPENMP"
+      ldflags_cmd="-L${BREW_PREFIX}/lib -lmpc -lmpfr -lgmp -lyaml-cpp -lm -L${libomp_prefix}/lib -lomp -Wl,-rpath,${libomp_prefix}/lib -Wl,-rpath,${BREW_PREFIX}/lib"
+    else
+      cxx_cmd="clang++"
+      ldflags_cmd="-L${BREW_PREFIX}/lib -lmpc -lmpfr -lgmp -lyaml-cpp -lm -Wl,-rpath,${BREW_PREFIX}/lib"
+    fi
+    if [[ -f "${BREW_PREFIX}/lib/libmimalloc.dylib" ]]; then
+      ldflags_cmd="-L${BREW_PREFIX}/lib -lmimalloc ${ldflags_cmd}"
+    fi
+
+    # Works identically for both Guns160/AMFlow and upstream AMFlow (bypasses -fopenmp on Apple Clang
+    # and overrides Linux paths in tracked diffeq_solver/config).
+    make -C "${ds_dir}" desolver -j "${NCPU}" \
+      OPENMP=no \
+      USE_MIMALLOC=no \
+      CXX="${cxx_cmd}" \
+      AMFLOW_GMP_INCLUDE="${BREW_PREFIX}/include" \
+      AMFLOW_GMP_LIB="${BREW_PREFIX}/lib" \
+      AMFLOW_MPFR_INCLUDE="${BREW_PREFIX}/include" \
+      AMFLOW_MPFR_LIB="${BREW_PREFIX}/lib" \
+      AMFLOW_MPC_INCLUDE="${BREW_PREFIX}/include" \
+      AMFLOW_MPC_LIB="${BREW_PREFIX}/lib" \
+      AMFLOW_YAML_CPP_INCLUDE="${BREW_PREFIX}/include" \
+      AMFLOW_YAML_CPP_LIB="${BREW_PREFIX}/lib" \
+      AMFLOW_BOOST_INCLUDE="${BREW_PREFIX}/include" \
+      MPSOLVE="${mpsolve_bin}" \
+      DESOLVER_LDFLAGS="${ldflags_cmd}"
+  else
+    make -C "${ds_dir}" desolver OPENMP=yes -j "${NCPU}"
+  fi
+
+  mkdir -p "${HOME}/.feynall/bin"
+  ln -sf "${ds_dir}/desolver" "${HOME}/.feynall/bin/desolver"
+  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
+    rm -rf "${ds_dir}/obj"
+  fi
+}
 
 if [[ "${NEED_DESOLVER_BUILD}" -eq 1 && -d "${AMF_DIR}/diffeq_solver" ]]; then
-  echo "==> Building AMFlow 2.0 C++ desolver (${NCPU} threads, OPENMP=yes)..."
-  make -C "${AMF_DIR}/diffeq_solver" desolver OPENMP=yes -j "${NCPU}"
-  mkdir -p "${HOME}/.feynall/bin"
-  ln -sf "${AMF_DIR}/diffeq_solver/desolver" "${HOME}/.feynall/bin/desolver"
-  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
-    rm -rf "${AMF_DIR}/diffeq_solver/obj"
+  echo "==> Building AMFlow 2.0 C++ desolver (${NCPU} threads)..."
+  if build_amflow_desolver; then
+    record_ok "AMFlow desolver (${AMF_DIR}/diffeq_solver/desolver)"
+  else
+    record_fail "AMFlow desolver build failed"
   fi
 fi
 
-# 4f. Optional Wolfram Language packages (FeynCalc / FeynArts / FeynHelpers / FeynRules / SubTropica / AMFlow)
+# 4f. macOS polymake handling (never abort the rest of the installer!)
+if [[ "${NEED_POLYMAKE}" -eq 1 && "${OS_RAW}" == "Darwin" ]] && ! has_cmd polymake; then
+  if [[ "${DARWIN_MAJOR}" -lt 25 && "${BUILD_POLYMAKE}" -ne 1 ]]; then
+    echo "==> Trying apaffenholz/polymake Homebrew tap (macOS <= 15)..."
+    if HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install apaffenholz/polymake/polymake; then
+      record_ok "polymake (apaffenholz/polymake tap)"
+    else
+      echo "WARNING: apaffenholz/polymake tap failed; falling back to patched source builder if available..." >&2
+    fi
+  fi
+
+  if ! has_cmd polymake; then
+    if [[ "${BUILD_POLYMAKE}" -eq 1 ]] || has_macos_polymake_compiler; then
+      echo "==> Building polymake 4.15 on macOS via scripts/build_polymake_macos.sh..."
+      PM_ARGS=(--prefix "${HOME}/.local")
+      [[ "${ASSUME_YES}" -eq 1 ]] && PM_ARGS+=(--yes)
+      [[ "${KEEP_BUILD}" -eq 1 ]] && PM_ARGS+=(--keep-build)
+      if bash "${SCRIPT_DIR}/build_polymake_macos.sh" "${PM_ARGS[@]}"; then
+        record_ok "polymake (${HOME}/.local/bin/polymake)"
+      else
+        record_fail "polymake macOS source build failed (re-run './scripts/build_polymake_macos.sh' for full log)"
+      fi
+    else
+      record_skip "polymake (macOS 26+/27 Apple Clang 21 cannot compile polymake 4.15; run './scripts/build_polymake_macos.sh --yes' to install via Homebrew GCC/llvm@19, or use a Linux SSH/Slurm profile)"
+    fi
+  fi
+fi
+
+# 4g. Optional Wolfram Language packages (FeynCalc / FeynArts / FeynHelpers / FeynRules / SubTropica / AMFlow)
 if [[ "${WITH_WL}" -eq 1 ]]; then
   if [[ -n "${WOLFRAM_BIN}" ]]; then
     echo "==> Checking/installing missing Mathematica packages via install_wl_packages.wl..."
-    "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl"
+    if "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl"; then
+      record_ok "Wolfram Language packages"
+    else
+      record_fail "install_wl_packages.wl reported one or more failed package installs (see output above)"
+    fi
   else
-    echo "WARNING: --with-wl requested but wolframscript was not found locally; skipping WL package check."
+    record_skip "Wolfram Language packages (--with-wl requested, but wolframscript not found locally)"
   fi
 fi
 
+# ------------------------------------------------------------------------------
+# 5. Final Fault-Tolerant Summary
+# ------------------------------------------------------------------------------
 echo "========================================================================"
-echo " FeynALL incremental setup complete!"
+echo " FeynALL Incremental Setup Summary"
+echo "========================================================================"
+if [[ ${#SUCCEEDED_STEPS[@]} -gt 0 ]]; then
+  echo "  Installed / Built (${#SUCCEEDED_STEPS[@]}):"
+  for item in "${SUCCEEDED_STEPS[@]}"; do
+    echo "    [OK  ] ${item}"
+  done
+fi
+if [[ ${#SKIPPED_STEPS[@]} -gt 0 ]]; then
+  echo "  Skipped / Manual Action (${#SKIPPED_STEPS[@]}):"
+  for item in "${SKIPPED_STEPS[@]}"; do
+    echo "    [SKIP] ${item}"
+  done
+fi
+if [[ ${#FAILED_STEPS[@]} -gt 0 ]]; then
+  echo "  Failed (${#FAILED_STEPS[@]}):"
+  for item in "${FAILED_STEPS[@]}"; do
+    echo "    [FAIL] ${item}"
+  done
+fi
+echo "------------------------------------------------------------------------"
 echo " Next: ask Antigravity / Codex / Claude to run 'env_doctor(mode=\"verify\")'"
 echo "       and 'daemon_manage(action=\"start\", daemon=\"polymake\")'."
 echo "========================================================================"
+
+if [[ ${#FAILED_STEPS[@]} -gt 0 ]]; then
+  exit 1
+fi

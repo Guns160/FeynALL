@@ -32,20 +32,24 @@ WINDOWS_FORBIDDEN_STDIO_KERNELS = frozenset({"mathkernel.exe", "wolframkernel.ex
 
 
 def augmented_search_path() -> str:
-    """Compensate for minimal macOS GUI app PATH (/usr/bin:/bin) by adding Homebrew prefixes."""
+    """Compensate for minimal macOS GUI app PATH (/usr/bin:/bin) by adding Homebrew & user-local prefixes."""
     current = os.environ.get("PATH", "")
     parts = [p for p in current.split(os.pathsep) if p]
     sys_name = platform.system().lower()
     machine = platform.machine().lower()
 
+    user_bins = [
+        str(Path.home() / ".feynall" / "bin"),
+        str(Path.home() / ".local" / "bin"),
+    ]
     extra: list[str] = []
     if sys_name == "darwin":
         if machine in ("arm64", "aarch64"):
-            extra = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+            extra = user_bins + ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
         else:
-            extra = ["/usr/local/bin", "/opt/homebrew/bin"]
+            extra = user_bins + ["/usr/local/bin", "/opt/homebrew/bin"]
     elif sys_name == "linux":
-        extra = [str(Path.home() / ".local" / "bin"), "/usr/local/bin"]
+        extra = user_bins + ["/usr/local/bin"]
 
     merged: list[str] = []
     seen: set[str] = set()
@@ -495,9 +499,10 @@ def run_doctor(
                 "backend": "wolfram_native",
             }
 
-    # 3. Native CLI tools (polymake, kira, fer64, FIRE7, docker, ssh, rsync, uv)
+    # 3. Native CLI tools (polymake, mpsolve, kira, fer64, FIRE7, docker, ssh, rsync, uv)
     for key, bin_names in (
         ("polymake", ("polymake",)),
+        ("mpsolve", ("mpsolve",)),
         ("kira", ("kira",)),
         ("fermat", ("fer64",)),
         ("fire7", ("FIRE7", "FIRE6")),
@@ -517,7 +522,17 @@ def run_doctor(
             "backend": "native" if found else "none",
         }
 
-    # 4. macOS Apple Silicon specific safety checks (Kira 3.1 long-double bug + Fermat arch)
+    # 4. macOS specific checks (Apple Silicon Kira 3.1 long-double bug, Fermat arch, polymake on macOS 26+/27)
+    if sys_lower == "darwin":
+        if tools["polymake"]["status"] == "missing":
+            warnings.append(
+                "polymake not found on macOS: polymake is unavailable in Homebrew core and polymake 4.15 "
+                "does not compile with Apple Clang 21 / libc++ 21 (macOS 26+/27)."
+            )
+            fix_commands.append(
+                "Run './scripts/build_polymake_macos.sh --yes' (builds patched polymake 4.15 via Homebrew GCC or llvm@19 "
+                "into ~/.local/bin/polymake), or route SubTropica to a Linux SSH/Slurm profile."
+            )
     if sys_lower == "darwin" and arch in ("arm64", "aarch64"):
         if tools["kira"]["status"] == "ok" and mode == "verify":
             kira_check = run_kira_arm64_correctness_probe(

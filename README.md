@@ -42,7 +42,7 @@ FeynALL requires **no Docker**. Run our smart incremental installer to auto-dete
 .\scripts\setup_deps.ps1 -DryRun
 .\scripts\setup_deps.ps1 -Profile full -WithWL
 ```
-*(Profiles: `minimal` = `uv` + MCP venv only [~95 MB]; `analytic` = + `polymake` + `Guns160/SubTropica`/`HyperFLINT`; `full` = + `Guns160/AMFlow` C++ `desolver` [~0.8–1.3 GB total on macOS/Linux/existing WSL2]. Requires local Mathematica/Wolfram Engine 12.1–15+ or a remote Linux SSH/Slurm server.)*
+*(Profiles: `minimal` = `uv` + MCP venv only [~95 MB]; `analytic` = + `polymake` + `Guns160/SubTropica`/`HyperFLINT`; `full` = + `Guns160/AMFlow` C++ `desolver` [~0.8–1.3 GB total on macOS/Linux/existing WSL2]. On **macOS 26/27 (Apple Clang 21 / libc++ 21)**, `setup_deps.sh` builds `mpsolve`, `HyperFLINT`, and `AMFlow desolver` cleanly without aborting on missing Homebrew `polymake`; run `./scripts/build_polymake_macos.sh --yes` to compile patched `polymake 4.15` via Homebrew GCC or `llvm@19`. Requires local Mathematica/Wolfram Engine 12.1–15+ or a remote Linux SSH/Slurm server.)*
 
 ### 1. Install in Claude Code (CLI / IDE / Desktop Code Tab)
 ```bash

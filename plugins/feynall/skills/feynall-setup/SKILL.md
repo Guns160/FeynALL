@@ -12,9 +12,9 @@ Use this skill to verify the user's HEP toolchain, configure `~/.feynall/profile
 2. Read the structured `host`, `tools`, `unsafe_alerts`, `recommended_routing`, and `fix_commands` fields.
 3. Also check MCP resource `feynall://profiles` or call `profile_manage(action="list")` to inspect existing compute profiles (`local`, `wsl2`, `ssh`, `slurm`).
 4. If the user is missing dependencies and wants automated incremental installation (detecting what is already installed and installing ONLY missing pieces, **zero Docker required**), point them to:
-   - macOS / Linux / WSL2: `./scripts/setup_deps.sh --dry-run` then `./scripts/setup_deps.sh --profile full --with-wl` (profiles: `minimal` ~95 MB, `analytic`, `full` ~0.8–1.3 GB)
+   - macOS / Linux / WSL2: `./scripts/setup_deps.sh --dry-run` then `./scripts/setup_deps.sh --profile full --with-wl` (profiles: `minimal` ~95 MB, `analytic`, `full` ~0.8–1.3 GB; pass `--build-polymake` on macOS 26+/27 or run `./scripts/build_polymake_macos.sh --yes`)
    - Windows 10/11 PowerShell: `.\scripts\setup_deps.ps1 -DryRun` then `.\scripts\setup_deps.ps1 -Profile full -WithWL`
-   - Mathematica packages only: `wolframscript -file scripts/install_wl_packages.wl --dry-run`
+   - Mathematica packages only: `FEYNALL_WL_DRY_RUN=1 wolframscript -file scripts/install_wl_packages.wl dry-run`
 
 ## Step 2: Apply OS-Specific Guardrails
 - **Windows 10/11 (primary target)**: See `references/windows-wsl2.md`.
@@ -24,7 +24,8 @@ Use this skill to verify the user's HEP toolchain, configure `~/.feynall/profile
   - Ensure Kira and FIRE7 always run in WSL2 native **ext4** (`~/.feynall/runs/`), never on `/mnt/*` (9P DrvFS causes severe slowdowns and SQLite locking issues).
 - **macOS Apple Silicon (`arm64`) & Intel (`x86_64`)**: See `references/macos-arm64.md`.
   - Check `/Applications/Wolfram.app` (14.1–15+) vs `/Applications/Mathematica.app` (≤14.0) and flag any `~/Library/Mathematica` vs `~/Library/Wolfram` package split.
-  - Inspect `unsafe_alerts`: if unpatched Kira 3.1 on `arm64` fails the 8-identity arithmetic probe (`status == "UNSAFE_ARITHMETIC"`), warn the user clearly and route IBP to patched Kira, FIRE7 (Docker), Blade, or a remote Linux profile.
+  - On macOS 26/27 (Apple Clang 21 / libc++ 21), `polymake` & `mpsolve` are absent from Homebrew core and `polymake 4.15` fails under Apple Clang 21; direct users to `./scripts/build_polymake_macos.sh --yes` (patched Homebrew GCC / `llvm@19` build) or a Linux SSH/Slurm profile.
+  - Inspect `unsafe_alerts`: if unpatched Kira 3.1 on `arm64` fails the 8-identity arithmetic probe (`status == "UNSAFE_ARITHMETIC"`), warn the user clearly and route IBP to patched Kira, FIRE7, Blade, or a remote Linux profile.
   - Check `HyperFLINT` Gatekeeper quarantine and give the exact `xattr -dr com.apple.quarantine` fix if flagged.
 - **Remote Linux SSH / Slurm HPC Clusters**: See `references/ssh-slurm-profiles.md`.
   - Configure non-interactive OpenSSH keys (`~/.ssh/config` + `BatchMode=yes`), never asking for passwords or private keys in chat.
