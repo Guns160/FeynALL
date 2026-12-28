@@ -1,0 +1,23 @@
+# FeynALL Stage 4: Kira jobs.yaml
+jobs:
+  - reduce_sectors:
+      reduce:
+        - {topologies: [{{ family_id }}], sectors: [{{ top_level_sectors | join(', ') }}], r: {{ r_max }}, s: {{ s_max }}}
+      select_integrals:
+        select_mandatory_list:
+          - [{{ family_id }}, "{{ target_file }}"]
+      integral_ordering: 5
+      run_initiate: true
+{% if run_triangular | default(false) %}
+      run_triangular: true
+{% endif %}
+{% if run_back_substitution | default(false) %}
+      run_back_substitution: true
+{% endif %}
+{% if run_firefly | default(true) %}
+      run_firefly: true
+{% endif %}
+  - kira2math:
+      target:
+        - [{{ family_id }}, "{{ target_file }}"]
+      reconstruct_mass: true

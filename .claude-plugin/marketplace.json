@@ -1,0 +1,28 @@
+{
+  "name": "feynall-plugins",
+  "description": "Official FeynALL plugin marketplace for automated multi-loop Feynman diagram calculations.",
+  "owner": {
+    "name": "Guns160",
+    "url": "https://github.com/Guns160"
+  },
+  "plugins": [
+    {
+      "name": "feynall",
+      "displayName": "FeynALL",
+      "source": "./plugins/feynall",
+      "description": "Automate multi-loop Feynman diagram calculations across FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade, SubTropica, and AMFlow.",
+      "category": "science",
+      "tags": [
+        "physics",
+        "feynman-diagrams",
+        "multi-loop",
+        "feyncalc",
+        "subtropica",
+        "amflow",
+        "ibp",
+        "wolfram"
+      ],
+      "strict": true
+    }
+  ]
+}

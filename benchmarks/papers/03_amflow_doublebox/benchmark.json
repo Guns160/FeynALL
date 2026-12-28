@@ -1,0 +1,164 @@
+{
+  "schema_version": "1.0",
+  "id": "03_amflow_doublebox",
+  "title": "AMFlow Official Paper Benchmarks: Physical 1-Loop Bubble & 2-Loop t-tbar Planar Double-Box",
+  "paper": {
+    "authors": [
+      "Xiao Liu",
+      "Yan-Qing Ma"
+    ],
+    "year": 2023,
+    "arxiv": "2201.11669",
+    "journal": "Comput. Phys. Commun. 283 (2023) 108565",
+    "url": "https://arxiv.org/abs/2201.11669",
+    "equation_ref": "Sec. 2.1 Eqs. (7)-(8) (timelike 1-loop bubble) & Sec. 4 Eqs. (48)-(52) (2-loop t-tbar planar double-box j[tt, 1,1,1,1,1,1,1,-2,-1])",
+    "notes": "Verbatim official benchmarks from the AMFlow CPC publication in bare AMFlow loop measure int prod_l d^d l_l / (i Pi^(d/2)) (without exp(L*EulerGamma*eps)). Target 1 tests physical timelike analytic continuation p^2 = +1 (with imaginary part +i*Pi) and bare-vs-MSbar conversion; Target 2 reproduces the full 20-digit 2-loop t-tbar double-box at physical kinematics s = 30, t = -10/3, m^2 = 1 (with exact rational leading pole -409/14040 at eps^-4)."
+  },
+  "physics": {
+    "loop_order": 2,
+    "process": "g(p1) + g(p2) -> t(-p3) + tbar(-p4) two-loop planar double-box (tt family)",
+    "has_linear_propagators": false,
+    "kinematic_region": "physical",
+    "family_id": "tt",
+    "loops": ["l1", "l2"],
+    "external_momenta": ["p1", "p2", "p3", "p4"],
+    "conservation": [
+      "p4 -> -p1 - p2 - p3"
+    ],
+    "kinematics_wl": [
+      "p1^2 -> 0",
+      "p2^2 -> 0",
+      "p3^2 -> msq",
+      "p4^2 -> msq",
+      "(p1 + p2)^2 -> s",
+      "(p1 + p3)^2 -> t"
+    ],
+    "propagators_wl": [
+      "l1^2",
+      "(l1 + p1)^2",
+      "(l1 + p1 + p2)^2",
+      "l2^2",
+      "(l2 + p3)^2 - msq",
+      "(l2 + p3 + p4)^2",
+      "(l1 + l2)^2",
+      "(l1 + p3)^2",
+      "(l2 + p1)^2"
+    ],
+    "propagators_centerdot_wl": [
+      "CenterDot[l1, l1]",
+      "CenterDot[l1 + p1, l1 + p1]",
+      "CenterDot[l1 + p1 + p2, l1 + p1 + p2]",
+      "CenterDot[l2, l2]",
+      "CenterDot[l2 + p3, l2 + p3] - msq",
+      "CenterDot[l2 + p3 + p4, l2 + p3 + p4]",
+      "CenterDot[l1 + l2, l1 + l2]",
+      "CenterDot[l1 + p3, l1 + p3]",
+      "CenterDot[l2 + p1, l2 + p1]"
+    ],
+    "prescriptions": [1, 1],
+    "cut_vector": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "mass_dimensions": {
+      "s": 2,
+      "t": 2,
+      "msq": 2
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "loop_measure": "1/(I*Pi^(d/2))^L",
+    "subtropica_apply_universal_sign": true,
+    "subtropica_custom_normalization_wl": "1",
+    "subtropica_gauge_wl": null
+  },
+  "target_integrals": [
+    {
+      "id": "amflow_1L_bubble_timelike",
+      "indices": [1, 1],
+      "max_eps_order": 1,
+      "subtropica_method": "Standard",
+      "override_loop_order": 1,
+      "override_propagators_wl": ["l1^2", "(l1 + p1)^2"],
+      "expected_analytic": {
+        "exact_closed_form_wl": "Exp[I*Pi*eps] * Gamma[eps] * Gamma[1 - eps]^2 / Gamma[2 - 2*eps]",
+        "eps_coefficients_symbolic": {
+          "-1": "1",
+          "0": "2 - EulerGamma + I*Pi",
+          "1": "4 - 2*EulerGamma + EulerGamma^2/2 - 7*Pi^2/12 + I*Pi*(2 - EulerGamma)"
+        },
+        "eps_coefficients_mpmath_expr": {
+          "-1": "1",
+          "0": "(2 - euler) + j*pi",
+          "1": "(4 - 2*euler + euler**2/2 - 7*pi**2/12) + j*pi*(2 - euler)"
+        }
+      },
+      "expected_numeric": {
+        "kin_point": {
+          "p1sq": 1
+        },
+        "precision_digits": 30,
+        "source": "AMFlow arXiv:2201.11669v3 Sec. 2.1 Eqs. (7)-(8) exact bare AMFlow measure at timelike p^2 = +1",
+        "eps_coefficients": {
+          "-1": {
+            "re": "1.000000000000000000000000000000",
+            "im": "0.0"
+          },
+          "0": {
+            "re": "1.4227843350984671393934879099176",
+            "im": "3.1415926535897932384626433832795"
+          },
+          "1": {
+            "re": "-2.7451116018679989117072891952483",
+            "im": "4.4698088147879829773121522352880"
+          }
+        }
+      }
+    },
+    {
+      "id": "amflow_2L_ttbar_doublebox",
+      "indices": [1, 1, 1, 1, 1, 1, 1, -2, -1],
+      "max_eps_order": 0,
+      "subtropica_method": "Standard",
+      "expected_analytic": {
+        "exact_closed_form_wl": null,
+        "eps_coefficients_symbolic": {
+          "-4": "-409/14040"
+        },
+        "eps_coefficients_mpmath_expr": {
+          "-4": "-409/14040"
+        }
+      },
+      "expected_numeric": {
+        "kin_point": {
+          "s": 30,
+          "t": "-10/3",
+          "msq": 1
+        },
+        "precision_digits": 19,
+        "source": "Verbatim published output from Liu & Ma, AMFlow (CPC 283 (2023) 108565, arXiv:2201.11669v3 Sec. 4 Eq. (52))",
+        "eps_coefficients": {
+          "-4": {
+            "re": "-0.029131054131054131054",
+            "im": "0.0"
+          },
+          "-3": {
+            "re": "0.15634543151250003740",
+            "im": "0.0"
+          },
+          "-2": {
+            "re": "-0.007823397125433531023",
+            "im": "0.138772644276800647440"
+          },
+          "-1": {
+            "re": "6.4018478848121593013",
+            "im": "-5.3096594693278082225"
+          },
+          "0": {
+            "re": "6.385202185942958097",
+            "im": "49.103186001778095122"
+          }
+        }
+      }
+    }
+  ]
+}

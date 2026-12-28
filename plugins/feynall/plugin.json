@@ -1,0 +1,51 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "feynall",
+  "version": "0.1.0",
+  "description": "Automate multi-loop Feynman diagram calculations across FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade, SubTropica, and AMFlow.",
+  "author": {
+    "name": "Guns160",
+    "url": "https://github.com/Guns160"
+  },
+  "homepage": "https://github.com/Guns160/FeynALL",
+  "repository": "https://github.com/Guns160/FeynALL",
+  "license": "MIT",
+  "keywords": [
+    "physics",
+    "feynman-diagrams",
+    "multi-loop",
+    "feyncalc",
+    "subtropica",
+    "amflow",
+    "ibp",
+    "wolfram"
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "onboardingSkill": "./skills/feynall-setup/SKILL.md",
+      "interface": {
+        "displayName": "FeynALL",
+        "shortDescription": "Multi-loop Feynman automation",
+        "longDescription": "End-to-end multi-loop Feynman diagram automation connecting FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade IBP reducers, SubTropica analytic evaluation, and AMFlow high-precision numerical verification, cooperating with Wolfram Cloud MCP and Wolfram Local MCP.",
+        "developerName": "Guns160",
+        "category": "Education & Research",
+        "capabilities": [
+          "Generate reproducible Wolfram Language scripts for FeynRules, FeynArts, and FeynCalc",
+          "Orchestrate local, WSL2, and SSH/Slurm Kira, FIRE, Blade, SubTropica, and AMFlow jobs",
+          "Translate propagator and loop-measure conventions and cross-check analytic vs numeric master integrals"
+        ],
+        "websiteURL": "https://github.com/Guns160/FeynALL",
+        "defaultPrompt": [
+          "Check my local Mathematica, FeynCalc, SubTropica, AMFlow, and IBP environment",
+          "Set up a two-loop Feynman diagram pipeline from my FeynRules model",
+          "Cross-check my SubTropica analytic master integrals against AMFlow"
+        ],
+        "brandColor": "#1E3A8A",
+        "brandColorDark": "#60A5FA",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# FeynALL detached SSH / local / WSL2 job wrapper (job_id={{ job_id }})
+set -euo pipefail
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+
+WORK_DIR={{ work_dir | tojson }}
+STATUS_FILE={{ status_file | tojson }}
+mkdir -p "${WORK_DIR}/logs" "${WORK_DIR}/outputs" "$(dirname "${STATUS_FILE}")"
+cd "${WORK_DIR}"
+
+write_status() {
+  local state="$1"
+  local code="$2"
+  local finished="$3"
+  local tmp="${STATUS_FILE}.tmp.$$"
+  cat > "${tmp}" <<EOF
+{
+  "job_id": "{{ job_id }}",
+  "state": "${state}",
+  "pid": $$,
+  "host": "$(hostname)",
+  "started_at": "${STARTED_AT}",
+  "finished_at": "${finished}",
+  "exit_code": ${code}
+}
+EOF
+  mv -f "${tmp}" "${STATUS_FILE}"
+}
+
+STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+write_status "RUNNING" "null" "null"
+
+on_exit() {
+  local ec=$?
+  local finished
+  finished="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if [ "${ec}" -eq 0 ]; then
+    write_status "SUCCEEDED" "0" "\"${finished}\""
+  elif [ "${ec}" -eq 143 ] || [ "${ec}" -eq 130 ]; then
+    write_status "CANCELLED" "${ec}" "\"${finished}\""
+  else
+    write_status "FAILED" "${ec}" "\"${finished}\""
+  fi
+}
+trap on_exit EXIT
+
+{{ run_command }}

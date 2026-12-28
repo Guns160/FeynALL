@@ -1,0 +1,43 @@
+# FeynALL Stage 4: Kira kinematics.yaml
+kinematics:
+  incoming_momenta: [{{ incoming_momenta | join(', ') }}]
+{% if outgoing_momenta %}
+  outgoing_momenta: [{{ outgoing_momenta | join(', ') }}]
+{% else %}
+  outgoing_momenta: []
+{% endif %}
+{% if momentum_conservation %}
+  momentum_conservation:
+{% for cons in momentum_conservation %}
+{% if cons is string %}
+    - {{ cons }}
+{% else %}
+    - [{{ cons[0] }}, "{{ cons[1] }}"]
+{% endif %}
+{% endfor %}
+{% endif %}
+  kinematic_invariants:
+{% for inv in kinematic_invariants %}
+{% if inv is string %}
+    - {{ inv }}
+{% elif inv is mapping %}
+    - [{{ inv.name }}, {{ inv.dimension }}]
+{% else %}
+    - [{{ inv[0] }}, {{ inv[1] }}]
+{% endif %}
+{% endfor %}
+  scalarproduct_rules:
+{% for rule in scalarproduct_rules %}
+{% if rule is string %}
+    - {{ rule }}
+{% elif rule is mapping %}
+    - [[{{ rule.mom1 }}, {{ rule.mom2 }}], "{{ rule.value }}"]
+{% elif rule | length == 2 and rule[0] is sequence and rule[0] is not string %}
+    - [[{{ rule[0][0] }}, {{ rule[0][1] }}], "{{ rule[1] }}"]
+{% else %}
+    - [[{{ rule[0] }}, {{ rule[1] }}], "{{ rule[2] }}"]
+{% endif %}
+{% endfor %}
+{% if symbol_to_replace_by_one %}
+  symbol_to_replace_by_one: {{ symbol_to_replace_by_one }}
+{% endif %}

@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.0",
+  "id": "04_linear_propagator_hqet",
+  "title": "Linear / Eikonal Propagator Benchmarks: AMFlow Gauge-Link Bubble & HQET Soft Anomalous Dimension",
+  "paper": {
+    "authors": [
+      "Zhi-Feng Liu",
+      "Yan-Qing Ma",
+      "Einan Gardi",
+      "Zehao Zhu"
+    ],
+    "year": 2022,
+    "arxiv": "2201.11636",
+    "journal": "Phys. Rev. D 105 (2022) 074003 (arXiv:2201.11636); companion 2-loop HQET eikonal integral from Gardi & Zhu arXiv:2509.18017 Eq. D.11 / SubTropica arXiv:2604.20954 Sec. 4.2",
+    "url": "https://arxiv.org/abs/2201.11636",
+    "equation_ref": "arXiv:2201.11636v3 Sec. III Eqs. (11) & (26) (1-loop gauge-link linear propagator); arXiv:2509.18017 Eq. D.11 / 组会1228.pdf Slides 21-22 (2-loop eikonal soft AD)",
+    "notes": "Tests linear/eikonal propagators in both AMFlow (Liu-Ma auxiliary quadratic deformation x*l^2 -> 0+) and SubTropica (Form-2 CenterDot eikonal propagators + negative numerator exponent + custom Normalization + explicit Gauge). Target 1 reproduces all 16 published digits of arXiv:2201.11636 Eq. (26) from the exact closed form 4^(1-eps)*exp(i*pi*eps)*Gamma(1-eps)*Gamma(2*eps-1)."
+  },
+  "physics": {
+    "loop_order": 1,
+    "process": "One-loop vacuum bubble with spacelike gauge-link linear propagator (n^2 = -1, q.n = 1)",
+    "has_linear_propagators": true,
+    "kinematic_region": "physical",
+    "family_id": "gaugelink1l",
+    "loops": ["l1"],
+    "external_momenta": ["n"],
+    "kinematics_wl": [
+      "n^2 -> -1"
+    ],
+    "propagators_wl": [
+      "l1^2",
+      "l1*n + 1"
+    ],
+    "propagators_centerdot_wl": [
+      "CenterDot[l1, l1]",
+      "CenterDot[l1, n] + 1"
+    ],
+    "prescriptions": [1],
+    "cut_vector": [0, 0],
+    "mass_dimensions": {
+      "qn": 2
+    },
+    "companion_hqet_2loop": {
+      "family_id": "softad2l",
+      "arxiv": "2509.18017",
+      "equation_ref": "Eq. D.11 (SubTropica PaperChecks.wl Lstlisting 22; 组会1228.pdf Slides 21-22)",
+      "loops": ["k[1]", "k[2]"],
+      "propagators_centerdot_wl": [
+        "CenterDot[k[1], k[1]]",
+        "CenterDot[k[2], k[2]]",
+        "CenterDot[k[1] + k[2], k[1] + k[2]]",
+        "CenterDot[v[1], k[1]] - 1",
+        "CenterDot[v[2], k[2]] - 1",
+        "-CenterDot[beta, k[1] + k[2]]",
+        "CenterDot[v[2], k[1]]",
+        "CenterDot[beta, k[2]]",
+        "CenterDot[v[1], k[2]]"
+      ],
+      "exponents": [1, 1, 1, 1, 1, 1, -1, 0, 0],
+      "kinematics_centerdot_wl": [
+        "CenterDot[v[1], v[1]] -> 1",
+        "CenterDot[v[2], v[2]] -> 1",
+        "CenterDot[v[1], beta] -> -y",
+        "CenterDot[v[2], beta] -> -1",
+        "CenterDot[beta, beta] -> 0",
+        "CenterDot[v[1], v[2]] -> -(1/2)*(1/a12 + a12)"
+      ],
+      "subtropica_normalization_wl": "-(4*Exp[EulerGamma])^(2*eps)",
+      "subtropica_gauge_wl": "{x5 -> 1}"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "loop_measure": "1/(I*Pi^(d/2))^L",
+    "subtropica_apply_universal_sign": true,
+    "subtropica_custom_normalization_wl": "1",
+    "subtropica_gauge_wl": null
+  },
+  "target_integrals": [
+    {
+      "id": "amflow_1L_gauge_link",
+      "indices": [1, 1],
+      "max_eps_order": 2,
+      "subtropica_method": "Standard",
+      "expected_analytic": {
+        "exact_closed_form_wl": "4^(1 - eps) * Exp[I*Pi*eps] * Gamma[1 - eps] * Gamma[2*eps - 1]",
+        "eps_coefficients_symbolic": {
+          "-1": "-2",
+          "0": "-2*(2 - Log[4] - EulerGamma + I*Pi)",
+          "1": "-2*(4 + 2*(-Log[4] - EulerGamma + I*Pi) + (-Log[4] - EulerGamma + I*Pi)^2/2 + 5*Pi^2/12)",
+          "2": "-2*(8 + 4*(-Log[4] - EulerGamma + I*Pi) + (-Log[4] - EulerGamma + I*Pi)^2 + 5*Pi^2/6 + (-Log[4] - EulerGamma + I*Pi)^3/6 + (5*Pi^2/12)*(-Log[4] - EulerGamma + I*Pi) - 7*Zeta[3]/3)"
+        },
+        "eps_coefficients_mpmath_expr": {
+          "-1": "-2",
+          "0": "-2*(2 - log(4) - euler + j*pi)",
+          "1": "-2*(4 + 2*(-log(4) - euler + j*pi) + (-log(4) - euler + j*pi)**2/2 + 5*pi**2/12)",
+          "2": "-2*(8 + 4*(-log(4) - euler + j*pi) + (-log(4) - euler + j*pi)**2 + 5*pi**2/6 + (-log(4) - euler + j*pi)**3/6 + (5*pi**2/12)*(-log(4) - euler + j*pi) - 7*zeta(3)/3)"
+        }
+      },
+      "expected_numeric": {
+        "kin_point": {
+          "nsq": -1,
+          "qn": 1
+        },
+        "precision_digits": 14,
+        "source": "Verbatim published 16-digit AMFlow output from Liu & Ma, Phys. Rev. D 105 (2022) 074003 (arXiv:2201.11636v3 Sec. III Eq. (26))",
+        "eps_coefficients": {
+          "-1": {
+            "re": "-2.000000000000000",
+            "im": "0.0"
+          },
+          "0": {
+            "re": "-0.072979947957153",
+            "im": "-6.283185307179586"
+          },
+          "1": {
+            "re": "-2.356397451352731",
+            "im": "-0.229273268361557"
+          },
+          "2": {
+            "re": "0.19031305777140",
+            "im": "-28.07369204230733"
+          }
+        }
+      }
+    }
+  ]
+}

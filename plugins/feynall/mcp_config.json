@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "feynall": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "./mcp_server",
+        "feynall-mcp"
+      ],
+      "env": {
+        "FEYNALL_CLIENT": "antigravity"
+      }
+    }
+  }
+}

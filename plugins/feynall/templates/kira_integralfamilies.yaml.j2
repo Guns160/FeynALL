@@ -1,0 +1,27 @@
+# FeynALL Stage 4: Kira integralfamilies.yaml
+# Metric: (+,-,-,-), standard propagator ["q", "m^2"] = q^2 - m^2;
+# general/linear propagator ["expr", 0] or { bilinear: [["k1","n"], 0] }
+integralfamilies:
+  - name: "{{ family_id }}"
+    loop_momenta: [{{ loops | join(', ') }}]
+{% if top_level_sectors %}
+    top_level_sectors: [{{ top_level_sectors | join(', ') }}]
+{% endif %}
+    propagators:
+{% for prop in propagators_kira %}
+{% if prop is string %}
+{% if prop.strip().startswith('-') %}
+      {{ prop.strip() }}
+{% else %}
+      - {{ prop.strip() }}
+{% endif %}
+{% elif prop is mapping %}
+{% if 'bilinear' in prop %}
+      - { bilinear: [ [ "{{ prop.bilinear[0] }}", "{{ prop.bilinear[1] }}" ], {{ prop.mass | default(0) }} ] }
+{% else %}
+      - [ "{{ prop.momentum | default(prop.expr) }}", {{ prop.mass | default(0) }} ]
+{% endif %}
+{% else %}
+      - [ "{{ prop[0] }}", {{ prop[1] }} ]
+{% endif %}
+{% endfor %}

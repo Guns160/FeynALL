@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "feynall-mcp"
+version = "0.1.0"
+description = "Cross-OS local MCP server for FeynALL multi-loop Feynman diagram calculations (FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade, SubTropica, AMFlow)."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "FeynALL Contributors" }
+]
+dependencies = [
+    "mcp>=1.2,<3.0",
+    "pydantic>=2.0,<3.0",
+    "pyyaml>=6.0,<7.0",
+    "mpmath>=1.3,<2.0",
+    "jinja2>=3.1,<4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+]
+
+[project.scripts]
+feynall-mcp = "feynall_mcp.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/feynall_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["../../../tests"]

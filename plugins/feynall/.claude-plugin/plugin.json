@@ -1,0 +1,26 @@
+{
+  "name": "feynall",
+  "displayName": "FeynALL",
+  "version": "0.1.0",
+  "description": "Automate multi-loop Feynman diagram calculations across FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade, SubTropica, and AMFlow.",
+  "author": {
+    "name": "Guns160",
+    "url": "https://github.com/Guns160"
+  },
+  "homepage": "https://github.com/Guns160/FeynALL",
+  "repository": "https://github.com/Guns160/FeynALL",
+  "license": "MIT",
+  "keywords": [
+    "physics",
+    "feynman-diagrams",
+    "multi-loop",
+    "feyncalc",
+    "subtropica",
+    "amflow",
+    "ibp",
+    "wolfram"
+  ],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/Guns160/FeynALL#readme",
+  "supportUrl": "https://github.com/Guns160/FeynALL/issues"
+}

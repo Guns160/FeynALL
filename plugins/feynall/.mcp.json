@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "feynall": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/mcp_server",
+        "feynall-mcp"
+      ],
+      "env": {
+        "FEYNALL_PLUGIN_ROOT": "${CLAUDE_PLUGIN_ROOT}",
+        "FEYNALL_DATA_DIR": "${CLAUDE_PLUGIN_DATA}",
+        "FEYNALL_PROJECT_DIR": "${CLAUDE_PROJECT_DIR:-.}"
+      }
+    }
+  }
+}

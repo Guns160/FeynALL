@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+dist/
+build/
+
+# Node / OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+.vscode/
+
+# FeynALL local runtime scratch & caches (never commit)
+.feynall/
+*.db
+*.db-journal
+*.db-wal
+runs/
+tmp/
+ff_save/
+kira.db
+
+# Generated release archives
+release/
+*.zip

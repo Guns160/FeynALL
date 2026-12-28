@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.0",
+  "id": "02_subtropica_paper",
+  "title": "SubTropica Official Benchmarks: 2-Loop Triangle-Box Ladder & Squared Tensor Tadpole",
+  "paper": {
+    "authors": [
+      "M. Giroux",
+      "S. Mizera",
+      "G. Salvatori"
+    ],
+    "year": 2026,
+    "arxiv": "2604.20954",
+    "journal": "SciPost Preprint scipost_202610_00013v1 (2026); 2-loop ladder also Usyukina & Davydychev, Phys. Lett. B 298 (1993) 363",
+    "url": "https://arxiv.org/abs/2604.20954",
+    "equation_ref": "SubTropica PaperChecks.wl Lstlisting 19 (Sec. 4.1.2, 2-loop triangle-box) & Lstlisting 9 (Sec. 2.3 Eq. 2.1, squared tensor tadpole)",
+    "notes": "Two canonical benchmarks directly from github.com/SubTropica/SubTropica/blob/main/PaperChecks.wl. Target 1 is the UV/IR-finite 2-loop massless 3-point triangle-box ladder evaluated at Euclidean (z, zb) = (1/3, 1/7) (MM1 = 4/7, MM2 = 1/21, MM3 = 1), verified to 45 digits against Usyukina-Davydychev Phi^(2)(MM2/MM1, MM3/MM1)/MM1^2. Target 2 is the 1-loop squared massive tadpole with rank-2 tensor numerator {2, -1, -1} (Sum[a] = 0 => (-1)^0 = +1)."
+  },
+  "physics": {
+    "loop_order": 2,
+    "process": "3-point off-shell massless 2-loop triangle-box ladder (M1^2, M2^2, M3^2)",
+    "has_linear_propagators": false,
+    "kinematic_region": "euclidean",
+    "family_id": "tribox2l",
+    "loops": ["k1", "k2"],
+    "external_momenta": ["p1", "p2"],
+    "kinematics_wl": [
+      "p1^2 -> -MM1",
+      "p2^2 -> -MM2",
+      "(p1 + p2)^2 -> -MM3",
+      "p1*p2 -> (MM1 + MM2 - MM3)/2"
+    ],
+    "propagators_wl": [
+      "k1^2",
+      "(k1 - p1)^2",
+      "(k2 - p2)^2",
+      "k2^2",
+      "(k2 - p1 - p2)^2",
+      "(k1 + k2 - p1 - p2)^2",
+      "(k1 - p2)^2"
+    ],
+    "propagators_centerdot_wl": [
+      "CenterDot[k1, k1]",
+      "CenterDot[k1 - p1, k1 - p1]",
+      "CenterDot[k2 - p2, k2 - p2]",
+      "CenterDot[k2, k2]",
+      "CenterDot[k2 - p1 - p2, k2 - p1 - p2]",
+      "CenterDot[k1 + k2 - p1 - p2, k1 + k2 - p1 - p2]",
+      "CenterDot[k1 - p2, k1 - p2]"
+    ],
+    "prescriptions": [1, 1],
+    "cut_vector": [0, 0, 0, 0, 0, 0, 0],
+    "mass_dimensions": {
+      "MM1": 2,
+      "MM2": 2,
+      "MM3": 2
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L",
+    "subtropica_apply_universal_sign": true,
+    "subtropica_custom_normalization_wl": "Automatic",
+    "subtropica_gauge_wl": null
+  },
+  "target_integrals": [
+    {
+      "id": "subtropica_triangle_box_2L",
+      "indices": [1, 1, 1, 1, 1, 1, 0],
+      "max_eps_order": 0,
+      "subtropica_method": "Standard",
+      "expected_analytic": {
+        "exact_closed_form_wl": "(6*(PolyLog[4, z] - PolyLog[4, zb]) - 3*Log[z*zb]*(PolyLog[3, z] - PolyLog[3, zb]) + (1/2)*Log[z*zb]^2*(PolyLog[2, z] - PolyLog[2, zb])) / ((1 - z)*(z - zb)*(1 - zb))",
+        "eps_coefficients_symbolic": {
+          "0": "(6*(PolyLog[4, 1/3] - PolyLog[4, 1/7]) - 3*Log[1/21]*(PolyLog[3, 1/3] - PolyLog[3, 1/7]) + (1/2)*Log[1/21]^2*(PolyLog[2, 1/3] - PolyLog[2, 1/7])) / ((2/3)*(4/21)*(6/7))"
+        },
+        "eps_coefficients_mpmath_expr": {
+          "0": "(6*(polylog(4, 1/3) - polylog(4, 1/7)) - 3*log(1/21)*(polylog(3, 1/3) - polylog(3, 1/7)) + (1/2)*log(1/21)**2*(polylog(2, 1/3) - polylog(2, 1/7))) / ((2/3)*(4/21)*(6/7))"
+        }
+      },
+      "expected_numeric": {
+        "kin_point": {
+          "MM1": "4/7",
+          "MM2": "1/21",
+          "MM3": 1
+        },
+        "precision_digits": 35,
+        "source": "Usyukina-Davydychev PLB 298 (1993) 363 Eq. (19) Phi^(2)(MM2/MM1, MM3/MM1)/MM1^2 == SubTropica PaperChecks.wl Lstlisting 19 (z=1/3, zb=1/7), verified to 45 digits",
+        "eps_coefficients": {
+          "0": {
+            "re": "37.1772053054109122834529228561188424",
+            "im": "0.0"
+          }
+        }
+      }
+    },
+    {
+      "id": "subtropica_tensor_tadpole_1L",
+      "indices": [2, -1, -1],
+      "max_eps_order": 2,
+      "subtropica_method": "Standard",
+      "override_loop_order": 1,
+      "override_propagators_centerdot_wl": [
+        "CenterDot[l[1], l[1]] - mm",
+        "CenterDot[q[1], l[1]]",
+        "CenterDot[q[2], l[1]]"
+      ],
+      "expected_analytic": {
+        "exact_closed_form_wl": "(1/2) * CenterDot[q[1], q[2]] * mm^(1 - eps) * Exp[EulerGamma*eps] * Gamma[1 + eps] / (eps*(1 - eps))",
+        "eps_coefficients_symbolic": {
+          "-1": "1",
+          "0": "1 - Log[2]",
+          "1": "1 - Log[2] + Log[2]^2/2 + Pi^2/12",
+          "2": "1 - Log[2] + Log[2]^2/2 - Log[2]^3/6 + (Pi^2/12)*(1 - Log[2]) - Zeta[3]/3"
+        },
+        "eps_coefficients_mpmath_expr": {
+          "-1": "1",
+          "0": "1 - log(2)",
+          "1": "1 - log(2) + log(2)**2/2 + pi**2/12",
+          "2": "1 - log(2) + log(2)**2/2 - log(2)**3/6 + (pi**2/12)*(1 - log(2)) - zeta(3)/3"
+        }
+      },
+      "expected_numeric": {
+        "kin_point": {
+          "mm": 2,
+          "q1q2": 1
+        },
+        "precision_digits": 35,
+        "source": "SubTropica arXiv:2604.20954 Sec. 2.3 Eq. (2.1) / PaperChecks.wl Lstlisting 9 evaluated at mm=2, q1.q2=1",
+        "eps_coefficients": {
+          "-1": {
+            "re": "1.00000000000000000000000000000000000",
+            "im": "0.0"
+          },
+          "0": {
+            "re": "0.306852819440054690582767878541823432",
+            "im": "0.0"
+          },
+          "1": {
+            "re": "1.36954635982326862115252672502816851",
+            "im": "0.0"
+          },
+          "2": {
+            "re": "0.343265911450489233995515144592888752",
+            "im": "0.0"
+          }
+        }
+      }
+    }
+  ]
+}

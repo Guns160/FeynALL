@@ -1,0 +1,520 @@
+"""FeynALL Local MCP Server (FastMCP / MCPServer stdio transport).
+
+Exposes 14 HEP pipeline & compute orchestration tools and 4 read-only resources,
+cooperating seamlessly with Wolfram Official Cloud MCP (Tier B) and Local MCP (Tier C).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import ValidationError
+
+try:
+    from mcp.server.mcpserver import MCPServer as _MCPServer
+except ImportError:  # pragma: no cover - fallback for mcp 1.x environments
+    from mcp.server.fastmcp import FastMCP as _MCPServer  # type: ignore[no-redef]
+
+from feynall_mcp import __version__
+from feynall_mcp.conventions import TargetTool, convert_conventions as _convert_conventions
+from feynall_mcp.doctor import load_cached_doctor, run_doctor
+from feynall_mcp.encoding import (
+    has_non_ascii,
+    normalize_posix_path,
+    validate_identifier,
+    validate_workspace_path,
+)
+from feynall_mcp.jobs import (
+    cancel_job as _cancel_job,
+    fetch_job_outputs as _fetch_job_outputs,
+    get_job_logs as _get_job_logs,
+    get_job_record,
+    list_jobs,
+    lookup_job_workspace,
+    lookup_workspace_by_id,
+    poll_job_status as _poll_job_status,
+    register_workspace_index,
+    run_wolfram_eval_quick,
+    submit_job as _submit_job,
+)
+from feynall_mcp.profiles import (
+    load_profiles,
+    save_global_profiles,
+    save_workspace_routing,
+    test_profile_connectivity,
+)
+from feynall_mcp.schemas import ConventionsSpec, ProjectSpec, SCHEMA_REGISTRY
+from feynall_mcp.templates import generate_stage_scripts
+from feynall_mcp.verifier import compare_numeric_files, export_calculation_report
+
+# Strictly reserve stdout for JSON-RPC stdio frames; send server logs to stderr only.
+logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[feynall-mcp] %(levelname)s %(message)s")
+logger = logging.getLogger("feynall_mcp")
+
+# Concise <= 512-char server-level routing instructions (critical for Codex/Claude auto-routing)
+SERVER_INSTRUCTIONS = (
+    "FeynALL Tier-A local HEP MCP: use for FeynRules, FeynArts, FeynCalc, Kira/FIRE7/Blade IBP, "
+    "SubTropica, AMFlow, WSL2/SSH/Slurm async jobs, convention conversion, and numeric verification. "
+    "Never block on multi-minute runs: use submit_job + job_status + job_fetch_outputs. "
+    "If Wolfram Cloud MCP (Tier B) is connected, use it only for WL docs or fast stateless MZV/PolyLog checks "
+    "(never local HEP packages/files). If Wolfram Local MCP (Tier C, Mma 15+) is connected, use it only for .nb I/O or linting."
+)
+
+assert len(SERVER_INSTRUCTIONS) <= 512, f"SERVER_INSTRUCTIONS too long: {len(SERVER_INSTRUCTIONS)}"
+
+mcp = _MCPServer(
+    name="feynall",
+    instructions=SERVER_INSTRUCTIONS,
+)
+
+_STAGE_DIRS = (
+    "01_model",
+    "02_diagrams",
+    "03_amplitude",
+    "04_ibp",
+    "05_analytic",
+    "05_numeric",
+    "06_report",
+)
+
+
+# ---------------------------------------------------------------------------
+# Group A: Synchronous Fast Tools (9 tools)
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def env_doctor(
+    mode: Literal["quick", "verify"] = "quick",
+    profile: str | None = None,
+    install_wsl_shims: bool = False,
+    workspace_dir: str | None = None,
+) -> dict[str, Any]:
+    """Inspect local OS, Wolfram kernels, HEP packages, Apple Silicon Kira safety, WSL2 shims, and SSH/Slurm profiles."""
+    return run_doctor(
+        mode=mode,
+        profile=profile,
+        install_wsl_shims=install_wsl_shims,
+        workspace_dir=workspace_dir,
+    )
+
+
+@mcp.tool()
+def profile_manage(
+    action: Literal["list", "show", "set_routing", "upsert", "test"],
+    profile_name: str | None = None,
+    stage_routing: dict[str, str] | None = None,
+    profile_config: dict[str, Any] | None = None,
+    workspace_dir: str | None = None,
+    scope: Literal["workspace", "global"] = "workspace",
+) -> dict[str, Any]:
+    """List, inspect, update, or test compute profiles (local, wsl2, ssh, slurm) and per-stage routing."""
+    cfg = load_profiles(workspace_dir)
+
+    if action == "list":
+        return {
+            "default_profile": cfg["default_profile"],
+            "active_routing": cfg["stage_routing"],
+            "profiles": {k: {"type": v.get("type", "local"), "host": v.get("host"), "distro": v.get("distro")} for k, v in cfg["profiles"].items()},
+        }
+
+    if action == "show":
+        if not profile_name or profile_name not in cfg["profiles"]:
+            raise ValueError(f"Profile {profile_name!r} not found. Available: {sorted(cfg['profiles'])}")
+        return {"profile_name": profile_name, "config": cfg["profiles"][profile_name], "active_routing": cfg["stage_routing"]}
+
+    if action == "set_routing":
+        if not stage_routing:
+            raise ValueError("stage_routing dict is required for action='set_routing'")
+        if scope == "workspace" and workspace_dir:
+            path = save_workspace_routing(workspace_dir, stage_routing)
+            updated = load_profiles(workspace_dir)
+            return {"saved_to": normalize_posix_path(path), "active_routing": updated["stage_routing"]}
+        for st, pf in stage_routing.items():
+            validate_identifier(st, "stage")
+            validate_identifier(pf, "profile")
+            cfg["stage_routing"][st] = pf
+        path = save_global_profiles(cfg)
+        return {"saved_to": normalize_posix_path(path), "active_routing": cfg["stage_routing"]}
+
+    if action == "upsert":
+        if not profile_name or not profile_config:
+            raise ValueError("profile_name and profile_config are required for action='upsert'")
+        validate_identifier(profile_name, "profile_name")
+        cfg["profiles"][profile_name] = profile_config
+        path = save_global_profiles(cfg)
+        return {"saved_to": normalize_posix_path(path), "profile_name": profile_name, "profiles": sorted(cfg["profiles"])}
+
+    if action == "test":
+        target = profile_name or cfg["default_profile"]
+        if target not in cfg["profiles"]:
+            raise ValueError(f"Profile {target!r} not found.")
+        return {"test_result": test_profile_connectivity(target, cfg["profiles"][target])}
+
+    raise ValueError(f"Unsupported action: {action!r}")
+
+
+@mcp.tool()
+def project_manage(
+    action: Literal["init", "inspect"],
+    workspace_dir: str,
+    name: str | None = None,
+    conventions: dict[str, Any] | None = None,
+    external_readonly_inputs: list[str] | None = None,
+) -> dict[str, Any]:
+    """Initialize or inspect a 6-stage FeynALL calculation workspace (01_model/..06_report/ + project.json)."""
+    ws = Path(workspace_dir).expanduser().resolve()
+    proj_file = ws / "project.json"
+
+    if action == "init":
+        ws.mkdir(parents=True, exist_ok=True)
+        for sub in _STAGE_DIRS:
+            (ws / sub).mkdir(parents=True, exist_ok=True)
+        (ws / ".feynall").mkdir(parents=True, exist_ok=True)
+
+        conv_obj = ConventionsSpec(**(conventions or {}))
+        proj_name = name or ws.name or "feynall_project"
+        spec = ProjectSpec(
+            project_name=proj_name,
+            workspace_root=normalize_posix_path(ws),
+            conventions=conv_obj,
+            external_readonly_inputs=[normalize_posix_path(p) for p in (external_readonly_inputs or [])],
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        proj_file.write_text(spec.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        ws_id = "".join(ch if ch.isalnum() or ch in "_-." else "_" for ch in proj_name).strip("_") or "workspace"
+        register_workspace_index(ws_id, ws)
+    elif action == "inspect":
+        if not ws.exists():
+            raise FileNotFoundError(f"Workspace directory does not exist: {ws}")
+    else:
+        raise ValueError(f"Unsupported action: {action!r}")
+
+    proj_data = json.loads(proj_file.read_text(encoding="utf-8")) if proj_file.exists() else {}
+    stages_status: dict[str, Any] = {}
+    artifacts_index: list[str] = []
+    for sub in _STAGE_DIRS:
+        sd = ws / sub
+        files = sorted(normalize_posix_path(p.relative_to(ws)) for p in sd.rglob("*") if p.is_file()) if sd.exists() else []
+        stages_status[sub] = {"exists": sd.exists(), "file_count": len(files), "files": files[:20]}
+        artifacts_index.extend(files[:20])
+
+    return {
+        "project_json_path": normalize_posix_path(proj_file),
+        "project": proj_data,
+        "unicode_path_mode": has_non_ascii(str(ws)),
+        "stages_status": stages_status,
+        "artifacts_index": artifacts_index,
+        "recent_jobs": list_jobs(ws, limit=10) if (ws / ".feynall" / "jobs.db").exists() else [],
+    }
+
+
+@mcp.tool()
+def spec_validate(
+    schema_type: Literal[
+        "project",
+        "model_spec",
+        "diagrams_manifest",
+        "amplitude_family",
+        "ibp_reduction",
+        "master_integrals",
+        "master_integrals_analytic",
+        "master_integrals_numeric",
+        "verification",
+        "verification_report",
+        "benchmark",
+    ],
+    path: str,
+    workspace_dir: str | None = None,
+) -> dict[str, Any]:
+    """Validate a pipeline JSON contract against strict Pydantic v2 schemas and physics cardinality checks."""
+    target = Path(path)
+    if workspace_dir:
+        target = validate_workspace_path(target, workspace_dir, write=False)
+    else:
+        target = target.expanduser().resolve()
+
+    if not target.exists():
+        return {"valid": False, "errors": [f"File not found: {target}"], "warnings": [], "normalized_summary": {}}
+
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return {"valid": False, "errors": [f"Invalid JSON: {exc}"], "warnings": [], "normalized_summary": {}}
+
+    model_cls = SCHEMA_REGISTRY[schema_type]
+    try:
+        validated = model_cls.model_validate(raw)
+    except ValidationError as exc:
+        errs = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
+        return {"valid": False, "errors": errs, "warnings": [], "normalized_summary": {}}
+
+    warnings: list[str] = []
+    if schema_type == "amplitude_family":
+        for fam in validated.families:  # type: ignore[attr-defined]
+            n_l = len(fam.loops)
+            n_e = len(fam.external_momenta)
+            expected_complete = n_l * (n_l + 1) // 2 + n_l * n_e
+            if len(fam.propagators_wl) != expected_complete:
+                warnings.append(
+                    f"Family {fam.family_id!r} has {len(fam.propagators_wl)} propagators "
+                    f"(complete basis for L={n_l}, E={n_e} has N={expected_complete})."
+                )
+
+    return {
+        "valid": True,
+        "schema_type": schema_type,
+        "errors": [],
+        "warnings": warnings,
+        "normalized_summary": validated.model_dump(exclude_none=True),
+    }
+
+
+@mcp.tool()
+def convert_conventions(
+    family_spec_path: str,
+    source_tool: str,
+    target_tool: TargetTool,
+    integrals: list[list[int]],
+    workspace_dir: str | None = None,
+    target_max_eps_order: int = 0,
+    headroom: int = 2,
+    numeric_point: dict[str, float | str] | None = None,
+    precision_digits: int = 30,
+    apply_universal_sign: bool = True,
+    apply_msbar_factor: bool = True,
+) -> dict[str, Any]:
+    """Deterministically translate integral families, signs, CenterDot syntax, AMFlow epsorder, and measure factors."""
+    spec_p = Path(family_spec_path)
+    if workspace_dir:
+        spec_p = validate_workspace_path(spec_p, workspace_dir, write=False)
+    else:
+        spec_p = spec_p.expanduser().resolve()
+
+    raw = json.loads(spec_p.read_text(encoding="utf-8"))
+    if "families" in raw and raw["families"]:
+        family = raw["families"][0]
+    elif "physics" in raw:
+        phys = raw["physics"]
+        family = {
+            "family_id": phys.get("family_id", raw.get("id", "fam1")),
+            "loops": phys["loops"],
+            "external_momenta": phys.get("external_momenta", []),
+            "conservation": phys.get("conservation", []),
+            "kinematics_wl": phys.get("kinematics_wl", []),
+            "mass_dimensions": phys.get("mass_dimensions", {}),
+            "propagators_wl": phys["propagators_wl"],
+            "feynman_prescriptions": phys.get("prescriptions"),
+            "cut_vector": phys.get("cut_vector"),
+        }
+    else:
+        family = raw
+
+    return _convert_conventions(
+        family=family,
+        source_tool=source_tool,
+        target_tool=target_tool,
+        integrals=integrals,
+        target_max_eps_order=target_max_eps_order,
+        headroom=headroom,
+        numeric_point=numeric_point,
+        precision_digits=precision_digits,
+        apply_universal_sign=apply_universal_sign,
+        apply_msbar_factor=apply_msbar_factor,
+    )
+
+
+@mcp.tool()
+def generate_script(
+    stage: Literal[
+        "feynrules",
+        "feynarts",
+        "feyncalc",
+        "ibp_kira",
+        "ibp_fire",
+        "ibp_blade",
+        "subtropica",
+        "amflow",
+        "assemble",
+    ],
+    workspace_dir: str,
+    spec_path: str,
+    options: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Generate clean, ASCII-safe, human-reproducible .wl / YAML scripts for a FeynALL pipeline stage."""
+    return generate_stage_scripts(
+        stage=stage,
+        workspace_dir=workspace_dir,
+        spec_path=spec_path,
+        options=options,
+    )
+
+
+@mcp.tool()
+def wolfram_eval_quick(
+    workspace_dir: str,
+    code: str | None = None,
+    script_path: str | None = None,
+    profile: str | None = None,
+    timeout_sec: int = 30,
+) -> dict[str, Any]:
+    """Run a bounded (<=60s) Wolfram Language snippet or script locally and save the reproducible .wl file."""
+    return run_wolfram_eval_quick(
+        workspace_dir=workspace_dir,
+        code=code,
+        script_path=script_path,
+        profile=profile,
+        timeout_sec=timeout_sec,
+    )
+
+
+@mcp.tool()
+def compare_numeric(
+    analytic_path: str,
+    numeric_path: str,
+    kin_point: dict[str, float | str] | None = None,
+    target_digits: int = 15,
+    measure_ratio: str | None = None,
+    workspace_dir: str | None = None,
+) -> dict[str, Any]:
+    """Compare analytic epsilon-series (SubTropica/closed form) vs numerical series (AMFlow) order-by-order using mpmath."""
+    return compare_numeric_files(
+        analytic_path=analytic_path,
+        numeric_path=numeric_path,
+        kin_point=kin_point,
+        target_digits=target_digits,
+        measure_ratio=measure_ratio,
+        workspace_dir=workspace_dir,
+    )
+
+
+@mcp.tool()
+def export_report(
+    workspace_dir: str,
+    formats: list[Literal["latex", "markdown", "mathematica_bundle"]] | None = None,
+    include_diagrams: bool = True,
+) -> dict[str, Any]:
+    """Compile verified analytic/numeric results and reproducible scripts into LaTeX, Markdown, and Mathematica bundle."""
+    return export_calculation_report(
+        workspace_dir=workspace_dir,
+        formats=formats or ["latex", "markdown", "mathematica_bundle"],
+        include_diagrams=include_diagrams,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Group B: Asynchronous Compute Job Tools (5 tools)
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def submit_job(
+    workspace_dir: str,
+    stage: str,
+    entry_script_or_config: str,
+    profile: str | None = None,
+    resources: dict[str, Any] | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Stage inputs to ASCII local/WSL2/SSH/Slurm scratch, launch detached compute job, and return job_id immediately."""
+    return _submit_job(
+        workspace_dir=workspace_dir,
+        stage=stage,
+        entry_script_or_config=entry_script_or_config,
+        profile=profile,
+        resources=resources,
+        dry_run=dry_run,
+    )
+
+
+@mcp.tool()
+def job_status(
+    workspace_dir: str,
+    job_id: str,
+    wait_seconds: int = 0,
+) -> dict[str, Any]:
+    """Check status & parsed progress of an async job (optional short-poll capped at 25s; never hangs)."""
+    return _poll_job_status(workspace_dir=workspace_dir, job_id=job_id, wait_seconds=wait_seconds)
+
+
+@mcp.tool()
+def job_logs(
+    workspace_dir: str,
+    job_id: str,
+    stream: Literal["stdout", "stderr", "tool"] = "stdout",
+    tail_lines: int = 80,
+) -> dict[str, Any]:
+    """Read bounded tail of stdout, stderr, or tool-specific logs for a local, WSL2, or remote job."""
+    return _get_job_logs(workspace_dir=workspace_dir, job_id=job_id, stream=stream, tail_lines=tail_lines)
+
+
+@mcp.tool()
+def job_fetch_outputs(
+    workspace_dir: str,
+    job_id: str,
+    include_scratch: bool = False,
+) -> dict[str, Any]:
+    """Pull completed outputs from staged/remote scratch into the local workspace and verify checksums."""
+    return _fetch_job_outputs(workspace_dir=workspace_dir, job_id=job_id, include_scratch=include_scratch)
+
+
+@mcp.tool()
+def job_cancel(
+    workspace_dir: str,
+    job_id: str,
+) -> dict[str, Any]:
+    """Cleanly cancel a running or queued local, WSL2, SSH, or Slurm job."""
+    return _cancel_job(workspace_dir=workspace_dir, job_id=job_id)
+
+
+# ---------------------------------------------------------------------------
+# Read-Only MCP Resources (4 resources: 2 static + 2 templated)
+# ---------------------------------------------------------------------------
+
+
+@mcp.resource("feynall://env/capabilities", mime_type="application/json")
+def resource_env_capabilities() -> str:
+    """Cached Environment Doctor capabilities and tool readiness report."""
+    return json.dumps(load_cached_doctor(), indent=2, ensure_ascii=False)
+
+
+@mcp.resource("feynall://profiles", mime_type="application/json")
+def resource_profiles() -> str:
+    """Active FeynALL execution profiles and per-stage routing table."""
+    return json.dumps(load_profiles(), indent=2, ensure_ascii=False)
+
+
+@mcp.resource("feynall://workspace/{id}/status", mime_type="application/json")
+def resource_workspace_status(id: str) -> str:
+    """6-stage pipeline completion dashboard for a registered workspace slug."""
+    validate_identifier(id, "workspace_id")
+    ws = lookup_workspace_by_id(id)
+    if ws is None or not ws.exists():
+        return json.dumps({"error": f"Workspace {id!r} not registered. Run project_manage(action='init') first."}, indent=2)
+    return json.dumps(project_manage(action="inspect", workspace_dir=str(ws)), indent=2, ensure_ascii=False)
+
+
+@mcp.resource("feynall://jobs/{job_id}", mime_type="application/json")
+def resource_job_metadata(job_id: str) -> str:
+    """Live metadata, command preview, and output paths for a tracked compute job."""
+    validate_identifier(job_id, "job_id")
+    ws = lookup_job_workspace(job_id)
+    if ws is None or not ws.exists():
+        return json.dumps({"error": f"Job {job_id!r} not found in global registry."}, indent=2)
+    rec = get_job_record(ws, job_id)
+    return json.dumps(rec, indent=2, ensure_ascii=False)
+
+
+def main() -> None:
+    """Run FeynALL MCP server over stdio."""
+    logger.info("Starting feynall-mcp v%s over stdio", __version__)
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

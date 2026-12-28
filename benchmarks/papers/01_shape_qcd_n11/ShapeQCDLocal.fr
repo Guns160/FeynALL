@@ -1,0 +1,111 @@
+(* ============================================================================
+   FeynRules Model: ShapeQCDLocal.fr
+   Benchmark 01: Two-loop QCD forward b-quark matrix element of the local
+   light-cone current J(x) = bbar_i(x) (n_slash / 2) b_i(x) (组会1228.pdf)
+   Uses an auxiliary neutral external scalar source Op (S[1]) to generate
+   operator-insertion Feynman diagrams automatically in FeynArts.
+   ============================================================================ *)
+
+M$ModelName = "ShapeQCDLocal";
+
+M$Information = {
+  Authors      -> {"FeynALL Benchmarks"},
+  Version      -> "1.0",
+  Date         -> "2026-12-28",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  gs == {
+    ParameterType -> External,
+    Value         -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX           -> Subscript[g, s],
+    Description   -> "Strong coupling constant"
+  },
+  mb == {
+    ParameterType -> External,
+    Value         -> 4.7,
+    TeX           -> Subscript[m, b],
+    Description   -> "Bottom quark pole mass"
+  },
+  nLC == {
+    ParameterType -> Internal,
+    ComplexParameter -> False,
+    Indices       -> {Index[Lorentz]},
+    Description   -> "Lightlike reference vector n_+ with n_+^2 = 0"
+  }
+};
+
+M$ClassesDescription = {
+  (* Heavy bottom quark b -> F[1] *)
+  F[1] == {
+    ClassName     -> bq,
+    SelfConjugate -> False,
+    Mass          -> {mb, 4.7},
+    Width         -> 0,
+    Indices       -> {Index[Colour]},
+    QuantumNumbers -> {Q -> -1/3},
+    PropagatorLabel -> "b",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  (* Massless light quark u -> F[2] *)
+  F[2] == {
+    ClassName     -> uq,
+    SelfConjugate -> False,
+    Mass          -> 0,
+    Width         -> 0,
+    Indices       -> {Index[Colour]},
+    QuantumNumbers -> {Q -> 2/3},
+    PropagatorLabel -> "u",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  (* Gluon -> V[1] *)
+  V[1] == {
+    ClassName     -> G,
+    SelfConjugate -> True,
+    Mass          -> 0,
+    Width         -> 0,
+    Indices       -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  },
+  (* Auxiliary external scalar source for local operator J(x) -> S[1] *)
+  S[1] == {
+    ClassName     -> Op,
+    SelfConjugate -> True,
+    Mass          -> 0,
+    Width         -> 0,
+    PropagatorLabel -> "J",
+    PropagatorType  -> Dashed,
+    PropagatorArrow -> None
+  }
+};
+
+(* QCD + Local Operator Insertion Lagrangian *)
+LGauge := -1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm  := I bqbar.Ga[mu].DC[bq, mu] - mb bqbar.bq + I uqbar.Ga[mu].DC[uq, mu];
+LOp    := (1/2) Op bqbar.Ga[mu].bq nLC[mu];
+
+LTotal := LGauge + LFerm + LOp;

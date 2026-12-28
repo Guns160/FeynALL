@@ -1,0 +1,20 @@
+{
+  "name": "feynall-plugins",
+  "interface": {
+    "displayName": "FeynALL Plugins"
+  },
+  "plugins": [
+    {
+      "name": "feynall",
+      "source": {
+        "source": "local",
+        "path": "./plugins/feynall"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Education & Research"
+    }
+  ]
+}

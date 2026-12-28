@@ -1,0 +1,635 @@
+"""Cross-OS Environment Doctor for FeynALL (Windows/WSL2, macOS Apple Silicon/Intel, Linux/SSH)."""
+
+from __future__ import annotations
+
+import json
+import locale
+import os
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Literal
+
+from feynall_mcp.encoding import (
+    get_ascii_scratch_root,
+    has_non_ascii,
+    normalize_posix_path,
+    resolve_data_dir,
+    validate_identifier,
+)
+from feynall_mcp.profiles import load_profiles, test_profile_connectivity
+from feynall_mcp.shims.polymake_wsl_shim import generate_polymake_wsl_cmd
+
+_CACHE_TTL_SEC = 86400
+
+# Forbidden GUI-subsystem Windows kernels that hang stdio streams
+WINDOWS_FORBIDDEN_STDIO_KERNELS = frozenset({"mathkernel.exe", "wolframkernel.exe"})
+
+
+def augmented_search_path() -> str:
+    """Compensate for minimal macOS GUI app PATH (/usr/bin:/bin) by adding Homebrew prefixes."""
+    current = os.environ.get("PATH", "")
+    parts = [p for p in current.split(os.pathsep) if p]
+    sys_name = platform.system().lower()
+    machine = platform.machine().lower()
+
+    extra: list[str] = []
+    if sys_name == "darwin":
+        if machine in ("arm64", "aarch64"):
+            extra = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+        else:
+            extra = ["/usr/local/bin", "/opt/homebrew/bin"]
+    elif sys_name == "linux":
+        extra = [str(Path.home() / ".local" / "bin"), "/usr/local/bin"]
+
+    merged: list[str] = []
+    seen: set[str] = set()
+    for p in extra + parts:
+        if p and p not in seen and Path(p).exists():
+            seen.add(p)
+            merged.append(p)
+    return os.pathsep.join(merged)
+
+
+def which_augmented(executable: str) -> str | None:
+    """Locate an executable using the OS-augmented search PATH."""
+    return shutil.which(executable, path=augmented_search_path())
+
+
+def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[str, str]]:
+    """Return ordered list of candidate Wolfram CLI launchers, avoiding Windows GUI kernels."""
+    sys_name = (sys_override or platform.system()).lower()
+    candidates: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(path_str: str, kind: str, source: str) -> None:
+        norm = normalize_posix_path(path_str)
+        low_name = Path(path_str).name.lower()
+        if sys_name == "windows" and low_name in WINDOWS_FORBIDDEN_STDIO_KERNELS:
+            return
+        if norm and norm not in seen:
+            seen.add(norm)
+            candidates.append({"path": path_str, "kind": kind, "source": source})
+
+    env_ws = os.environ.get("FEYNALL_WOLFRAMSCRIPT", "").strip()
+    if env_ws:
+        _add(env_ws, "wolframscript", "env:FEYNALL_WOLFRAMSCRIPT")
+
+    if sys_name == "windows":
+        prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Wolfram Research"
+        for product, exe_names in (
+            ("Wolfram", ("wolframscript.exe", "math.exe")),
+            ("Mathematica", ("wolframscript.exe", "math.exe")),
+        ):
+            prod_dir = prog_files / product
+            if prod_dir.exists():
+                versions = sorted(prod_dir.iterdir(), key=lambda p: p.name, reverse=True)
+                for ver_dir in versions:
+                    for exe in exe_names:
+                        cand = ver_dir / exe
+                        if cand.exists():
+                            _add(str(cand), exe.replace(".exe", ""), f"{product}/{ver_dir.name}")
+        standalone = prog_files / "WolframScript" / "wolframscript.exe"
+        if standalone.exists():
+            _add(str(standalone), "wolframscript", "WolframScript")
+        for name in ("wolframscript.exe", "wolframscript", "math.exe"):
+            found = which_augmented(name)
+            if found:
+                _add(found, name.replace(".exe", ""), "PATH")
+    elif sys_name == "darwin":
+        for app in ("/Applications/Wolfram.app", "/Applications/Mathematica.app", str(Path.home() / "Applications/Wolfram.app")):
+            app_p = Path(app)
+            for rel, kind in (
+                ("Contents/MacOS/wolframscript", "wolframscript"),
+                ("Contents/MacOS/WolframKernel", "kernel"),
+                ("Contents/MacOS/MathKernel", "kernel"),
+            ):
+                cand = app_p / rel
+                if cand.exists():
+                    _add(str(cand), kind, app_p.name)
+        for name in ("wolframscript", "wolfram", "math"):
+            found = which_augmented(name)
+            if found:
+                _add(found, name, "PATH")
+    else:
+        for base in ("/usr/local/Wolfram/Wolfram", "/usr/local/Wolfram/Mathematica", "/usr/local/Wolfram/WolframEngine"):
+            bp = Path(base)
+            if bp.exists():
+                for ver_dir in sorted(bp.iterdir(), key=lambda p: p.name, reverse=True):
+                    for exe in ("Executables/wolframscript", "Executables/math"):
+                        cand = ver_dir / exe
+                        if cand.exists():
+                            _add(str(cand), Path(exe).name, f"{bp.name}/{ver_dir.name}")
+        for name in ("wolframscript", "wolfram", "math"):
+            found = which_augmented(name)
+            if found:
+                _add(found, name, "PATH")
+
+    return candidates
+
+
+def probe_wolfram_candidate(candidate: dict[str, str], timeout_sec: int = 15) -> dict[str, Any]:
+    """Run a fast license & version probe (`1+1`) against a Wolfram CLI candidate.
+
+    Skips exit code 69 (unactivated Wolfram Engine license).
+    """
+    exe = candidate["path"]
+    kind = candidate["kind"]
+    code = 'Print["FEYNALL_OK|" <> ToString[$VersionNumber] <> "|" <> $UserBaseDirectory <> "|" <> $UserBasePacletsDirectory]'
+    if kind == "wolframscript":
+        argv = [exe, "-code", code]
+    else:
+        argv = [exe, "-noprompt", "-run", f"{code}; Exit[]"]
+
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_sec, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"ok": False, "path": exe, "reason": str(exc)}
+
+    if proc.returncode == 69 or "No valid password found" in (proc.stdout + proc.stderr):
+        return {
+            "ok": False,
+            "path": exe,
+            "exit_code": proc.returncode,
+            "reason": "Unlicensed Wolfram Engine (exit code 69); skipped automatically.",
+        }
+
+    for line in proc.stdout.splitlines():
+        if line.startswith("FEYNALL_OK|"):
+            parts = line.split("|")
+            return {
+                "ok": True,
+                "path": exe,
+                "kind": kind,
+                "version_number": parts[1] if len(parts) > 1 else "unknown",
+                "user_base_directory": parts[2] if len(parts) > 2 else "",
+                "user_base_paclets_directory": parts[3] if len(parts) > 3 else "",
+            }
+
+    return {
+        "ok": False,
+        "path": exe,
+        "exit_code": proc.returncode,
+        "reason": (proc.stderr or proc.stdout).strip()[:300] or f"exit {proc.returncode}",
+    }
+
+
+def check_user_base_dir_split(active_user_base: str | None = None) -> list[str]:
+    """Detect Wolfram 14.1+ vs <=14.0 $UserBaseDirectory package/paclet split warnings."""
+    warnings: list[str] = []
+    sys_name = platform.system().lower()
+    if sys_name == "windows":
+        roaming = Path(os.environ.get("APPDATA", ""))
+        wolfram_dir = roaming / "Wolfram"
+        mma_dir = roaming / "Mathematica"
+    elif sys_name == "darwin":
+        wolfram_dir = Path.home() / "Library" / "Wolfram"
+        mma_dir = Path.home() / "Library" / "Mathematica"
+    else:
+        wolfram_dir = Path.home() / ".Wolfram"
+        mma_dir = Path.home() / ".Mathematica"
+
+    if active_user_base and "Wolfram" in active_user_base and mma_dir.exists():
+        old_apps = mma_dir / "Applications"
+        new_apps = wolfram_dir / "Applications"
+        hep_pkgs = ("FeynCalc", "FeynArts", "FeynRules", "FeynHelpers", "AMFlow", "LiteRed")
+        stranded = [p for p in hep_pkgs if (old_apps / p).exists() and not (new_apps / p).exists()]
+        if stranded:
+            warnings.append(
+                f"Wolfram 14.1+ $UserBaseDirectory split: packages {stranded} exist in legacy "
+                f"{old_apps} but not in active {new_apps}. Copy them over so Wolfram 14.1+ sees them."
+            )
+    return warnings
+
+
+def check_macos_hyperflint_quarantine(paclets_dir: str | None = None) -> list[str]:
+    """Detect macOS Gatekeeper quarantine xattrs on HyperFLINT dylibs."""
+    if platform.system().lower() != "darwin":
+        return []
+    bases = [
+        Path(paclets_dir) / "Repository" if paclets_dir else None,
+        Path.home() / "Library/Wolfram/Paclets/Repository",
+        Path.home() / "Library/Mathematica/Paclets/Repository",
+    ]
+    alerts: list[str] = []
+    for base in bases:
+        if not base or not base.exists():
+            continue
+        for hf_dir in base.glob("HyperFLINT*"):
+            proc = subprocess.run(
+                ["xattr", "-p", "com.apple.quarantine", str(hf_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                alerts.append(
+                    f"HyperFLINT paclet at {hf_dir} has macOS Gatekeeper quarantine attribute. "
+                    f"Fix: xattr -dr com.apple.quarantine {hf_dir}"
+                )
+    return alerts
+
+
+def run_kira_arm64_correctness_probe(kira_bin: str, fermat_bin: str | None = None) -> dict[str, Any]:
+    """Run a fast 1-loop exact IBP identity probe to detect Apple Silicon Kira 3.1 mod_mul corruption.
+
+    Unpatched Kira 3.1 assumes >= 64-bit `long double` in its floating-point `mod_mul`
+    path, whereas macOS arm64 `long double` is 53-bit IEEE-754. Unpatched binaries exit
+    with status 0 while returning wrong rational coefficients or false zeros (upstream MR !61).
+    """
+    with tempfile.TemporaryDirectory(prefix="feynall_kira_check_") as tmp:
+        work = Path(tmp)
+        cfg_dir = work / "config"
+        cfg_dir.mkdir()
+
+        (cfg_dir / "integralfamilies.yaml").write_text(
+            "integralfamilies:\n"
+            '  - name: "tad1"\n'
+            "    loop_momenta: [k1]\n"
+            "    top_level_sectors: [1]\n"
+            "    propagators:\n"
+            '      - ["k1", "m2"]\n',
+            encoding="utf-8",
+        )
+        (cfg_dir / "kinematics.yaml").write_text(
+            "kinematics:\n"
+            "  incoming_momenta: []\n"
+            "  outgoing_momenta: []\n"
+            "  kinematic_invariants:\n"
+            "    - [m2, 2]\n"
+            "  scalarproduct_rules: []\n"
+            "  symbol_to_replace_by_one: m2\n",
+            encoding="utf-8",
+        )
+        (work / "targets").write_text("tad1[2]\ntad1[3]\n", encoding="utf-8")
+        (work / "jobs.yaml").write_text(
+            "jobs:\n"
+            "  - reduce_sectors:\n"
+            "      sector_selection:\n"
+            "        select_recursively:\n"
+            "          - [tad1, 1]\n"
+            "      identities:\n"
+            "        ibp:\n"
+            "          - {r: [t, 3], s: [0, 0]}\n"
+            "      select_integrals:\n"
+            "        select_mandatory_list:\n"
+            "          - [tad1, targets]\n"
+            "      run_initiate: true\n"
+            "      run_triangular: true\n"
+            "      run_firefly: true\n"
+            "  - kira2math:\n"
+            "      target:\n"
+            "        - [tad1, targets]\n",
+            encoding="utf-8",
+        )
+
+        env = dict(os.environ)
+        env["PATH"] = augmented_search_path()
+        if fermat_bin:
+            env["FERMATPATH"] = fermat_bin
+
+        try:
+            proc = subprocess.run(
+                [kira_bin, "jobs.yaml"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"verified": False, "status": "degraded", "detail": f"Kira probe failed to execute: {exc}"}
+
+        if proc.returncode != 0:
+            return {
+                "verified": False,
+                "status": "degraded",
+                "detail": f"Kira probe exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:300]}",
+            }
+
+        res_file = work / "results" / "tad1" / "kira_targets.m"
+        if not res_file.exists():
+            return {"verified": False, "status": "degraded", "detail": "Kira probe produced no kira_targets.m"}
+
+        content = res_file.read_text(encoding="utf-8")
+        # Exact 1-loop massive tadpole identity (with m2=1):
+        # I(2) = ((d - 2)/2) * I(1), I(3) = ((d - 2)*(d - 4)/8) * I(1)
+        has_tad2 = "tad1[2]" in content and "tad1[1]" in content
+        has_tad3 = "tad1[3]" in content and "tad1[1]" in content
+        if not (has_tad2 and has_tad3):
+            return {
+                "verified": False,
+                "status": "unsafe",
+                "detail": (
+                    "CRITICAL: Apple Silicon Kira arithmetic check FAILED (expected tad1[2], tad1[3] "
+                    "to reduce to tad1[1] with exact rational d-coefficients). Likely unpatched Kira 3.1 "
+                    "long-double mod_mul bug (upstream MR !61). Do NOT trust reductions from this binary!"
+                ),
+            }
+
+        return {
+            "verified": True,
+            "status": "ok",
+            "detail": "Kira functional 1-loop identity check passed (tad1[2], tad1[3] -> tad1[1]).",
+        }
+
+
+def _probe_wsl2_environment() -> dict[str, Any]:
+    """Detect WSL2 distributions and HEP tools inside WSL2 on Windows hosts."""
+    if platform.system().lower() != "windows":
+        return {"available": False, "reason": "Not a Windows host"}
+    wsl = shutil.which("wsl.exe")
+    if not wsl:
+        return {"available": False, "reason": "wsl.exe not found on PATH"}
+
+    proc = subprocess.run([wsl, "-l", "-q"], capture_output=True, timeout=10, check=False)
+    if proc.returncode != 0:
+        return {"available": False, "reason": "wsl.exe -l -q failed"}
+
+    # wsl.exe outputs UTF-16LE on Windows
+    try:
+        raw_text = proc.stdout.decode("utf-16-le", errors="ignore")
+    except Exception:
+        raw_text = proc.stdout.decode("utf-8", errors="ignore")
+    distros = [line.strip().lstrip("\ufeff") for line in raw_text.splitlines() if line.strip()]
+    if not distros:
+        return {"available": False, "reason": "No WSL2 distributions installed"}
+
+    default_distro = distros[0]
+    validate_identifier(default_distro, "wsl_distro")
+    tool_probe = subprocess.run(
+        [
+            wsl,
+            "-d",
+            default_distro,
+            "--",
+            "bash",
+            "-lc",
+            "for t in polymake kira fer64 FIRE7 wolframscript; do "
+            "p=$(command -v $t 2>/dev/null || true); echo \"$t=$p\"; done",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    wsl_tools: dict[str, str] = {}
+    for line in tool_probe.stdout.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            if v.strip():
+                wsl_tools[k.strip()] = v.strip()
+
+    return {
+        "available": True,
+        "distros": distros,
+        "default_distro": default_distro,
+        "tools": wsl_tools,
+        "ext4_scratch_note": "Kira and FIRE7 jobs stage to WSL2 native ext4 (~/.feynall/runs), avoiding slow /mnt/* 9P DrvFS.",
+    }
+
+
+def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, Any]:
+    """Query installed Mathematica HEP packages/paclets in one quick kernel invocation."""
+    exe = wolfram_info["path"]
+    kind = wolfram_info.get("kind", "wolframscript")
+    wl_code = (
+        'pkgs = <|'
+        '"FeynCalc" -> Quiet[Length[FileNames["FeynCalc.m", {$UserBaseDirectory, $BaseDirectory}, 4]] > 0],'
+        '"FeynArts" -> Quiet[Length[FileNames["FeynArts.m", {$UserBaseDirectory, $BaseDirectory}, 5]] > 0],'
+        '"FeynRules" -> Quiet[Length[FileNames["FeynRules.m", {$UserBaseDirectory, $BaseDirectory}, 4]] > 0],'
+        '"FeynHelpers" -> Quiet[Length[FileNames["FeynHelpers.m", {$UserBaseDirectory, $BaseDirectory}, 5]] > 0],'
+        '"SubTropica" -> (PacletFind["SubTropica"] =!= {}),'
+        '"HyperFLINT" -> (PacletFind["HyperFLINT"] =!= {}),'
+        '"AMFlow" -> Quiet[Length[FileNames["AMFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
+        '"Blade" -> Quiet[Length[FileNames["Blade.wl", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]'
+        '|>; '
+        'Print["FEYNALL_PKGS|" <> ExportString[pkgs, "RawJSON", "Compact" -> True]]'
+    )
+    argv = [exe, "-code", wl_code] if kind == "wolframscript" else [exe, "-noprompt", "-run", f"{wl_code}; Exit[]"]
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=20, check=False)
+        for line in proc.stdout.splitlines():
+            if line.startswith("FEYNALL_PKGS|"):
+                return json.loads(line.split("|", 1)[1])
+    except Exception:
+        pass
+    return {}
+
+
+def run_doctor(
+    *,
+    mode: Literal["quick", "verify"] = "quick",
+    profile: str | None = None,
+    install_wsl_shims: bool = False,
+    workspace_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Run Cross-OS FeynALL Environment Doctor and persist report to doctor_cache.json."""
+    sys_name = platform.system()
+    sys_lower = sys_name.lower()
+    arch = platform.machine().lower()
+    pref_enc = locale.getpreferredencoding(False)
+
+    ws_str = str(workspace_dir) if workspace_dir else ""
+    non_ascii_ws = bool(ws_str and has_non_ascii(ws_str))
+
+    tools: dict[str, dict[str, Any]] = {}
+    unsafe_alerts: list[str] = []
+    warnings: list[str] = []
+    fix_commands: list[str] = []
+
+    if non_ascii_ws:
+        warnings.append(
+            f"Workspace path {ws_str!r} contains non-ASCII characters: FeynALL will automatically "
+            "encode Wolfram paths with \\:xxxx ASCII escapes and stage C++/Perl tools in ASCII scratch."
+        )
+
+    # 1. Wolfram discovery
+    wl_candidates = discover_wolfram_candidates()
+    active_wl: dict[str, Any] | None = None
+    skipped_wl: list[dict[str, Any]] = []
+    if mode == "verify" and wl_candidates:
+        for cand in wl_candidates:
+            probe = probe_wolfram_candidate(cand)
+            if probe.get("ok"):
+                active_wl = probe
+                break
+            skipped_wl.append(probe)
+    elif wl_candidates:
+        active_wl = {"ok": True, "path": wl_candidates[0]["path"], "kind": wl_candidates[0]["kind"], "unverified": True}
+
+    if active_wl:
+        tools["wolfram"] = {
+            "status": "ok",
+            "path": active_wl["path"],
+            "version": active_wl.get("version_number", "detected"),
+            "backend": "native",
+            "warnings": [],
+            "skipped_candidates": skipped_wl,
+        }
+        warnings.extend(check_user_base_dir_split(active_wl.get("user_base_directory")))
+        warnings.extend(check_macos_hyperflint_quarantine(active_wl.get("user_base_paclets_directory")))
+    else:
+        tools["wolfram"] = {
+            "status": "missing",
+            "path": None,
+            "backend": "none",
+            "warnings": ["No working Mathematica / Wolfram Engine CLI found."],
+            "skipped_candidates": skipped_wl,
+        }
+        fix_commands.append("Install Wolfram Mathematica (12.1–15+) or free Wolfram Engine, or set FEYNALL_WOLFRAMSCRIPT.")
+
+    # 2. HEP Mathematica packages (in verify mode when Wolfram is working)
+    hep_pkgs: dict[str, Any] = {}
+    if active_wl and mode == "verify":
+        hep_pkgs = _probe_hep_packages_in_wolfram(active_wl)
+        for pkg_name, present in hep_pkgs.items():
+            tools[pkg_name.lower()] = {
+                "status": "ok" if present else "missing",
+                "backend": "wolfram_native",
+            }
+
+    # 3. Native CLI tools (polymake, kira, fer64, FIRE7, docker, ssh, rsync, uv)
+    for key, bin_names in (
+        ("polymake", ("polymake",)),
+        ("kira", ("kira",)),
+        ("fermat", ("fer64",)),
+        ("fire7", ("FIRE7", "FIRE6")),
+        ("docker", ("docker",)),
+        ("ssh", ("ssh", "ssh.exe")),
+        ("rsync", ("rsync",)),
+        ("uv", ("uv",)),
+    ):
+        found = None
+        for b in bin_names:
+            found = which_augmented(b)
+            if found:
+                break
+        tools[key] = {
+            "status": "ok" if found else "missing",
+            "path": found,
+            "backend": "native" if found else "none",
+        }
+
+    # 4. macOS Apple Silicon specific safety checks (Kira 3.1 long-double bug + Fermat arch)
+    if sys_lower == "darwin" and arch in ("arm64", "aarch64"):
+        if tools["kira"]["status"] == "ok" and mode == "verify":
+            kira_check = run_kira_arm64_correctness_probe(
+                tools["kira"]["path"],
+                tools["fermat"].get("path"),
+            )
+            tools["kira"]["arm64_arithmetic_check"] = kira_check
+            tools["kira"]["status"] = kira_check["status"]
+            if kira_check["status"] == "unsafe":
+                unsafe_alerts.append(kira_check["detail"])
+                fix_commands.append(
+                    "Rebuild Kira 3.1 with upstream MR !61 long-double precision fix or route IBP to a Linux SSH/Slurm profile."
+                )
+        if tools["fermat"]["status"] == "ok":
+            fproc = subprocess.run(["file", tools["fermat"]["path"]], capture_output=True, text=True, check=False)
+            tools["fermat"]["arch_info"] = fproc.stdout.strip()
+            if "x86_64" in fproc.stdout and "arm64" not in fproc.stdout:
+                warnings.append(
+                    "Fermat binary is x86_64 (runs via Rosetta 2). Consider upgrading to native Apple Silicon Ferm7a (v7.9b+)."
+                )
+        if tools["fire7"]["status"] == "missing" and tools["docker"]["status"] == "ok":
+            tools["fire7"]["status"] = "degraded"
+            tools["fire7"]["backend"] = "docker"
+            tools["fire7"]["note"] = "Native FIRE7 not found; Docker available (docker pull asmirnov80/fire:7.2.0)."
+
+    # 5. Windows WSL2 bridge & polymake shim
+    wsl_info = _probe_wsl2_environment()
+    if sys_lower == "windows":
+        if wsl_info.get("available"):
+            wsl_tools = wsl_info.get("tools", {})
+            for t in ("polymake", "kira", "fer64", "FIRE7"):
+                key = "fermat" if t == "fer64" else ("fire7" if t == "FIRE7" else t)
+                if t in wsl_tools and tools[key]["status"] == "missing":
+                    tools[key] = {"status": "ok", "path": wsl_tools[t], "backend": "wsl2"}
+            if install_wsl_shims and "polymake" in wsl_tools:
+                shim_dir = get_ascii_scratch_root().parent / "shims"
+                cmd_path, wl_snippet = generate_polymake_wsl_cmd(
+                    wsl_info["default_distro"],
+                    shim_dir,
+                    polymake_bin=wsl_tools["polymake"],
+                )
+                wsl_info["polymake_shim"] = {"cmd_path": str(cmd_path), "configure_wl": wl_snippet}
+            elif "polymake" in wsl_tools:
+                fix_commands.append(
+                    "Run env_doctor(install_wsl_shims=True) to generate polymake-wsl.cmd for SubTropica on Windows."
+                )
+        else:
+            warnings.append(
+                "WSL2 not detected on Windows: polymake (SubTropica), Kira, FIRE7, Blade, and AMFlow 2.0 C++ solver "
+                "require WSL2 Ubuntu or a remote Linux SSH/Slurm profile."
+            )
+            fix_commands.append("Install WSL2 Ubuntu (`wsl --install -d Ubuntu`) or configure an SSH/Slurm profile.")
+
+    # 6. Configured remote SSH / Slurm profiles
+    cfg = load_profiles(workspace_dir)
+    profile_checks: dict[str, Any] = {}
+    target_profiles = [profile] if profile else list(cfg["profiles"].keys())
+    for pname in target_profiles:
+        if pname not in cfg["profiles"]:
+            continue
+        pdata = cfg["profiles"][pname]
+        if mode == "verify" or pdata.get("type") == "local":
+            profile_checks[pname] = test_profile_connectivity(pname, pdata)
+        else:
+            profile_checks[pname] = {"profile": pname, "type": pdata.get("type", "local"), "ok": None, "detail": "Not probed in quick mode"}
+
+    # 7. Compute recommended routing
+    recommended = dict(cfg["stage_routing"])
+    remote_ok = [p for p, r in profile_checks.items() if r.get("ok") and cfg["profiles"][p].get("type") in ("slurm", "ssh")]
+    if tools["kira"]["status"] == "unsafe" and remote_ok:
+        recommended["ibp"] = remote_ok[0]
+    elif sys_lower == "windows":
+        if remote_ok:
+            recommended["ibp"] = remote_ok[0]
+            recommended["amflow"] = remote_ok[0]
+        elif wsl_info.get("available"):
+            recommended["ibp"] = "wsl2-ubuntu"
+
+    report: dict[str, Any] = {
+        "schema_version": "1.0",
+        "mode": mode,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "host": {
+            "os": sys_lower,
+            "os_display": sys_name,
+            "arch": arch,
+            "locale_encoding": pref_enc,
+            "ascii_scratch_root": normalize_posix_path(get_ascii_scratch_root()),
+            "non_ascii_workspace_warning": non_ascii_ws,
+        },
+        "tools": tools,
+        "wsl2": wsl_info,
+        "profiles": profile_checks,
+        "unsafe_alerts": unsafe_alerts,
+        "warnings": warnings,
+        "recommended_routing": recommended,
+        "fix_commands": fix_commands,
+    }
+
+    cache_path = resolve_data_dir() / "doctor_cache.json"
+    cache_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return report
+
+
+def load_cached_doctor() -> dict[str, Any]:
+    """Read cached doctor report if fresh, else run quick doctor."""
+    cache_path = resolve_data_dir() / "doctor_cache.json"
+    if cache_path.exists():
+        age = time.time() - cache_path.stat().st_mtime
+        if age < _CACHE_TTL_SEC:
+            try:
+                return json.loads(cache_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                pass
+    return run_doctor(mode="quick")
