@@ -270,6 +270,12 @@ class _WarmPolymakeWorker:
             self.proc = None
 
 
+def _pool_cache_path(path: str | Path | None, backend: str) -> Path:
+    # 旧缓存没有后端标识，不能证明其中的数据来自真实计算。
+    base = Path(path) if path else resolve_data_dir() / "tropical_cache.sqlite"
+    return base.with_name(f"{base.stem}.v2.{backend}{base.suffix}")
+
+
 class PolymakeWorkerPool:
     """Thread-safe pool of pre-warmed polymake workers with disk tropical-fan caching."""
 
@@ -284,12 +290,11 @@ class PolymakeWorkerPool:
     ) -> None:
         self.n_workers = max(1, int(workers))
         resolved_pm = polymake_bin or shutil.which("polymake")
-        if backend == "auto":
-            self.backend: Literal["polymake", "perl_mock"] = "polymake" if resolved_pm else "perl_mock"
-        else:
-            self.backend = backend
+        if backend != "perl_mock" and not resolved_pm:
+            raise FileNotFoundError("polymake not found; perl_mock is for explicit tests only")
+        self.backend: Literal["polymake", "perl_mock"] = "polymake" if backend == "auto" else backend
         self.polymake_bin = resolved_pm or "polymake"
-        self.cache = TropicalFanCache(cache_db)
+        self.cache = TropicalFanCache(_pool_cache_path(cache_db, self.backend))
 
         self.runtime_dir = Path(runtime_dir) if runtime_dir else (resolve_data_dir() / "run")
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
@@ -541,6 +546,7 @@ class PolymakeDaemonServer:
             "running": self._server is not None,
             "transport": self.transport,
             "backend": self.pool.backend,
+            "cache_version": 2,
             "workers": self.pool.n_workers,
             "cache": self.pool.cache.stats(),
         }
@@ -686,8 +692,9 @@ def benchmark_cold_vs_warm(
 ) -> dict[str, Any]:
     """Run a live cold-spawn vs warm-daemon (cache miss + cache hit) microbenchmark."""
     pm_bin = shutil.which("polymake")
-    use_real = (backend == "polymake") or (backend == "auto" and pm_bin is not None)
-    actual_backend: Literal["polymake", "perl_mock"] = "polymake" if use_real else "perl_mock"
+    if backend != "perl_mock" and not pm_bin:
+        raise FileNotFoundError("polymake not found; request perl_mock explicitly for a simulated benchmark")
+    actual_backend: Literal["polymake", "perl_mock"] = "polymake" if backend == "auto" else backend
 
     with tempfile.TemporaryDirectory(prefix="feynall_pm_bench_") as td:
         td_p = Path(td)
@@ -886,7 +893,7 @@ def manage_daemon(
             return {
                 "daemon": "polymake",
                 "running": False,
-                "cache": TropicalFanCache(rdir.parent / "tropical_cache.sqlite").stats(),
+                "cache": TropicalFanCache(_pool_cache_path(rdir.parent / "tropical_cache.sqlite", "polymake")).stats(),
                 "polymake_installed": shutil.which("polymake") is not None,
             }
         try:
@@ -895,6 +902,8 @@ def manage_daemon(
         except OSError as exc:
             return {"daemon": "polymake", "running": False, "stale_state": True, "error": str(exc)}
 
+    if action in ("start", "restart") and backend != "perl_mock" and not shutil.which("polymake"):
+        raise FileNotFoundError("polymake not found; cannot start a production daemon")
     if action == "restart":
         _stop_existing()
 
@@ -903,6 +912,9 @@ def manage_daemon(
         if existing and _pid_alive(existing.get("pid")):
             try:
                 ping = _client_from_state(existing).ping()
+                requested = "polymake" if backend == "auto" else backend
+                if ping.get("backend") != requested or existing.get("cache_version") != 2:
+                    raise RuntimeError("Incompatible polymake daemon; restart it before use")
                 return {"daemon": "polymake", "running": True, "already_running": True, **existing, "live": ping}
             except OSError:
                 _stop_existing()
@@ -944,7 +956,7 @@ def manage_daemon(
             if st and st.get("pid") == proc.pid:
                 try:
                     ping = _client_from_state(st).ping()
-                    shim = install_polymake_daemon_shim(runtime_dir=rdir)
+                    shim = install_polymake_daemon_shim(runtime_dir=rdir) if st["backend"] == "polymake" else None
                     return {"daemon": "polymake", "running": True, **st, "live": ping, "shim": shim}
                 except OSError:
                     pass
@@ -1015,6 +1027,8 @@ def _cli_main(argv: list[str] | None = None) -> int:
         if script_arg and Path(ns.state_file).is_file():
             try:
                 st = json.loads(Path(ns.state_file).read_text(encoding="utf-8"))
+                if st.get("backend") != "polymake" or st.get("cache_version") != 2:
+                    raise RuntimeError("Refusing simulated or legacy polymake daemon")
                 res = _client_from_state(st).eval_script(script_arg)
                 if res.get("ok"):
                     return 0

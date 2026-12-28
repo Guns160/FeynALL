@@ -6,19 +6,13 @@ $CharacterEncoding = "UTF-8";
 
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 
+If[Quiet[Needs["FeynRules`"]] === $Failed,
+  If[ValueQ[$FeynRulesPath], AppendTo[$Path, $FeynRulesPath]];
+  If[Needs["FeynRules`"] === $Failed, Exit[1]];
+];
+
 Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResult, statusAssoc},
   tStart = AbsoluteTime[];
-
-  (* Ensure FeynRules is on $Path or installed in $UserBaseDirectory/Applications *)
-  If[Quiet[Needs["FeynRules`"]] === $Failed,
-    If[ValueQ[$FeynRulesPath],
-      AppendTo[$Path, $FeynRulesPath];
-      Needs["FeynRules`"];
-    ,
-      Print["[FeynALL][ERROR] FeynRules` package not found on $Path."];
-      Exit[1];
-    ];
-  ];
 
   frFile  = {{ wl_str(fr_file_wl) }};
   outDir  = {{ wl_str(output_dir_wl) }};
@@ -28,7 +22,7 @@ Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResu
   SetDirectory[DirectoryName[frFile]];
 
   Print["[FeynALL][Stage 1] Loading FeynRules model: ", frFile];
-  {tLoad, Null} = AbsoluteTiming[LoadModel[frFile];];
+  tLoad = First @ AbsoluteTiming[LoadModel[frFile];];
   lagSym = {{ lagrangian_symbol | default("LTotal") }};
 
   hermResult = "skipped";
@@ -45,7 +39,7 @@ Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResu
   {% endif %}
 
   Print["[FeynALL][Stage 1] Exporting FeynArts model files to: ", FileNameJoin[{outDir, outName}]];
-  {tExport, Null} = AbsoluteTiming[
+  tExport = First @ AbsoluteTiming[
     WriteFeynArtsOutput[
       lagSym,
       Output -> FileNameJoin[{outDir, outName}]

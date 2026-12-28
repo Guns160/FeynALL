@@ -20,6 +20,7 @@ from feynall_mcp.conventions import (
 )
 from feynall_mcp.encoding import (
     encode_wl_path,
+    encode_wl_string,
     has_non_ascii,
     normalize_posix_path,
     resolve_plugin_root,
@@ -415,7 +416,10 @@ def generate_stage_scripts(
             "ibp_rules_file_wl": encode_wl_path(opts.get("ibp_rules_file", ws / "04_ibp" / "ibp_reduction.json"), quote=True),
             "analytic_file_wl": encode_wl_path(opts.get("analytic_file", ws / "05_analytic" / "master_integrals_analytic.json"), quote=True),
             "numeric_file_wl": encode_wl_path(opts.get("numeric_file", ws / "05_numeric" / "master_integrals_numeric.json"), quote=True),
-            "stripped_prefactor_wl": opts.get("stripped_prefactor_wl", spec.get("stripped_prefactor_wl", "1")),
+            "stripped_prefactor_wl": encode_wl_string(str(opts.get("stripped_prefactor_wl", spec.get("stripped_prefactor_wl", "1"))), quote=True),
+            "measure_wl": encode_wl_string(opts.get("qft_to_target_measure_wl") or spec.get("qft_to_target_measure_wl") or "1", quote=True),
+            "target_max_eps_order": int(opts.get("target_max_eps_order", spec.get("target_max_eps_order", 0))),
+            "dimension_wl": encode_wl_string((spec.get("conventions") or {}).get("dimension", "4 - 2*eps"), quote=True),
             "output_json_wl": encode_wl_path(out_dir / "assembled_summary.json", quote=True),
         }
         rendered = render_template("assemble_report.wl.j2", ctx, templates_dir=templates_dir)

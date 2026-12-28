@@ -6,50 +6,86 @@ $CharacterEncoding = "UTF-8";
 
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 
-Module[{tStart, ibpFile, analyticFile, numericFile, outJson, ibpData, anData, numData,
-        strippedPref, assembled, summaryAssoc},
-  tStart = AbsoluteTime[];
+Block[{Global`eps, Global`d}, Module[{tStart = AbsoluteTime[], files, hashes, outJson, ibp, an, num,
+        fail, parse, decimal, index, series, combine, prefactor, measure, dimension, target,
+        masters, analytic, numeric, terms, amplitude, numericAmplitude, assembled},
+  files = { {{ wl_str(ibp_rules_file_wl) }}, {{ wl_str(analytic_file_wl) }}, {{ wl_str(numeric_file_wl) }} };
+  outJson = {{ wl_str(output_json_wl) }};
+  target = {{ target_max_eps_order | default(0) }};
+  fail[msg_] := (Print["[FeynALL][ERROR] ", msg]; Exit[1]);
+  If[!AllTrue[files, FileExistsQ], fail["Missing assembly input"]];
+  hashes = FileHash[#, "SHA256", "HexString"] & /@ files;
+  {ibp, an, num} = Import[#, "RawJSON"] & /@ files;
+  If[!AllTrue[{ibp, an, num}, AssociationQ] || !TrueQ[ibp["reduction_complete"]] ||
+     Lookup[ibp, "unreduced_integrals", {}] =!= {}, fail["Invalid or incomplete reduction"]];
 
-  ibpFile      = {{ wl_str(ibp_rules_file_wl) }};
-  analyticFile = {{ wl_str(analytic_file_wl) }};
-  numericFile  = {{ wl_str(numeric_file_wl) }};
-  outJson      = {{ wl_str(output_json_wl) }};
-  strippedPref = {{ wl_str(stripped_prefactor_wl | default("1")) }};
+  parse[s_String] := Module[{held, heads},
+    If[!StringMatchQ[s, RegularExpression["[a-zA-Z0-9+*/().,\\[\\] ^-]+"]], fail["Invalid expression"]];
+    held = ToExpression[s, InputForm, HoldComplete];
+    heads = Cases[held, h_[___] :> HoldComplete[h], Infinity];
+    If[!MatchQ[held, HoldComplete[_]] || !SubsetQ[HoldComplete /@
+        {Plus, Times, Power, Exp, Log, Sqrt, Zeta, PolyLog, Gamma, Sin, Cos, Tan, Rational, Complex}, heads],
+       fail["Unsupported coefficient"]];
+    ReleaseHold[held]
+  ];
+  parse[_] := fail["Missing coefficient"];
+  decimal[s_] := If[StringQ[s] && StringMatchQ[s, RegularExpression["[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?"]],
+    parse[StringReplace[s, ("e" | "E") -> "*^"]], fail["Invalid numeric coefficient"]];
+  index[rows_] := Module[{ids},
+    If[!MatchQ[rows, {__Association}], fail["Missing master integrals"]];
+    ids = Lookup[rows, "id"];
+    If[!VectorQ[ids, StringQ] || !DuplicateFreeQ[ids], fail["Invalid master IDs"]];
+    AssociationThread[ids -> rows]
+  ];
+  masters = index[ibp["master_integrals"]];
+  analytic = index[an["integrals"]];
+  numeric = index[num["integrals"]];
+  terms = ibp["reduced_amplitude"];
+  If[!MatchQ[terms, {__Association}], fail["Missing reduced amplitude"]];
+  dimension = parse[{{ wl_str(dimension_wl | default("4 - 2*eps")) }}];
+  prefactor = {{ wl_str(stripped_prefactor_wl | default("1")) }};
+  measure = {{ wl_str(measure_wl | default("1")) }};
 
-  If[!DirectoryQ[DirectoryName[outJson]],
-    CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]
+  series[row_, numericQ_] := Module[{coeff, orders, vals},
+    coeff = row[If[numericQ, "eps_coefficients", "eps_coefficients_symbolic"]];
+    If[!AssociationQ[coeff] || Length[coeff] == 0 ||
+       !AllTrue[Keys[coeff], StringMatchQ[#, RegularExpression["-?[0-9]+"]] &], fail["Missing series"]];
+    orders = Sort[ToExpression /@ Keys[coeff]];
+    If[Last[orders] - First[orders] + 1 != Length[orders], fail["Incomplete series"]];
+    vals = Lookup[coeff, ToString /@ orders];
+    vals = If[numericQ, (decimal[#["re"]] + I decimal[Lookup[#, "im", "0"]] &) /@ vals, parse /@ vals];
+    SeriesData[Global`eps, 0, vals, First[orders], Last[orders] + 1, 1]
   ];
-
-  ibpData = If[FileExistsQ[ibpFile],
-    If[StringEndsQ[ibpFile, ".json"], Import[ibpFile, "RawJSON"], Get[ibpFile]],
-    <||>
+  combine[rows_, numericQ_] := Module[{sum, result},
+    sum = Total[Table[Module[{id = term["master_id"], row, factor},
+      If[!KeyExistsQ[masters, id] || !KeyExistsQ[rows, id], fail["Unknown master ID"]];
+      row = rows[id];
+      If[row["indices"] =!= masters[id]["indices"] ||
+          Lookup[row, "family_id", Lookup[If[numericQ, num, an], "family_id", ibp["family_id"]]] =!= masters[id]["family_id"],
+         fail["Conflicting master identity"]];
+      factor = (parse[prefactor] parse[measure] parse[term["coeff_wl"]]) /. Global`d -> dimension;
+      factor series[row, numericQ]
+    ], {term, terms}]];
+    result = Series[sum, {Global`eps, 0, target}];
+    If[!FreeQ[result, $Failed | Indeterminate | _DirectedInfinity | _Series | _Missing] ||
+       (Head[result] === SeriesData && result[[5]] <= target), fail["Insufficient or invalid expansion"]];
+    Simplify[Normal[result]]
   ];
-  anData = If[FileExistsQ[analyticFile],
-    If[StringEndsQ[analyticFile, ".json"], Import[analyticFile, "RawJSON"], Get[analyticFile]],
-    <||>
-  ];
-  numData = If[FileExistsQ[numericFile],
-    If[StringEndsQ[numericFile, ".json"], Import[numericFile, "RawJSON"], Get[numericFile]],
-    <||>
-  ];
-
+  amplitude = combine[analytic, False];
+  numericAmplitude = combine[numeric, True];
   assembled = <|
-    "schema_version" -> "1.0",
-    "stage" -> "assemble_report",
-    "family_id" -> "{{ family_id }}",
-    "stripped_prefactor_wl" -> strippedPref,
-    "inputs" -> <|
-      "ibp_rules_file" -> ibpFile,
-      "analytic_file" -> analyticFile,
-      "numeric_file" -> numericFile
-    |>,
-    "ibp_loaded" -> (ibpData =!= <||>),
-    "analytic_loaded" -> (anData =!= <||>),
-    "numeric_loaded" -> (numData =!= <||>),
+    "schema_version" -> "1.0", "stage" -> "assemble_report", "family_id" -> ibp["family_id"],
+    "stripped_prefactor_wl" -> prefactor, "qft_to_target_measure_wl" -> measure,
+    "target_max_eps_order" -> target,
+    "assembled_amplitude_wl" -> ToString[amplitude, InputForm],
+    "assembled_amplitude_tex" -> ToString[TeXForm[amplitude /. Global`eps -> \[Epsilon]]],
+    "numeric_amplitude_wl" -> ToString[numericAmplitude, InputForm],
+    "inputs" -> AssociationThread[{"ibp_rules_file", "analytic_file", "numeric_file"} -> files],
+    "input_sha256" -> AssociationThread[{"ibp_sha256", "analytic_sha256", "numeric_sha256"} -> hashes],
+    "ibp_loaded" -> True, "analytic_loaded" -> True, "numeric_loaded" -> True,
     "timing_sec" -> N[AbsoluteTime[] - tStart]
   |>;
-
-  Export[outJson, assembled, "JSON"];
-  Print["[FeynALL][Stage 6] Assembly manifest written to ", outJson,
-        " (", NumberForm[assembled["timing_sec"], {6, 3}], " s)."];
-];
+  If[!DirectoryQ[DirectoryName[outJson]], CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]];
+  If[Export[outJson, assembled, "JSON"] === $Failed, fail["Export failed"]];
+  Print["[FeynALL][Stage 6] Amplitude written to ", outJson];
+]];

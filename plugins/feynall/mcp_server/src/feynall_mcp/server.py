@@ -43,6 +43,7 @@ from feynall_mcp.jobs import (
     submit_job as _submit_job,
 )
 from feynall_mcp.profiles import (
+    load_global_profiles,
     load_profiles,
     save_global_profiles,
     save_workspace_routing,
@@ -130,7 +131,12 @@ def profile_manage(
     scope: Literal["workspace", "global"] = "workspace",
 ) -> dict[str, Any]:
     """List, inspect, update, or test compute profiles (local, wsl2, ssh, slurm) and per-stage routing."""
-    cfg = load_profiles(workspace_dir)
+    if action in ("upsert", "set_routing"):
+        if scope == "workspace" and (not workspace_dir or not Path(workspace_dir).expanduser().is_dir()):
+            raise ValueError("An existing workspace_dir is required for scope='workspace'")
+        cfg = load_global_profiles() if scope == "global" else {}
+    else:
+        cfg = load_profiles(workspace_dir if scope == "workspace" else None)
 
     if action == "list":
         return {
@@ -154,16 +160,21 @@ def profile_manage(
         for st, pf in stage_routing.items():
             validate_identifier(st, "stage")
             validate_identifier(pf, "profile")
-            cfg["stage_routing"][st] = pf
+            cfg.setdefault("stage_routing", {})[st] = pf
         path = save_global_profiles(cfg)
-        return {"saved_to": normalize_posix_path(path), "active_routing": cfg["stage_routing"]}
+        return {"saved_to": normalize_posix_path(path), "active_routing": load_profiles()["stage_routing"]}
 
     if action == "upsert":
         if not profile_name or not profile_config:
             raise ValueError("profile_name and profile_config are required for action='upsert'")
         validate_identifier(profile_name, "profile_name")
-        cfg["profiles"][profile_name] = profile_config
-        path = save_global_profiles(cfg)
+        if scope == "workspace":
+            path = save_workspace_routing(workspace_dir, {}, profiles={profile_name: profile_config})
+            cfg = load_profiles(workspace_dir)
+        else:
+            cfg.setdefault("profiles", {})[profile_name] = profile_config
+            path = save_global_profiles(cfg)
+            cfg = load_profiles()
         return {"saved_to": normalize_posix_path(path), "profile_name": profile_name, "profiles": sorted(cfg["profiles"])}
 
     if action == "test":
@@ -522,6 +533,8 @@ def _load_family_list(spec_path: str, workspace_dir: str | None = None) -> list[
                 "conservation": phys.get("conservation", []),
                 "kinematics_wl": phys.get("kinematics_wl", []),
                 "propagators_wl": phys["propagators_wl"],
+                "cut_vector": phys.get("cut_vector"),
+                "feynman_prescriptions": phys.get("feynman_prescriptions", phys.get("prescriptions")),
             }
         ]
     return [raw]

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+from fractions import Fraction
 from typing import Any, Literal, Sequence
+
+from feynall_mcp.accel.pak_canon import parse_scalar_expr
 
 TargetTool = Literal["kira", "fire", "blade", "subtropica", "amflow"]
 
@@ -141,58 +144,39 @@ def detect_kinematic_region(
         return "physical"
 
     num = numeric_point or {}
-    saw_positive_or_onshell = False
-    saw_negative_only = False
-
+    invariants = [str(v) for k, v in num.items() if re.fullmatch(r"s\d*|t\d*|u\d*|p\d*sq|M\d*", k)]
+    uncertain = False
     for rule in kinematics_wl:
         if "->" not in rule:
+            uncertain = True
             continue
-        lhs, rhs = [part.strip() for part in rule.split("->", 1)]
-        # On-shell massive leg p^2 -> m^2 is timelike (p^2 > 0 in +--- metric)
-        if re.search(r"\^\s*2$", lhs) or re.match(r"^CenterDot\s*\[\s*([^,\]]+)\s*,\s*\1\s*\]$", lhs):
-            if rhs in ("0", "0.0"):
-                continue
-            if rhs.startswith("-"):
-                saw_negative_only = True
-            elif re.search(r"\^\s*2$", rhs) or re.match(r"^[A-Za-z][A-Za-z0-9_]*$", rhs):
-                # Check if numeric_point explicitly makes it negative
-                val = num.get(rhs)
-                if val is not None:
-                    try:
-                        if float(val) < 0:
-                            saw_negative_only = True
-                        elif float(val) > 0:
-                            saw_positive_or_onshell = True
-                    except (TypeError, ValueError):
-                        saw_positive_or_onshell = True
-                else:
-                    saw_positive_or_onshell = True
-            else:
-                try:
-                    fval = float(rhs)
-                    if fval > 0:
-                        saw_positive_or_onshell = True
-                    elif fval < 0:
-                        saw_negative_only = True
-                except ValueError:
-                    pass
+        lhs, rhs = (part.strip() for part in rule.split("->", 1))
+        if re.search(r"\^\s*2$", lhs) or re.fullmatch(r"CenterDot\s*\[\s*([^,\]]+)\s*,\s*\1\s*\]", lhs):
+            invariants.append(rhs)
+        else:
+            # 仅凭混合内积无法证明整个点属于欧氏区。
+            uncertain = True
 
-    # Also check Mandelstam numeric values (s, s12, t, etc.)
-    for key, val in num.items():
-        if re.match(r"^(s\d*|t\d*|u\d*|p\d*sq|M\d*)$", key):
+    negative = False
+    for expr in invariants:
+        try:
             try:
-                if float(val) > 0:
-                    saw_positive_or_onshell = True
-                elif float(val) < 0:
-                    saw_negative_only = True
-            except (TypeError, ValueError):
-                pass
-
-    if saw_positive_or_onshell:
-        return "physical"
-    if saw_negative_only:
-        return "euclidean"
-    return "unknown"
+                value = Fraction(expr)
+            except ValueError:
+                value = Fraction(0)
+                for monomial, coeff in parse_scalar_expr(expr).items():
+                    for name, power in monomial:
+                        coeff *= Fraction(str(num[name])) ** power
+                    value += coeff
+        except (KeyError, ValueError, ZeroDivisionError):
+            if re.fullmatch(r"[A-Za-z]\w*\s*\^\s*2", expr):
+                return "physical"
+            uncertain = True
+            continue
+        if value > 0:
+            return "physical"
+        negative |= value < 0
+    return "euclidean" if negative and not uncertain else "unknown"
 
 
 def choose_amflow_recursion_mode(kinematic_region: str, has_linear: bool) -> Literal["AMF", "FT"]:
