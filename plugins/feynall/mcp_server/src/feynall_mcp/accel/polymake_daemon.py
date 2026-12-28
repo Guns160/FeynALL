@@ -741,8 +741,15 @@ def benchmark_cold_vs_warm(
             perl_bin = shutil.which("perl") or "/usr/bin/perl"
             mock_exec = td_p / "cold_mock.pl"
             mock_exec.write_text(
-                'my $f=$ARGV[0]; open(my $fh,"<",$f); local $/; my $c=<$fh>; close($fh); '
-                'if($c=~/open\\(\\w+,\\x27>\\x27,"([^"]+)"\\)/){open(my $o,">",$1); print $o "{\\"0 1 0\\n\\",\\"1 0 0\\n\\",\\"{0}\\n\\",\\"\\"}"; close($o);}',
+                "use strict; use warnings;\n"
+                "my $f = $ARGV[0];\n"
+                "open(my $fh, '<', $f) or die \"cannot open $f: $!\";\n"
+                "local $/; my $c = <$fh>; close($fh);\n"
+                "if ($c =~ /open\\s*\\(\\s*\\w+\\s*,\\s*['\"]>['\"]\\s*,\\s*[\"']([^\"']+)[\"']\\s*\\)/) {\n"
+                "    open(my $o, '>', $1) or die \"cannot write $1: $!\";\n"
+                "    print $o '{\"0 1 0\\n\",\"1 0 0\\n\",\"{0}\\n\",\"\"}';\n"
+                "    close($o);\n"
+                "} else { die \"no output file declaration found in mock script\"; }\n",
                 encoding="ascii",
             )
             for sf, of in cold_pairs:

@@ -328,6 +328,14 @@ def test_polymake_daemon_tcp_token_auth_and_perl_mock(tmp_path: Path):
         srv.stop()
 
 
+def test_polymake_cold_vs_warm_daemon_benchmark_perl_mock():
+    """Verify cold-vs-warm benchmark works identically when polymake is absent (CI / perl_mock fallback)."""
+    res = benchmark_cold_vs_warm(workers=2, n_scripts=4, backend="perl_mock")
+    assert res["backend"] == "perl_mock"
+    assert res["byte_identical_warm"] is True
+    assert res["byte_identical_hit"] is True
+
+
 def test_live_polymake_cold_vs_warm_daemon_benchmark():
     """Live benchmark comparing real cold polymake --script vs warm PolymakeDaemonServer + SQLite tropical cache."""
     res = benchmark_cold_vs_warm(workers=2, n_scripts=4, backend="auto")
