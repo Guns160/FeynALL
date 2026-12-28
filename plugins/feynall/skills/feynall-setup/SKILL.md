@@ -7,10 +7,14 @@ description: Diagnose and configure the local, WSL2, macOS Apple Silicon, or rem
 
 Use this skill to verify the user's HEP toolchain, configure `~/.feynall/profiles.yaml` and `.feynall.json`, set up Windows WSL2 or macOS fixes, and connect Wolfram's official MCP servers cleanly.
 
-## Step 1: Run Environment Diagnostics
+## Step 1: Run Environment Diagnostics & Smart Incremental Setup (Zero Docker)
 1. Call `env_doctor(mode="verify")` (or `mode="quick"` if the user asks for a fast check without live kernel probes).
 2. Read the structured `host`, `tools`, `unsafe_alerts`, `recommended_routing`, and `fix_commands` fields.
 3. Also check MCP resource `feynall://profiles` or call `profile_manage(action="list")` to inspect existing compute profiles (`local`, `wsl2`, `ssh`, `slurm`).
+4. If the user is missing dependencies and wants automated incremental installation (detecting what is already installed and installing ONLY missing pieces, **zero Docker required**), point them to:
+   - macOS / Linux / WSL2: `./scripts/setup_deps.sh --dry-run` then `./scripts/setup_deps.sh --profile full --with-wl` (profiles: `minimal` ~95 MB, `analytic`, `full` ~0.8–1.3 GB)
+   - Windows 10/11 PowerShell: `.\scripts\setup_deps.ps1 -DryRun` then `.\scripts\setup_deps.ps1 -Profile full -WithWL`
+   - Mathematica packages only: `wolframscript -file scripts/install_wl_packages.wl --dry-run`
 
 ## Step 2: Apply OS-Specific Guardrails
 - **Windows 10/11 (primary target)**: See `references/windows-wsl2.md`.

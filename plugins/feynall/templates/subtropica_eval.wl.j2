@@ -81,6 +81,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
       tPostTotal += tPost;
 
       <|
+        "id" -> "M" <> ToString[idx],
         "index" -> idx,
         "indices" -> a,
         "sign_factor_applied" -> signFactor,
@@ -106,7 +107,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
     "apply_universal_sign" -> useUniversalSign,
     "normalization_wl" -> ToString[normExpr, InputForm],
     "order" -> {{ order | default(0) }},
-    "results" -> resultsList,
+    "integrals" -> resultsList,
     "timing_sec" -> N[AbsoluteTime[] - tStart],
     "phase_timings" -> <|
       "integrate_total_sec" -> N[tIntegTotal],

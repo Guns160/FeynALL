@@ -31,11 +31,11 @@ kinematics:
 {% if rule is string %}
     - {{ rule }}
 {% elif rule is mapping %}
-    - [[{{ rule.mom1 }}, {{ rule.mom2 }}], "{{ rule.value }}"]
+    - [[{{ rule.mom1 }}, {{ rule.mom2 }}], {% if rule.value == 0 or rule.value == "0" %}0{% else %}"{{ rule.value }}"{% endif %}]
 {% elif rule | length == 2 and rule[0] is sequence and rule[0] is not string %}
-    - [[{{ rule[0][0] }}, {{ rule[0][1] }}], "{{ rule[1] }}"]
+    - [[{{ rule[0][0] }}, {{ rule[0][1] }}], {% if rule[1] == 0 or rule[1] == "0" %}0{% else %}"{{ rule[1] }}"{% endif %}]
 {% else %}
-    - [[{{ rule[0] }}, {{ rule[1] }}], "{{ rule[2] }}"]
+    - [[{{ rule[0] }}, {{ rule[1] }}], {% if rule[2] == 0 or rule[2] == "0" %}0{% else %}"{{ rule[2] }}"{% endif %}]
 {% endif %}
 {% endfor %}
 {% if symbol_to_replace_by_one %}

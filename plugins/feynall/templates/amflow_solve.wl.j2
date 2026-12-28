@@ -96,6 +96,7 @@ Module[{tStart, tSetup, tSolve, tPost, amflowDir, outJson, nLoops, targetMaxOrd,
           {k, loOrd, targetMaxOrd}
         ];
         <|
+          "id" -> "M" <> ToString[idx],
           "target_wl" -> ToString[tInt, InputForm],
           "indices" -> If[Length[tInt] >= 2, List @@ Drop[tInt, 1], {}],
           "leading_order" -> loOrd,
@@ -119,7 +120,7 @@ Module[{tStart, tSetup, tSolve, tPost, amflowDir, outJson, nLoops, targetMaxOrd,
     "recursion_mode" -> {{ wl_str(recursion_mode | default("AMF")) }},
     "de_solver" -> {{ wl_str(de_solver | default("CPP")) }},
     "msbar_factor_applied" -> applyMsbar,
-    "results" -> resultsList,
+    "integrals" -> resultsList,
     "timing_sec" -> N[AbsoluteTime[] - tStart],
     "phase_timings" -> <|
       "setup_sec" -> N[tSetup],

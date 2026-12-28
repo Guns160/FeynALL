@@ -2,11 +2,27 @@
 
 FeynALL ships as a **single dual-platform repository** hosting the self-contained plugin at `plugins/feynall/` alongside both `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`.
 
-## Prerequisites
+## Prerequisites & Zero-Docker Smart Incremental Setup
 
-1. **`uv`** (Python 3.10+ environment manager used to launch `feynall-mcp` cleanly with isolated dependencies):
-   - macOS / Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-   - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+No Docker is required. FeynALL includes native smart installers that **detect what is already installed on your machine and install only the missing pieces** (dry-run preview supported):
+
+- **macOS / Linux**:
+  ```bash
+  bash scripts/setup_deps.sh --profile full --dry-run   # preview what is found vs missing
+  bash scripts/setup_deps.sh --profile full             # install only missing tools (or --profile minimal)
+  ```
+- **Windows 10/11 (PowerShell)**:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full -DryRun
+  powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full
+  ```
+- **Mathematica / Wolfram Packages Only** (`FeynArts`, `FeynCalc`, `FeynRules`, `SubTropica`, `AMFlow` — checks `$UserBaseDirectory/Applications` and skips existing packages):
+  ```bash
+  wolframscript -file scripts/install_wl_packages.wl
+  ```
+
+Summary of underlying prerequisites (auto-detected by `env_doctor` and the scripts above):
+1. **`uv`** (Python 3.10+ environment manager used to launch `feynall-mcp` cleanly with isolated dependencies; ~95 MB total with `.venv`).
 2. **Mathematica / Wolfram Engine** (12.1 – 15.0+) locally and/or on a remote Linux SSH/Slurm server.
 3. HEP tools as needed for your calculation stages (`FeynRules`, `FeynArts`, `FeynCalc 10.x`, `Kira`, `FIRE6/7`, `Blade`, `SubTropica` + `polymake` [+ optional `HyperFLINT`], `AMFlow 1.x/2.0`).
 
@@ -47,7 +63,7 @@ claude plugin validate --strict ./FeynALL
 3. Select **FeynALL** and click **Install**.
 
 ### Via Release ZIP Upload
-1. Download `feynall-v<version>.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases) (or package `plugins/feynall/` as a single top-level directory).
+1. Download `feynall-claude-v<version>.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases) (or package `plugins/feynall/` as a single top-level directory).
 2. Open **Customize → Plugins → Add → Upload plugin** and select the ZIP archive.
 
 ### Surface Compatibility Notes

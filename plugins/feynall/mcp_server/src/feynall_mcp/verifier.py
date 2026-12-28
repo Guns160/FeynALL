@@ -88,11 +88,74 @@ def _build_safe_env(symbols: Mapping[str, Any] | None = None) -> tuple[dict[str,
     return consts, funcs
 
 
+_WL_FUNC_MAP = {
+    "Zeta": "zeta",
+    "Log": "log",
+    "Sqrt": "sqrt",
+    "PolyLog": "polylog",
+    "Exp": "exp",
+    "Sin": "sin",
+    "Cos": "cos",
+    "Tan": "tan",
+    "ArcSin": "asin",
+    "ArcCos": "acos",
+    "Abs": "abs",
+    "Re": "re",
+    "Im": "im",
+    "Gamma": "gamma",
+}
+
+
+def normalize_wolfram_to_mpmath(expr: str) -> str:
+    """Translate safe Mathematica InputForm math notation to Python/mpmath syntax before AST validation.
+
+    Handles `^` -> `**`, `Pi` -> `pi`, `EulerGamma` -> `euler`, `Catalan` -> `catalan`,
+    standalone `I` -> `j`, and standard WL math functions `Zeta[3]` -> `zeta(3)`,
+    `PolyLog[2, 1/2]` -> `polylog(2, 1/2)`, `Log[x]` -> `log(x)`, `Sqrt[x]` -> `sqrt(x)`.
+    """
+    s = expr.strip()
+    if not s:
+        return s
+    # Replace WL function calls Name[...] -> name(...) (handles nested brackets iteratively)
+    func_pattern = re.compile(r"\b(" + "|".join(_WL_FUNC_MAP.keys()) + r")\[")
+    while True:
+        m = func_pattern.search(s)
+        if not m:
+            break
+        start = m.start()
+        open_idx = m.end() - 1
+        depth = 0
+        close_idx = -1
+        for i in range(open_idx, len(s)):
+            if s[i] == "[":
+                depth += 1
+            elif s[i] == "]":
+                depth -= 1
+                if depth == 0:
+                    close_idx = i
+                    break
+        if close_idx == -1:
+            break
+        py_name = _WL_FUNC_MAP[m.group(1)]
+        inner = s[open_idx + 1 : close_idx]
+        s = s[:start] + f"{py_name}({inner})" + s[close_idx + 1 :]
+
+    # Replace ^ with ** for exponentiation
+    s = s.replace("^", "**")
+    # Replace standard WL constants as standalone identifiers
+    s = re.sub(r"\bPi\b", "pi", s)
+    s = re.sub(r"\bEulerGamma\b", "euler", s)
+    s = re.sub(r"\bCatalan\b", "catalan", s)
+    s = re.sub(r"\bI\b", "j", s)
+    return s
+
+
 def eval_mpmath_expr(
     expr: str,
     *,
     dps: int = 50,
     symbols: Mapping[str, Any] | None = None,
+    allow_wolfram_syntax: bool = False,
 ) -> mpmath.mpc:
     """Safely evaluate a mathematical expression to arbitrary precision using an AST whitelist.
 
@@ -104,9 +167,11 @@ def eval_mpmath_expr(
     if len(expr) > 4096:
         raise ExpressionSecurityError("Expression exceeds maximum allowed length (4096 chars)")
 
+    text = normalize_wolfram_to_mpmath(expr) if allow_wolfram_syntax else expr.strip()
+
     with mpmath.workdps(dps):
         try:
-            tree = ast.parse(expr.strip(), mode="eval")
+            tree = ast.parse(text, mode="eval")
         except SyntaxError as exc:
             raise ExpressionSecurityError(f"Invalid mathematical syntax in {expr!r}: {exc}") from exc
 
@@ -167,16 +232,19 @@ def apply_exp_euler_series_factor(
     coeffs: Mapping[int, mpmath.mpc],
     n_loops: int,
     *,
+    sign: int = 1,
     max_order: int | None = None,
     dps: int = 50,
 ) -> dict[int, mpmath.mpc]:
-    """Multiply a Laurent series in eps by exp(n_loops * EulerGamma * eps) exactly up to max_order."""
+    """Multiply a Laurent series in eps by sign * exp(n_loops * EulerGamma * eps) up to max_order."""
     if not coeffs:
         return {}
     min_k = min(coeffs)
     max_k = max(coeffs) if max_order is None else max_order
 
     with mpmath.workdps(dps):
+        if n_loops == 0:
+            return {k: mpmath.mpc(sign) * coeffs[k] for k in range(min_k, max_k + 1) if k in coeffs}
         c = mpmath.mpf(n_loops) * mpmath.euler
         exp_terms: dict[int, mpmath.mpf] = {}
         span = max(0, max_k - min_k)
@@ -189,30 +257,48 @@ def apply_exp_euler_series_factor(
             exp_terms[m] = c_pow / fact
 
         out: dict[int, mpmath.mpc] = {}
+        sgn = mpmath.mpf(sign)
         for k in range(min_k, max_k + 1):
             acc = mpmath.mpc(0)
             for m, em in exp_terms.items():
                 src = coeffs.get(k - m)
                 if src is not None:
                     acc += src * em
-            out[k] = acc
+            out[k] = sgn * acc
         return out
 
 
-def _parse_measure_ratio_loops(measure_ratio: str | None) -> int | None:
-    """Detect exp(L*EulerGamma*eps) measure ratio multiplier if specified."""
-    if not measure_ratio:
+def _parse_measure_ratio(measure_ratio: str | None) -> tuple[int, int] | None:
+    """Parse optional sign * exp(L*EulerGamma*eps) measure ratio multiplier.
+
+    Returns (sign, n_loops) or None if identity/empty. Raises ValueError on unsupported expressions
+    so callers never get a silently skipped transform.
+    """
+    if measure_ratio is None:
         return None
     s = measure_ratio.replace(" ", "")
-    m = re.match(r"^[Ee]xp\[?\(?([+-]?\d*)\*?(?:EulerGamma|euler)\*?eps\)?\]?$", s)
+    if s in ("", "1", "+1"):
+        return None
+    if s == "-1":
+        return (-1, 0)
+    m = re.match(
+        r"^([+-]?)(?:1\*)?[Ee]xp[\[\(]([+-]?\d*)\*?(?:EulerGamma|euler)\*?eps[\]\)]$",
+        s,
+    )
     if m:
-        coeff = m.group(1)
+        sign = -1 if m.group(1) == "-" else 1
+        coeff = m.group(2)
         if coeff in ("", "+"):
-            return 1
-        if coeff == "-":
-            return -1
-        return int(coeff)
-    return None
+            n_loops = 1
+        elif coeff == "-":
+            n_loops = -1
+        else:
+            n_loops = int(coeff)
+        return (sign, n_loops)
+    raise ValueError(
+        f"Unsupported measure_ratio {measure_ratio!r}. Expected '1', '-1', or "
+        "'[+-]exp([+-]L*EulerGamma*eps)' (e.g. 'exp(2*EulerGamma*eps)' or '-exp(EulerGamma*eps)')."
+    )
 
 
 def _extract_numeric_series(entry: dict[str, Any], dps: int) -> dict[int, mpmath.mpc]:
@@ -227,7 +313,7 @@ def _extract_numeric_series(entry: dict[str, Any], dps: int) -> dict[int, mpmath
                 im_v = mpmath.mpf(str(val.get("im", "0")))
                 out[k] = mpmath.mpc(re_v, im_v)
             else:
-                out[k] = eval_mpmath_expr(str(val), dps=dps)
+                out[k] = eval_mpmath_expr(str(val), dps=dps, allow_wolfram_syntax=True)
     return out
 
 
@@ -236,13 +322,18 @@ def _extract_analytic_series(
     kin_point: Mapping[str, Any],
     dps: int,
 ) -> dict[int, mpmath.mpc]:
-    """Evaluate symbolic mpmath expressions per eps order at kin_point."""
-    expr_map = entry.get("eps_coefficients_mpmath_expr") or entry.get("eps_coefficients_symbolic") or {}
+    """Evaluate symbolic mpmath or Wolfram InputForm expressions per eps order at kin_point."""
+    if entry.get("eps_coefficients_mpmath_expr"):
+        expr_map = entry["eps_coefficients_mpmath_expr"]
+        allow_wl = True  # safely handles caret if someone writes 1 + pi^2/12
+    else:
+        expr_map = entry.get("eps_coefficients_symbolic") or {}
+        allow_wl = True
     out: dict[int, mpmath.mpc] = {}
     with mpmath.workdps(dps):
         for k_str, expr in expr_map.items():
             k = int(k_str)
-            out[k] = eval_mpmath_expr(str(expr), dps=dps, symbols=kin_point)
+            out[k] = eval_mpmath_expr(str(expr), dps=dps, symbols=kin_point, allow_wolfram_syntax=allow_wl)
     return out
 
 
@@ -344,7 +435,7 @@ def compare_numeric_files(
     n_list = numeric_data.get("integrals") or numeric_data.get("results") or [numeric_data]
     n_by_id = {item.get("id", f"I{idx}"): item for idx, item in enumerate(n_list, start=1)}
 
-    ratio_loops = _parse_measure_ratio_loops(measure_ratio)
+    parsed_ratio = _parse_measure_ratio(measure_ratio)
     integral_reports: list[dict[str, Any]] = []
     overall_pass = True
 
@@ -363,9 +454,12 @@ def compare_numeric_files(
 
         a_series = _extract_analytic_series(a_item, eff_kp, dps)
         n_series = _extract_numeric_series(n_item, dps)
-        if ratio_loops is not None:
+        if parsed_ratio is not None:
+            ratio_sign, ratio_loops = parsed_ratio
             max_k = max(a_series) if a_series else None
-            n_series = apply_exp_euler_series_factor(n_series, ratio_loops, max_order=max_k, dps=dps)
+            n_series = apply_exp_euler_series_factor(
+                n_series, ratio_loops, sign=ratio_sign, max_order=max_k, dps=dps
+            )
 
         comp = compare_series_order_by_order(a_series, n_series, target_digits=target_digits, dps=dps)
         comp["integral_id"] = iid

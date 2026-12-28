@@ -480,13 +480,24 @@ def translate_family_to_subtropica(
     }
 
 
+def _format_wl_numeric_val(v: Any) -> str:
+    """Format a kinematic point value for Mathematica without degrading exact integers to machine float 1.0."""
+    if isinstance(v, bool):
+        raise ValueError(f"Boolean value {v!r} is not valid in numeric_point")
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
 def translate_family_to_amflow(
     family: dict[str, Any],
     integrals: Sequence[Sequence[int]],
     *,
     target_max_eps_order: int = 0,
     headroom: int = 2,
-    numeric_point: dict[str, float | str] | None = None,
+    numeric_point: dict[str, int | float | str] | None = None,
     precision_digits: int = 30,
     apply_msbar_factor: bool = True,
 ) -> dict[str, Any]:
@@ -541,7 +552,7 @@ def translate_family_to_amflow(
             "propagators_wl": "{" + ", ".join(props_wl) + "}",
             "prescriptions_wl": "{" + ", ".join(str(p) for p in prescriptions) + "}",
             "cut_wl": "{" + ", ".join(str(c) for c in cut_vector) + "}",
-            "numeric_wl": "{" + ", ".join(f"{k} -> {v}" for k, v in (numeric_point or {}).items()) + "}",
+            "numeric_wl": "{" + ", ".join(f"{k} -> {_format_wl_numeric_val(v)}" for k, v in (numeric_point or {}).items()) + "}",
             "targets_wl": "{" + ", ".join(targets_wl) + "}",
             "precision_digits": precision_digits,
             "target_max_eps_order": target_max_eps_order,

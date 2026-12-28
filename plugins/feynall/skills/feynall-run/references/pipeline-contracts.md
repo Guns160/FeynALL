@@ -33,4 +33,63 @@ All contracts live in the user workspace and are validated via `spec_validate(sc
 ## Key Contract Fields Checked by `spec_validate`
 - `amplitude_family.json`: verifies $N = L(L+1)/2 + L E$ complete propagator basis, full-rank scalar-product matrix, `propagator_types` (`quadratic` vs `linear`), `feynman_prescriptions` (length `L`), `cut_vector` (length `N`), and `mass_dimensions` (required by Kira).
 - `ibp_reduction.json`: verifies `reduction_complete: true`, `unreduced_integrals: []`, and explicit rational `coeff_wl` per master integral.
-- `master_integrals_analytic.json` & `master_integrals_numeric.json`: record exact `conventions` applied (`apply_universal_sign`, `amflow_epsorder`, `recursion_mode`, `apply_msbar_factor`) alongside per-order $\epsilon$ coefficients.
+- `master_integrals_analytic.json` & `master_integrals_numeric.json`: record exact `conventions` applied (`apply_universal_sign`, `amflow_epsorder`, `recursion_mode`, `apply_msbar_factor`) alongside per-order $\epsilon$ coefficients under top-level `"integrals": [{"id": "M1", ...}]`.
+
+## Minimal Copy-Paste Examples (Validated by `spec_validate`)
+
+### `03_amplitude/amplitude_family.json`
+```json
+{
+  "schema_version": "1.0",
+  "diagram_label": "D1",
+  "stripped_prefactor_wl": "1",
+  "families": [
+    {
+      "family_id": "fam1",
+      "loops": ["k1", "k2"],
+      "external_momenta": ["p", "n"],
+      "kinematics_wl": ["p^2 -> mQ^2", "n^2 -> 0", "p*n -> pn"],
+      "mass_dimensions": {"mQ": 1, "pn": 2},
+      "propagators_wl": ["k1^2", "k2^2", "(k1+k2)^2", "(k2-p)^2 - mQ^2", "(k1+p)^2 - mQ^2", "k1*n", "k2*n"],
+      "propagator_types": ["quadratic", "quadratic", "quadratic", "quadratic", "quadratic", "linear", "linear"],
+      "feynman_prescriptions": [1, 1],
+      "cut_vector": [0, 0, 0, 0, 0, 0, 0],
+      "amplitude_terms": [{"indices": [1, 0, 1, 1, 0, 0, 0], "coeff_wl": "1"}]
+    }
+  ]
+}
+```
+
+### `05_analytic/master_integrals_analytic.json` & `05_numeric/master_integrals_numeric.json`
+```json
+// Analytic (accepts Python ** or Wolfram ^ / Pi / Zeta[n] / Log[x])
+{
+  "schema_version": "1.0",
+  "family_id": "fam1",
+  "integrals": [
+    {
+      "id": "M1",
+      "indices": [1, 0, 1, 1, 0, 0, 0],
+      "eps_coefficients_symbolic": {"-2": "1/2", "-1": "5/4", "0": "11/8 + 5*Pi^2/12"}
+    }
+  ]
+}
+
+// Numeric (AMFlow output; pass measure_ratio="exp(2*EulerGamma*eps)" if raw bare)
+{
+  "schema_version": "1.0",
+  "family_id": "fam1",
+  "kin_point": {"mQ": 1, "pn": 1},
+  "integrals": [
+    {
+      "id": "M1",
+      "indices": [1, 0, 1, 1, 0, 0, 0],
+      "eps_coefficients": {
+        "-2": {"re": "0.5", "im": "0"},
+        "-1": {"re": "1.25", "im": "0"},
+        "0": {"re": "5.48733516712056609493545340858", "im": "0"}
+      }
+    }
+  ]
+}
+```

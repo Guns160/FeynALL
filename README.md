@@ -30,9 +30,19 @@ Built for real theoretical physics workflows on **Windows 10/11** (including non
 
 ## Quick Start
 
-### Prerequisites
-- [`uv`](https://docs.astral.sh/uv/) (Python package runner for the bundled `feynall-mcp` stdio server)
-- Local **Mathematica / Wolfram Engine** (12.1–15+) and/or a remote Linux SSH/Slurm server with your HEP packages
+### Prerequisites (Zero Docker — Smart Incremental Auto-Install)
+FeynALL requires **no Docker**. Run our smart incremental installer to auto-detect what is already installed on your machine and **install only what is missing**:
+```bash
+# macOS / Linux / WSL2 (preview first, then install missing pieces only)
+./scripts/setup_deps.sh --dry-run
+./scripts/setup_deps.sh --profile full --with-wl
+```
+```powershell
+# Windows 10/11 PowerShell (auto-detects Mathematica & WSL2, installs missing pieces + polymake shim)
+.\scripts\setup_deps.ps1 -DryRun
+.\scripts\setup_deps.ps1 -Profile full -WithWL
+```
+*(Profiles: `minimal` = `uv` + MCP venv only [~95 MB]; `analytic` = + `polymake` + `Guns160/SubTropica`/`HyperFLINT`; `full` = + `Guns160/AMFlow` C++ `desolver` [~0.8–1.3 GB total on macOS/Linux/existing WSL2]. Requires local Mathematica/Wolfram Engine 12.1–15+ or a remote Linux SSH/Slurm server.)*
 
 ### 1. Install in Claude Code (CLI / IDE / Desktop Code Tab)
 ```bash

@@ -32,8 +32,8 @@ Consult `references/amflow2-api.md` and `references/physical-contours.md` before
    - Call `convert_conventions(family_spec_path=..., source_tool="feyncalc", target_tool="amflow", integrals=...)`.
    - For multi-scale integrals, select **at least 2 rational numeric points**: 1 Euclidean point (sanity check) and 1 physical Minkowskian point above threshold (verifies branch cuts & $\pm i0$ prescriptions).
 3. **Generate `.wl` Script**:
-   - Call `generate_script(stage="amflow", workspace_dir=..., spec_path=..., options={"numeric": {...}, "precision_digits": 30, "target_max_eps_order": K, "recursion_mode": "AMF", "de_solver": "C++"|"MMA"})`.
-   - Generated script records `AbsoluteTiming[...]` (`timing_sec`) and writes `05_numeric/master_integrals_numeric.json`.
+   - Call `generate_script(stage="amflow", workspace_dir=..., spec_path=..., options={"numeric_point": {...}, "precision_digits": 30, "target_max_eps_order": K, "de_solver": "CPP"|"MMA", "target_workspace_root": "<optional cross-OS path>"})` (`"RecursionMode"` is enforced automatically by `conventions.py`).
+   - Generated script records `AbsoluteTiming[...]` (`timing_sec`) and writes schema-compliant `05_numeric/master_integrals_numeric.json` (with `"integrals": [{"id": ...}]`).
 4. **Route & Submit Asynchronously (Tier A)**:
    - On **Windows native**, prefer a remote Linux SSH/Slurm profile or WSL2 Linux Wolfram Engine for AMFlow 2.0's C++ `diffeq_solver` (use `"DESolver" -> "MMA"` locally only for tiny 1-loop / simple 2-loop tests).
    - Preview heavy cluster runs with `submit_job(..., dry_run=true)`, then submit via `submit_job(stage="amflow", ...)`.

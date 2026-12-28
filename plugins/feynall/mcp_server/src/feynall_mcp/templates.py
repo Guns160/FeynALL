@@ -51,6 +51,8 @@ def _jinja_env(templates_dir: Path) -> Environment:
         loader=FileSystemLoader(str(templates_dir)),
         undefined=StrictUndefined,
         keep_trailing_newline=True,
+        trim_blocks=True,
+        lstrip_blocks=True,
         autoescape=False,
     )
 
@@ -310,7 +312,13 @@ def generate_stage_scripts(
         prop_cd = fam.get("propagators_centerdot_wl") or [to_centerdot_expr(p, loops, ext) for p in fam["propagators_wl"]]
         kin_cd = kinematics_to_centerdot(fam.get("kinematics_wl", []), loops, ext)
         conv = spec.get("conventions", {})
-        out_json = out_dir / "master_integrals_analytic.json"
+        target_ws = opts.get("target_workspace_root")
+        if target_ws:
+            out_json_target: str | Path = f"{normalize_posix_path(target_ws).rstrip('/')}/{stage_sub}/master_integrals_analytic.json"
+            ascii_escaped = ascii_escaped or has_non_ascii(str(target_ws))
+        else:
+            out_json_target = opts.get("output_json_path") or (out_dir / "master_integrals_analytic.json")
+            ascii_escaped = ascii_escaped or has_non_ascii(str(out_json_target))
         ctx = {
             "header_comment": header,
             "family_id": fam["family_id"],
@@ -326,10 +334,11 @@ def generate_stage_scripts(
                 opts.get("apply_universal_sign", conv.get("subtropica_apply_universal_sign", True))
             ),
             "rationalize": opts.get("rationalize", "Automatic"),
-            "output_json_wl": encode_wl_path(out_json, quote=True),
+            "output_json_wl": encode_wl_path(out_json_target, quote=True),
         }
         rendered = render_template("subtropica_eval.wl.j2", ctx, templates_dir=templates_dir)
-        entry_script = out_dir / f"run_subtropica_{fam['family_id']}.wl"
+        fname = opts.get("output_filename") or f"run_subtropica_{fam['family_id']}.wl"
+        entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
         entry_script.write_text(rendered, encoding="utf-8")
         generated_files.append(normalize_posix_path(entry_script))
 
@@ -340,7 +349,7 @@ def generate_stage_scripts(
         n_loops = len(loops)
         props = fam["propagators_wl"]
         kin_wl = fam.get("kinematics_wl", [])
-        num_pt = opts.get("numeric_point") or {k: 1 for k in fam.get("mass_dimensions", {})}
+        num_pt = opts.get("numeric_point") or opts.get("numeric") or {k: 1 for k in fam.get("mass_dimensions", {})}
 
         has_linear = bool(detect_linear_propagators(props, loops))
         kin_region = detect_kinematic_region(kin_wl, numeric_point=num_pt, has_linear=has_linear)
@@ -350,10 +359,25 @@ def generate_stage_scripts(
 
         amflow_dir = opts.get("amflow_dir") or "AMFlow"
         ascii_escaped = ascii_escaped or has_non_ascii(str(amflow_dir))
-        out_json = out_dir / "master_integrals_numeric.json"
+        target_ws = opts.get("target_workspace_root")
+        if target_ws:
+            out_json_target = f"{normalize_posix_path(target_ws).rstrip('/')}/{stage_sub}/master_integrals_numeric.json"
+            ascii_escaped = ascii_escaped or has_non_ascii(str(target_ws))
+        else:
+            out_json_target = opts.get("output_json_path") or (out_dir / "master_integrals_numeric.json")
+            ascii_escaped = ascii_escaped or has_non_ascii(str(out_json_target))
 
         prescriptions = fam.get("feynman_prescriptions") or [1] * n_loops
         cuts = fam.get("cut_vector") or [0] * len(props)
+        raw_solver = str(opts.get("de_solver", "CPP")).strip()
+        de_solver = "CPP" if raw_solver.upper() in {"C++", "CPP"} else raw_solver
+
+        def _fmt_num(val: Any) -> str:
+            if isinstance(val, int) and not isinstance(val, bool):
+                return str(val)
+            if isinstance(val, float) and val.is_integer():
+                return str(int(val))
+            return str(val)
 
         ctx = {
             "header_comment": header,
@@ -366,19 +390,20 @@ def generate_stage_scripts(
             "propagators_wl": props,
             "prescriptions_wl": [str(x) for x in prescriptions],
             "cut_wl": [str(x) for x in cuts],
-            "numeric_wl": [f"{k} -> {v}" for k, v in num_pt.items()],
+            "numeric_wl": [f"{k} -> {_fmt_num(v)}" for k, v in num_pt.items()],
             "targets_wl": [f"j[{fam['family_id']}, {', '.join(str(a) for a in vec)}]" for vec in targets],
             "precision_digits": int(opts.get("precision_digits", 30)),
             "target_max_eps_order": target_max_ord,
             "amflow_epsorder": amflow_eps,
             "recursion_mode": rec_mode,
-            "de_solver": opts.get("de_solver", "CPP"),
+            "de_solver": de_solver,
             "threads": int(opts.get("threads", 4)),
             "apply_msbar_factor": bool(opts.get("apply_msbar_factor", True)),
-            "output_json_wl": encode_wl_path(out_json, quote=True),
+            "output_json_wl": encode_wl_path(out_json_target, quote=True),
         }
         rendered = render_template("amflow_solve.wl.j2", ctx, templates_dir=templates_dir)
-        entry_script = out_dir / f"run_amflow_{fam['family_id']}.wl"
+        fname = opts.get("output_filename") or f"run_amflow_{fam['family_id']}.wl"
+        entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
         entry_script.write_text(rendered, encoding="utf-8")
         generated_files.append(normalize_posix_path(entry_script))
 

@@ -300,7 +300,7 @@ def convert_conventions(
     workspace_dir: str | None = None,
     target_max_eps_order: int = 0,
     headroom: int = 2,
-    numeric_point: dict[str, float | str] | None = None,
+    numeric_point: dict[str, int | float | str] | None = None,
     precision_digits: int = 30,
     apply_universal_sign: bool = True,
     apply_msbar_factor: bool = True,
@@ -362,7 +362,16 @@ def generate_script(
     spec_path: str,
     options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generate clean, ASCII-safe, human-reproducible .wl / YAML scripts for a FeynALL pipeline stage."""
+    """Generate clean, ASCII-safe, human-reproducible .wl / YAML scripts for a FeynALL pipeline stage.
+
+    Common options keys:
+      - target_workspace_root (str): Override embedded output paths for cross-OS script generation (escaped via Wolfram \\:XXXX).
+      - output_filename (str): Custom generated .wl filename inside the stage folder.
+      - integrals (list[list[int]]): Override target integral index vectors.
+      - subtropica: order (int), subtropica_dir (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool).
+      - amflow: numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("CPP"|"MMA"), amflow_dir (str), threads (int), apply_msbar_factor (bool).
+      - ibp_kira: r (int), s (int), threads (int), symbol_to_replace_by_one (str).
+    """
     return generate_stage_scripts(
         stage=stage,
         workspace_dir=workspace_dir,
@@ -398,7 +407,11 @@ def compare_numeric(
     measure_ratio: str | None = None,
     workspace_dir: str | None = None,
 ) -> dict[str, Any]:
-    """Compare analytic epsilon-series (SubTropica/closed form) vs numerical series (AMFlow) order-by-order using mpmath."""
+    """Compare analytic epsilon-series (SubTropica/closed form) vs numerical series (AMFlow) order-by-order using mpmath.
+
+    If measure_ratio is provided (e.g. "-1", "exp(EulerGamma*eps)", "-exp(2*EulerGamma*eps)"),
+    it multiplies the numeric series before comparison: `numeric(eps) * measure_ratio(eps) == analytic(eps)`.
+    """
     return compare_numeric_files(
         analytic_path=analytic_path,
         numeric_path=numeric_path,
