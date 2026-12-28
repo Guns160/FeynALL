@@ -338,8 +338,22 @@ def test_export_plugin_converter_end_to_end(tmp_path: Path):
     assert not (cld / "rules").exists()
 
     version = _load_json(PLUGIN_ROOT / "plugin.json")["version"]
-    claude_zip = out_dir / "claude" / f"feynall-v{version}.zip"
-    assert claude_zip.is_file()
+    agy_zip = out_dir / "antigravity" / f"feynall-antigravity-v{version}.zip"
+    cdx_zip = out_dir / "codex" / f"feynall-codex-v{version}.zip"
+    claude_zip = out_dir / "claude" / f"feynall-claude-v{version}.zip"
+    assert agy_zip.is_file() and cdx_zip.is_file() and claude_zip.is_file()
+    with zipfile.ZipFile(agy_zip, "r") as zf:
+        agy_names = set(zf.namelist())
+        assert "feynall/plugin.json" in agy_names
+        assert "feynall/mcp_config.json" in agy_names
+        assert "feynall/rules/AGENTS.md" in agy_names
+        assert "feynall/.claude-plugin/plugin.json" not in agy_names
+    with zipfile.ZipFile(cdx_zip, "r") as zf:
+        cdx_names = set(zf.namelist())
+        assert "feynall/plugin.json" in cdx_names
+        assert "feynall/mcp.json" in cdx_names
+        assert "feynall/.codex-plugin/plugin.json" in cdx_names
+        assert "feynall/mcp_config.json" not in cdx_names
     with zipfile.ZipFile(claude_zip, "r") as zf:
         names = set(zf.namelist())
         assert "feynall/.claude-plugin/plugin.json" in names

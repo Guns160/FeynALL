@@ -171,7 +171,7 @@ def export_target(target: str, out_root: Path, make_zip: bool) -> dict[str, Path
         artifacts["plugins_index"] = idx_dst
 
     if make_zip:
-        zip_path = target_dir / f"feynall-v{version}.zip"
+        zip_path = target_dir / f"feynall-{target}-v{version}.zip"
         _zip_directory(plugin_dst, zip_path)
         artifacts["zip"] = zip_path
 

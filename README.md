@@ -47,7 +47,7 @@ claude --plugin-dir ./FeynALL/plugins/feynall
 
 ### 2. Install in Claude Desktop (Cowork)
 - **Marketplace (recommended)**: Open **Customize → Plugins → Add → Add marketplace**, enter `https://github.com/Guns160/FeynALL`, and install **FeynALL**.
-- **ZIP upload**: Download `feynall-v*.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases), then select **Customize → Plugins → Add → Upload plugin**.
+- **ZIP upload**: Download `feynall-claude-v*.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases), then select **Customize → Plugins → Add → Upload plugin**.
 - *Note*: Local `stdio` MCP runs in Claude Code and local Cowork Desktop sessions (`claude.ai` web chat loads skills only).
 
 ### 3. Install in OpenAI Codex (CLI & ChatGPT Desktop App)
@@ -60,11 +60,11 @@ Or enable per trusted project in `.codex/config.toml`:
 [plugins."feynall@feynall-plugins"]
 enabled = true
 ```
-*(In ChatGPT Desktop App, restart after adding the marketplace and install **FeynALL** from **Plugins Directory**.)*
+*(In ChatGPT Desktop App, restart after adding the marketplace and install **FeynALL** from **Plugins Directory**, or download `feynall-codex-v*.zip` from Releases.)*
 
 ### 4. Develop & Run Directly in Google Antigravity (plus One-Command Export)
 FeynALL includes first-class **Antigravity** auto-discovery (`.agents/plugins.json`, `plugins/feynall/mcp_config.json`, `plugins/feynall/rules/AGENTS.md`, and shared `skills/`).
-- **Clone & open in Antigravity**: Opening the repository auto-discovers `plugins/feynall/` via `.agents/plugins.json`.
+- **Clone & open in Antigravity**: Opening the repository auto-discovers `plugins/feynall/` via `.agents/plugins.json` (or download `feynall-antigravity-v*.zip` from Releases).
 - **Global Antigravity MCP snippet** (for `~/.gemini/config/mcp_config.json`):
   ```bash
   python3 scripts/export_plugin.py --print-global-antigravity-mcp
@@ -73,7 +73,7 @@ FeynALL includes first-class **Antigravity** auto-discovery (`.agents/plugins.js
   ```bash
   python3 scripts/export_plugin.py --target all --out dist --verify --zip
   ```
-  Outputs clean isolated bundles under `dist/antigravity/feynall/`, `dist/codex/feynall/`, and `dist/claude/feynall/` (+ `dist/claude/feynall-v<version>.zip`).
+  Outputs clean isolated bundles and ZIPs under `dist/antigravity/feynall-antigravity-v<version>.zip`, `dist/codex/feynall-codex-v<version>.zip`, and `dist/claude/feynall-claude-v<version>.zip`.
 
 ### 5. Connect Wolfram Official MCP (Recommended Companion)
 FeynALL cooperates cleanly with Wolfram's official MCP servers without duplicating server registrations:

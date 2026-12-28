@@ -125,7 +125,7 @@ python3 scripts/export_plugin.py --target claude --out dist --verify --zip
 Generated outputs:
 - `dist/antigravity/feynall/` (+ `.agents/plugins.json`)
 - `dist/codex/feynall/` (+ `.agents/plugins/marketplace.json`)
-- `dist/claude/feynall/` (+ `.claude-plugin/marketplace.json` + `dist/claude/feynall-v<version>.zip`)
+- `dist/claude/feynall/` (+ `.claude-plugin/marketplace.json` + `dist/claude/feynall-claude-v<version>.zip`)
 
 ---
 
