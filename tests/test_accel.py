@@ -338,6 +338,10 @@ def test_polymake_cold_vs_warm_daemon_benchmark_perl_mock():
 
 def test_live_polymake_cold_vs_warm_daemon_benchmark():
     """Live benchmark comparing real cold polymake --script vs warm PolymakeDaemonServer + SQLite tropical cache."""
+    if not shutil.which("polymake"):
+        with pytest.raises(FileNotFoundError, match="polymake"):
+            benchmark_cold_vs_warm(backend="auto")
+        return
     res = benchmark_cold_vs_warm(workers=2, n_scripts=4, backend="auto")
     print(
         f"\n[LIVE BENCHMARK] polymake ({res['backend']}, N={res['n_scripts']}): "

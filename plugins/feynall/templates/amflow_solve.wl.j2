@@ -15,19 +15,18 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-Module[{tStart, tSetup, tSolve, tPost, amflowDir, outJson, nLoops, targetMaxOrd,
+If[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]] === $Failed, Exit[1]];
+
+Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
         safeEpsOrder, precisionDigits, targets, sol, applyMsbar, resultsList, summaryAssoc},
   tStart = AbsoluteTime[];
 
-  amflowDir = {{ wl_str(amflow_dir_wl) }};
   outJson   = {{ wl_str(output_json_wl) }};
   If[!DirectoryQ[DirectoryName[outJson]],
     CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]
   ];
 
-  {tSetup, Null} = AbsoluteTiming[
-    Get[FileNameJoin[{amflowDir, "AMFlow.m"}]];
-
+  tSetup = First @ AbsoluteTiming[
     (* Configure AMFlow 2.0 / 1.x options safely *)
     SetAMFOptions["D0" -> 4];
     Quiet[SetAMFOptions["RecursionMode" -> {{ wl_str(recursion_mode | default("AMF")) }}]];
@@ -64,8 +63,11 @@ Module[{tStart, tSetup, tSolve, tPost, amflowDir, outJson, nLoops, targetMaxOrd,
         ", amflowEpsOrder=", safeEpsOrder, ", recursionMode={{ recursion_mode | default('AMF') }}"];
 
   {tSolve, sol} = AbsoluteTiming[
-    SolveIntegrals[targets, precisionDigits, safeEpsOrder]
+    CheckAbort[SolveIntegrals[targets, precisionDigits, safeEpsOrder], $Failed]
   ];
+  If[!MatchQ[sol, {__Rule}] || !DuplicateFreeQ[First /@ sol] ||
+     !ContainsAll[First /@ sol, targets] || !FreeQ[targets /. sol, _j | $Failed | Indeterminate | _DirectedInfinity],
+    Print["[FeynALL][ERROR] Invalid or incomplete AMFlow solution"]; Exit[1]];
 
   {tPost, resultsList} = AbsoluteTiming[
     Table[
@@ -88,6 +90,7 @@ Module[{tStart, tSetup, tSolve, tPost, amflowDir, outJson, nLoops, targetMaxOrd,
         loOrd = If[Head[truncSeries] === SeriesData, truncSeries[[4]], -2*nLoops];
         coeffMap = Association @ Table[
           Module[{c = N[SeriesCoefficient[truncSeries, {Global`eps, 0, k}], precisionDigits + 5]},
+            If[!NumberQ[c], Print["[FeynALL][ERROR] Non-numeric AMFlow coefficient"]; Exit[1]];
             ToString[k] -> <|
               "re" -> fmtReal[Re[c]],
               "im" -> fmtReal[Im[c]]
@@ -129,6 +132,6 @@ Module[{tStart, tSetup, tSolve, tPost, amflowDir, outJson, nLoops, targetMaxOrd,
     |>
   |>;
 
-  Export[outJson, summaryAssoc, "JSON"];
+  If[Export[outJson, summaryAssoc, "JSON"] === $Failed, Exit[1]];
   Print["[FeynALL][AMFlow] Done in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

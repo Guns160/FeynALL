@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from feynall_mcp.accel.pak_canon import parse_scalar_expr
 from feynall_mcp.encoding import (
     get_ascii_scratch_root,
     has_non_ascii,
@@ -239,6 +240,27 @@ def check_macos_hyperflint_quarantine(paclets_dir: str | None = None) -> list[st
     return alerts
 
 
+def _valid_kira_tadpoles(content: str) -> bool:
+    # 只解析探针的两条多项式替换规则，不执行 Kira 输出的代码。
+    expected = {"2": "(d-2)/2*tad1[1]", "3": "(d-2)*(d-4)/8*tad1[1]"}
+    body = re.fullmatch(r"\s*\{([^{}]*)\}\s*;?\s*", content)
+    if not body:
+        return False
+    for rule in body[1].split(","):
+        match = re.fullmatch(r"\s*tad1\[([23])\]\s*->\s*(.+?)\s*", rule, re.S)
+        if not match or match[1] not in expected:
+            return False
+        rhs = re.sub(r"(?<=[\d)d\]])\s+(?=[(dt])", "*", match[2])
+        if not re.fullmatch(r"(?:tad1\[1\]|[\s\d()+*/d-]|\^\s*[12]\b)+", rhs) or rhs.count("^") > 1:
+            return False
+        try:
+            if parse_scalar_expr(rhs) != parse_scalar_expr(expected.pop(match[1])):
+                return False
+        except (ValueError, ZeroDivisionError, RecursionError):
+            return False
+    return not expected
+
+
 def run_kira_arm64_correctness_probe(kira_bin: str, fermat_bin: str | None = None) -> dict[str, Any]:
     """Run a fast 1-loop exact IBP identity probe to detect Apple Silicon Kira 3.1 mod_mul corruption.
 
@@ -324,9 +346,7 @@ def run_kira_arm64_correctness_probe(kira_bin: str, fermat_bin: str | None = Non
         content = res_file.read_text(encoding="utf-8")
         # Exact 1-loop massive tadpole identity (with m2=1):
         # I(2) = ((d - 2)/2) * I(1), I(3) = ((d - 2)*(d - 4)/8) * I(1)
-        has_tad2 = "tad1[2]" in content and "tad1[1]" in content
-        has_tad3 = "tad1[3]" in content and "tad1[1]" in content
-        if not (has_tad2 and has_tad3):
+        if not _valid_kira_tadpoles(content):
             return {
                 "verified": False,
                 "status": "unsafe",

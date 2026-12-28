@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import math
 import operator
@@ -185,10 +186,12 @@ def eval_mpmath_expr(
                     raise ExpressionSecurityError("Boolean literals are not permitted")
                 if isinstance(node.value, int):
                     return mpmath.mpf(node.value)
-                if isinstance(node.value, float):
-                    return mpmath.mpf(str(node.value))
-                if isinstance(node.value, complex):
-                    return mpmath.mpc(str(node.value.real), str(node.value.imag))
+                if isinstance(node.value, (float, complex)):
+                    # AST 的 value 已按双精度舍入；直接使用源文本中的有效数字。
+                    literal = ast.get_source_segment(text, node).replace("_", "")
+                    if isinstance(node.value, complex):
+                        return mpmath.mpc(0, mpmath.mpf(literal[:-1]))
+                    return mpmath.mpf(literal)
                 if isinstance(node.value, str):
                     # Allow string literal inside mpf("...") only
                     return node.value
@@ -337,6 +340,57 @@ def _extract_analytic_series(
     return out
 
 
+def _binding(report: dict[str, Any], project: dict[str, Any]) -> str:
+    params = {k: report.get(k) for k in ("kin_point", "measure_ratio_applied", "target_digits")}
+    params["conventions"] = project.get("conventions", {})
+    params["project_kin_point"] = project.get("kin_point")
+    provenance = report.get("provenance", {})
+    for key in ("analytic_sha256", "numeric_sha256"):
+        params[key] = provenance.get(key)
+    return hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
+
+
+def _integral_index(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    entries = data.get("integrals", data.get("results"))
+    if entries is None:  # 旧版的独立单积分对象，没有按位置匹配的歧义。
+        entries = [{"id": "I1", **data}]
+    if not entries:
+        raise ValueError("Empty integral list")
+    indexed = {}
+    for item in entries:
+        iid = item.get("id")
+        if not iid or iid in indexed:
+            raise ValueError(f"Missing or duplicate integral ID: {iid!r}")
+        family = item.get("family_id") or data.get("family_id")
+        if data.get("family_id") and family != data["family_id"]:
+            raise ValueError(f"Conflicting family for {iid}")
+        indexed[iid] = {**item, "family_id": family}
+    return indexed
+
+
+def _failed_comparison(reason: str) -> dict[str, Any]:
+    return {"passed": False, "min_matching_digits": 0.0, "max_rel_err": "inf", "orders": [], "error": reason}
+
+
+def _coverage_error(analytic, numeric, *metadata: Mapping[str, Any]) -> str | None:
+    if not analytic or not numeric:
+        return "Missing epsilon coefficients"
+    if analytic.keys() != numeric.keys():
+        return f"Unmatched epsilon orders: {sorted(analytic.keys() ^ numeric.keys())}"
+    lo, hi = min(analytic), max(analytic)
+    for info in metadata:
+        lead = info.get("leading_order")
+        if lead is not None:
+            lo = min(lo, int(lead))
+        for key in ("order", "max_eps_order", "requested_max_eps_order", "target_max_eps_order"):
+            val = info.get(key)
+            if val is not None:
+                hi = max(hi, int(val))
+    if len(analytic) != hi - lo + 1:
+        return f"Incomplete epsilon series in [{lo}, {hi}]; provide explicit zeros"
+    return None
+
+
 def compare_series_order_by_order(
     analytic_series: Mapping[int, mpmath.mpc],
     numeric_series: Mapping[int, mpmath.mpc],
@@ -346,15 +400,10 @@ def compare_series_order_by_order(
     zero_tol_exp: int = -12,
 ) -> dict[str, Any]:
     """Compare two complex Laurent series order-by-order in eps."""
-    common_orders = sorted(set(analytic_series.keys()) & set(numeric_series.keys()))
-    if not common_orders:
-        return {
-            "passed": False,
-            "min_matching_digits": 0.0,
-            "max_rel_err": "inf",
-            "orders": [],
-            "error": "No overlapping epsilon orders between analytic and numeric inputs.",
-        }
+    error = _coverage_error(analytic_series, numeric_series)
+    if error:
+        return _failed_comparison(error)
+    common_orders = sorted(analytic_series)
 
     orders_out: list[dict[str, Any]] = []
     min_digits = float(dps)
@@ -425,47 +474,49 @@ def compare_numeric_files(
         a_path = validate_workspace_path(a_path, workspace_dir, write=False)
         n_path = validate_workspace_path(n_path, workspace_dir, write=False)
 
-    analytic_data = json.loads(a_path.read_text(encoding="utf-8"))
-    numeric_data = json.loads(n_path.read_text(encoding="utf-8"))
-
+    # 摘要必须与实际参与比较的字节一致，避免文件在计算中被替换。
+    a_bytes, n_bytes = a_path.read_bytes(), n_path.read_bytes()
+    analytic_data, numeric_data = json.loads(a_bytes), json.loads(n_bytes)
     dps = max(target_digits + 25, 50)
     kp = dict(kin_point or {})
-
-    a_list = analytic_data.get("integrals") or analytic_data.get("results") or [analytic_data]
-    n_list = numeric_data.get("integrals") or numeric_data.get("results") or [numeric_data]
-    n_by_id = {item.get("id", f"I{idx}"): item for idx, item in enumerate(n_list, start=1)}
-
     parsed_ratio = _parse_measure_ratio(measure_ratio)
     integral_reports: list[dict[str, Any]] = []
-    overall_pass = True
+    try:
+        analytic = _integral_index(analytic_data)
+        numeric = _integral_index(numeric_data)
+    except ValueError as exc:
+        integral_reports.append({"integral_id": "batch", **_failed_comparison(str(exc))})
+        analytic = numeric = {}
 
-    for idx, a_item in enumerate(a_list, start=1):
-        iid = a_item.get("id", f"I{idx}")
-        n_item = n_by_id.get(iid) or (n_list[idx - 1] if idx - 1 < len(n_list) else None)
-        if n_item is None:
-            overall_pass = False
-            integral_reports.append(
-                {"integral_id": iid, "passed": False, "min_matching_digits": 0.0, "max_rel_err": "inf", "orders": []}
-            )
+    for iid in dict.fromkeys([*analytic, *numeric]):
+        a_item, n_item = analytic.get(iid), numeric.get(iid)
+        if not a_item or not n_item or any(a_item.get(k) != n_item.get(k) for k in ("family_id", "indices")):
+            integral_reports.append({"integral_id": iid, **_failed_comparison("Missing or conflicting integral identity")})
             continue
-
-        eff_kp = dict(n_item.get("kin_point", {}))
-        eff_kp.update(kp)
-
+        eff_kp = {**numeric_data.get("kin_point", {}), **n_item.get("kin_point", {}), **kp}
         a_series = _extract_analytic_series(a_item, eff_kp, dps)
         n_series = _extract_numeric_series(n_item, dps)
+        # AMFlow routinely emits spurious leading poles down to -2*L with ~0 (~1e-35) noise,
+        # while SubTropica starts at the exact leading pole. Pad analytic with exact 0 strictly
+        # below min(a_series) ONLY when every extra leading numeric order is zero within tol.
+        if a_series and n_series and not (a_series.keys() - n_series.keys()):
+            extra_num = n_series.keys() - a_series.keys()
+            min_a = min(a_series)
+            if extra_num and all(k < min_a for k in extra_num):
+                with mpmath.workdps(dps):
+                    zero_tol = mpmath.mpf(10) ** (-target_digits)
+                    if all(abs(mpmath.mpc(n_series[k])) <= zero_tol for k in extra_num):
+                        a_series = {**{k: mpmath.mpc(0) for k in extra_num}, **a_series}
+        error = _coverage_error(a_series, n_series, analytic_data, numeric_data, a_item, n_item)
+        if error:
+            integral_reports.append({"integral_id": iid, **_failed_comparison(error)})
+            continue
         if parsed_ratio is not None:
             ratio_sign, ratio_loops = parsed_ratio
-            max_k = max(a_series) if a_series else None
-            n_series = apply_exp_euler_series_factor(
-                n_series, ratio_loops, sign=ratio_sign, max_order=max_k, dps=dps
-            )
-
+            n_series = apply_exp_euler_series_factor(n_series, ratio_loops, sign=ratio_sign, dps=dps)
         comp = compare_series_order_by_order(a_series, n_series, target_digits=target_digits, dps=dps)
-        comp["integral_id"] = iid
-        integral_reports.append(comp)
-        if not comp["passed"]:
-            overall_pass = False
+        integral_reports.append({"integral_id": iid, **comp})
+    overall_pass = bool(integral_reports) and all(r["passed"] for r in integral_reports)
 
     report: dict[str, Any] = {
         "schema_version": "1.0",
@@ -481,9 +532,23 @@ def compare_numeric_files(
         "provenance": {
             "analytic_source": normalize_posix_path(a_path),
             "numeric_source": normalize_posix_path(n_path),
+            "analytic_sha256": hashlib.sha256(a_bytes).hexdigest(),
+            "numeric_sha256": hashlib.sha256(n_bytes).hexdigest(),
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         },
     }
+    if workspace_dir:
+        proj_path = Path(workspace_dir).expanduser() / "project.json"
+    elif a_path.resolve().parent.name == "05_analytic":
+        cand_proj = a_path.resolve().parent.parent / "project.json"
+        proj_path = cand_proj if cand_proj.is_file() else None
+    elif output_report_path is not None and Path(output_report_path).expanduser().resolve().parent.name == "06_report":
+        cand_proj = Path(output_report_path).expanduser().resolve().parent.parent / "project.json"
+        proj_path = cand_proj if cand_proj.is_file() else None
+    else:
+        proj_path = None
+    proj = json.loads(proj_path.read_bytes()) if proj_path and proj_path.is_file() else {}
+    report["provenance"]["binding"] = _binding(report, proj)
 
     if output_report_path is not None:
         out_p = Path(output_report_path)
@@ -522,15 +587,44 @@ def export_calculation_report(
         verif = json.loads(verif_file.read_text(encoding="utf-8"))
 
     analytic: dict[str, Any] = {}
-    for cand in (ws / "05_analytic" / "master_integrals_analytic.json", ws / "05_analytic" / "summary.json"):
-        if cand.exists():
-            analytic = json.loads(cand.read_text(encoding="utf-8"))
-            break
+    digests = {}
+    for kind in ("analytic", "numeric"):
+        folder = ws / f"05_{kind}"
+        for cand in (folder / f"master_integrals_{kind}.json", folder / "summary.json"):
+            if cand.is_file():
+                raw = cand.read_bytes()
+                digests[kind + "_sha256"] = hashlib.sha256(raw).hexdigest()
+                if kind == "analytic":
+                    analytic = json.loads(raw)
+                break
+    invalidation_reasons: list[str] = []
+    provenance = verif.get("provenance", {})
+    if verif:
+        if len(digests) != 2 or any(provenance.get(k) != v for k, v in digests.items()):
+            invalidation_reasons.append("verification_report.json does not match current analytic/numeric input digests")
+            verif = {}
+        elif provenance.get("binding") != _binding(verif, proj):
+            invalidation_reasons.append("verification_report.json provenance binding does not match current project.json/report parameters")
+            verif = {}
+    status = "PASS" if verif.get("passed") else "PENDING/CHECK"
 
     ibp: dict[str, Any] = {}
     ibp_file = ws / "04_ibp" / "ibp_reduction.json"
     if ibp_file.exists():
-        ibp = json.loads(ibp_file.read_text(encoding="utf-8"))
+        raw = ibp_file.read_bytes()
+        ibp = json.loads(raw)
+        digests["ibp_sha256"] = hashlib.sha256(raw).hexdigest()
+    assembly = {}
+    assembly_file = report_dir / "assembled_summary.json"
+    if assembly_file.is_file():
+        data = json.loads(assembly_file.read_bytes())
+        amp_tex = data.get("assembled_amplitude_tex")
+        if len(digests) == 3 and data.get("input_sha256") == digests and isinstance(amp_tex, str) and amp_tex.strip():
+            assembly = data
+        else:
+            invalidation_reasons.append("assembled_summary.json is stale or missing assembled_amplitude_tex")
+            status = "PENDING/CHECK"
+            verif = {}
 
     project_name = proj.get("project_name", ws.name)
     conventions = proj.get("conventions", {})
@@ -548,11 +642,13 @@ def export_calculation_report(
 
     if "latex" in formats:
         lines = [
-            f"% FeynALL Verified Loop Calculation Report: {project_name}",
+            f"% FeynALL Loop Calculation Report: {project_name} (master integrals: {status})",
             f"% Generated: {datetime.now(timezone.utc).isoformat()}",
             f"% Conventions: metric={conventions.get('metric', '+---')}, d={conventions.get('dimension', '4 - 2*eps')}, measure={conventions.get('loop_measure_target', 'MSbar')}",
             "\\begin{align}",
         ]
+        if assembly:
+            lines.append(r"  \mathcal{A} &= " + assembly["assembled_amplitude_tex"] + r" \\")
         for entry in analytic.get("integrals", []):
             iid = entry.get("id", "M")
             coeffs = entry.get("eps_coefficients_symbolic") or {}
@@ -583,9 +679,13 @@ def export_calculation_report(
             "",
             f"- **Workspace**: `{normalize_posix_path(ws)}`",
             f"- **Conventions**: metric `{conventions.get('metric', '+---')}`, dimension `{conventions.get('dimension', '4 - 2*eps')}`, measure `{conventions.get('loop_measure_target', 'MSbar')}`",
-            f"- **Verification Status**: `{'PASS' if verif.get('passed') else 'PENDING/CHECK'}`",
+            f"- **Verification Status**: `{status}`",
             "",
         ]
+        if invalidation_reasons:
+            md_lines += [f"- **Invalidation Note**: {'; '.join(invalidation_reasons)}", ""]
+        if assembly:
+            md_lines += ["## Assembled amplitude", "", f"$\\mathcal{{A}} = {assembly['assembled_amplitude_tex']}$", ""]
         if ibp:
             md_lines += [
                 "## IBP Reduction",
@@ -640,6 +740,8 @@ def export_calculation_report(
 
     return {
         "project_name": project_name,
+        "verification_status": status,
+        "invalidation_reasons": invalidation_reasons,
         "output_files": output_files,
         "latex_snippet": latex_snippet,
         "reproduce_script_path": reproduce_script_path,

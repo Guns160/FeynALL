@@ -124,7 +124,7 @@ def _scalar_to_str(a: ScalarExpr) -> str:
 # ---------------------------------------------------------------------------
 
 _TOKEN_RE = re.compile(
-    r"\s*(?:(\d+/\d+|\d+)|([A-Za-z][A-Za-z0-9_]*(?:\[[A-Za-z0-9_]+\])?)|(\^|\+|\-|\*|/|\(|\)|,))"
+    r"\s*(?:(\d+)|([A-Za-z][A-Za-z0-9_]*(?:\[[A-Za-z0-9_]+\])?)|(\^|\+|\-|\*|/|\(|\)|,))"
 )
 
 
@@ -285,6 +285,9 @@ def _parse_linear_momentum(expr: str, momentum_names: set[str]) -> dict[str, Fra
                 vec = sub if vec is None else add_vec(vec, sub)
             elif tok[0].isdigit():
                 scale *= Fraction(consume())
+                while peek() == "/":
+                    consume()
+                    scale /= Fraction(consume())
             elif tok in momentum_names:
                 name = consume()
                 vec = {name: Fraction(1)}
@@ -833,7 +836,7 @@ def _pak_canonicalize_poly(
     poly: FeynPoly,
     n_vars: int,
     *,
-    edge_weights: Sequence[int] | None = None,
+    edge_weights: Sequence[tuple[int, int]] | None = None,
 ) -> tuple[list[int], list[tuple[tuple[int, ...], tuple[Any, ...]]]]:
     """Run Alexey Pak's iterative column-by-column canonicalization on a FeynPoly.
 
@@ -916,6 +919,8 @@ def pak_canonicalize_uf(
     active_exponents: Sequence[int],
     *,
     numerator_exponents: Sequence[tuple[int, int]] = (),
+    active_cuts: Sequence[int] | None = None,
+    momentum_basis: dict[str, Any] | None = None,
     conventions_key: str = "metric=+---|d=4-2*eps|measure=msbar",
 ) -> dict[str, Any]:
     """Compute Pak sector hash (topology/sector isomorphism) and Pak integral hash (exact cache key)."""
@@ -947,13 +952,18 @@ def pak_canonicalize_uf(
     pak_sector_hash = hashlib.sha256(sector_payload.encode("utf-8")).hexdigest()
 
     # 2. Integral-level canonicalization (preserving exact active_exponents + exact kinematic names + numerators)
-    int_perm, int_rows = _pak_canonicalize_poly(P_exact, n_active, edge_weights=active_exponents)
+    if numerator_exponents and not momentum_basis:
+        raise ValueError("Numerator identity requires the original momentum basis")
+    cuts = [0] * n_active if active_cuts is None else list(active_cuts)
+    weights = list(zip(active_exponents, cuts, strict=True))
+    int_perm, int_rows = _pak_canonicalize_poly(P_exact, n_active, edge_weights=weights)
     canon_nu = [int(active_exponents[c]) for c in int_perm]
     int_payload = json.dumps(
         {
             "n_active": n_active,
             "canon_exponents": canon_nu,
-            "numerators": sorted((int(idx), int(nu)) for idx, nu in numerator_exponents),
+            "cuts": [cuts[c] for c in int_perm],
+            "momentum_basis": momentum_basis,
             "int_rows": int_rows,
             "conventions": conventions_key,
         },
@@ -988,6 +998,12 @@ def canonicalize_family_integrals(
     props = family["propagators_wl"]
     kin = family.get("kinematics_wl", [])
     cons = family.get("conservation", [])
+    cuts = family.get("cut_vector")
+    cuts = [0] * len(props) if cuts is None else list(cuts)
+    prescriptions = family.get("feynman_prescriptions", family.get("prescriptions"))
+    prescriptions = [1] * len(loops) if prescriptions is None else list(prescriptions)
+    if len(cuts) != len(props) or len(prescriptions) != len(loops):
+        raise ValueError("Cut and Prescription must match propagator and loop counts")
 
     canonical_integrals: list[dict[str, Any]] = []
     unique_by_hash: dict[str, dict[str, Any]] = {}
@@ -997,11 +1013,23 @@ def canonicalize_family_integrals(
     for idx_pos, nu_vec in enumerate(integrals):
         nu_list = [int(x) for x in nu_vec]
         uf = compute_symanzik_uf(loops, ext, props, kin, nu_list, conservation=cons)
+        # U、F 的列置换不能证明分子或非标准圈处方在动量平移下等价。
+        # 这些情况保留完整动量基，只允许传播子与其指标一起重排。
+        basis = None
+        if uf["numerator_exponents"] or any(p != 1 for p in prescriptions) or any(
+            cut and nu <= 0 for cut, nu in zip(cuts, nu_list)
+        ):
+            basis = {
+                "loops": loops, "external": ext, "kinematics": kin, "conservation": cons,
+                "prescriptions": prescriptions, "terms": sorted(zip(props, nu_list, cuts)),
+            }
         pak = pak_canonicalize_uf(
             uf["U"],
             uf["F"],
             uf["active_exponents"],
             numerator_exponents=uf["numerator_exponents"],
+            active_cuts=[cuts[i] for i in uf["active_indices"]],
+            momentum_basis=basis,
             conventions_key=conventions_key,
         )
         entry = {

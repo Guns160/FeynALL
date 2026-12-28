@@ -75,22 +75,26 @@ def workspace_config_path(workspace_dir: str | Path) -> Path:
     return Path(workspace_dir).expanduser().resolve() / ".feynall.json"
 
 
+def load_global_profiles() -> dict[str, Any]:
+    """只读取全局文件，写入时不混入默认值或工作区覆盖项。"""
+    path = global_profiles_path()
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+
+
 def load_profiles(workspace_dir: str | Path | None = None) -> dict[str, Any]:
     """Load merged global (~/.feynall/profiles.yaml) and optional workspace (.feynall.json) config."""
     cfg = default_profiles_config()
 
-    gpath = global_profiles_path()
-    if gpath.exists():
-        raw = yaml.safe_load(gpath.read_text(encoding="utf-8")) or {}
-        if isinstance(raw, dict):
-            if "default_profile" in raw:
-                cfg["default_profile"] = raw["default_profile"]
-            if isinstance(raw.get("stage_routing"), dict):
-                cfg["stage_routing"].update(raw["stage_routing"])
-            if isinstance(raw.get("profiles"), dict):
-                for name, pdata in raw["profiles"].items():
-                    if isinstance(pdata, dict):
-                        cfg["profiles"][name] = copy.deepcopy(pdata)
+    raw = load_global_profiles()
+    if isinstance(raw, dict):
+        if "default_profile" in raw:
+            cfg["default_profile"] = raw["default_profile"]
+        if isinstance(raw.get("stage_routing"), dict):
+            cfg["stage_routing"].update(raw["stage_routing"])
+        if isinstance(raw.get("profiles"), dict):
+            for name, pdata in raw["profiles"].items():
+                if isinstance(pdata, dict):
+                    cfg["profiles"][name] = copy.deepcopy(pdata)
 
     if workspace_dir is not None:
         wpath = workspace_config_path(workspace_dir)
@@ -122,8 +126,9 @@ def save_workspace_routing(
     stage_routing: dict[str, str],
     *,
     default_profile: str | None = None,
+    profiles: dict[str, dict[str, Any]] | None = None,
 ) -> Path:
-    """Write or update project-level .feynall.json routing overrides inside workspace."""
+    """只更新工作区指定的路由或配置，保留其他设置。"""
     ws = Path(workspace_dir).expanduser().resolve()
     wpath = validate_workspace_path(ws / ".feynall.json", ws, write=True)
     existing: dict[str, Any] = {}
@@ -137,7 +142,10 @@ def save_workspace_routing(
         validate_identifier(stage, "stage")
         validate_identifier(prof, "profile")
         routing[stage] = prof
-    existing["stage_routing"] = routing
+    if stage_routing:
+        existing["stage_routing"] = routing
+    if profiles:
+        existing.setdefault("profiles", {}).update(profiles)
     wpath.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return wpath
 

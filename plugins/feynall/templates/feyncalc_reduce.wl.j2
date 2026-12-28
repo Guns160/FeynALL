@@ -11,7 +11,7 @@ $CharacterEncoding = "UTF-8";
 Needs["FeynCalc`"];
 
 Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
-        algAmp, mappedAmp, topos, gliList, gliTerms, summaryAssoc, loops, extMoms, props},
+        algAmp, mappedAmp, topos, gliList, gliTerms, summaryAssoc, loops, extMoms},
   tStart = AbsoluteTime[];
 
   ampFile = {{ wl_str(amp_file_wl) }};
@@ -19,7 +19,6 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
   outM    = {{ wl_str(output_m_wl) }};
   loops   = {{ wl_list(loops_wl) }};
   extMoms = {{ wl_list(external_momenta_wl) }};
-  props   = {{ wl_list(propagators_wl) }};
 
   If[!DirectoryQ[DirectoryName[outJson]],
     CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]
@@ -69,22 +68,26 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
 
   Print["[FeynALL][Stage 3] Partial-fractioning & mapping to family {{ family_id }}..."];
   {tMap, {mappedAmp, topos, gliList}} = AbsoluteTiming[
-    Module[{famTopo, expr, glis},
-      famTopo = FCTopology[
-        {{ family_id }},
-        props,
-        loops,
-        extMoms,
-        {},
-        {}
+    Module[{expr, found, glis, families},
+      expr = algAmp /. feynallLoopHead[x_] :> ApartFF[ToSFAD[x], loops];
+      found = FCLoopFindTopologies[expr, loops];
+      If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+        Print["[FeynALL][ERROR] No valid loop topologies"]; Exit[1]];
+      families = Last[found];
+      expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
+      If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
+        expr = ApartFF[FCLoopFromGLI[expr, families], loops];
+        found = FCLoopFindTopologies[expr, loops];
+        If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+          Print["[FeynALL][ERROR] Post-tensor-reduction topology mapping failed"]; Exit[1]];
+        families = Last[found];
+        expr = First[found] /. FCGV["GLIProduct"] -> Times;
       ];
-      expr = algAmp /. feynallLoopHead[x_] :> ApartFF[x, loops];
-      expr = FCLoopTensorReduce[expr, loops];
-      expr = FCLoopFromGLI[FCLoopFindTopologies[expr, loops][[1]], {famTopo}] // Quiet;
-      expr = ToSFAD[algAmp /. feynallLoopHead -> Identity];
-      expr = ApartFF[expr, loops];
-      glis = Cases[expr, _GLI, Infinity] // DeleteDuplicates;
-      {expr, {famTopo}, glis}
+      expr = Collect2[expr, _GLI];
+      glis = DeleteDuplicates[Cases[expr, _GLI, {0, Infinity}]];
+      If[!FreeQ[expr, $Failed | _FCLoopTensorReduce] || (expr =!= 0 && glis === {}),
+        Print["[FeynALL][ERROR] GLI reduction failed"]; Exit[1]];
+      {expr, families, glis}
     ]
   ];
 
@@ -92,7 +95,8 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
 
   gliTerms = Table[
     <|
-      "indices" -> List @@ g[[2]],
+      "topology_id" -> ToString[First[g]],
+      "indices" -> g[[2]],
       "coeff_wl" -> ToString[Coefficient[mappedAmp, g], InputForm]
     |>,
     {g, gliList}
@@ -104,6 +108,7 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
     "family_id" -> "{{ family_id }}",
     "loops" -> (ToString[#, InputForm] & /@ loops),
     "external_momenta" -> (ToString[#, InputForm] & /@ extMoms),
+    "topologies_wl" -> (ToString[#, InputForm] & /@ topos),
     "n_gli_terms" -> Length[gliTerms],
     "amplitude_terms" -> gliTerms,
     "amplitude_wl_file" -> outM,
