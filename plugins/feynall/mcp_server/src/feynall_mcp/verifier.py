@@ -379,9 +379,13 @@ def _coverage_error(analytic, numeric, *metadata: Mapping[str, Any]) -> str | No
         return f"Unmatched epsilon orders: {sorted(analytic.keys() ^ numeric.keys())}"
     lo, hi = min(analytic), max(analytic)
     for info in metadata:
-        lo = min(lo, int(info.get("leading_order", lo)))
+        lead = info.get("leading_order")
+        if lead is not None:
+            lo = min(lo, int(lead))
         for key in ("order", "max_eps_order", "requested_max_eps_order", "target_max_eps_order"):
-            hi = max(hi, int(info.get(key, hi)))
+            val = info.get(key)
+            if val is not None:
+                hi = max(hi, int(val))
     if len(analytic) != hi - lo + 1:
         return f"Incomplete epsilon series in [{lo}, {hi}]; provide explicit zeros"
     return None
@@ -492,6 +496,17 @@ def compare_numeric_files(
         eff_kp = {**numeric_data.get("kin_point", {}), **n_item.get("kin_point", {}), **kp}
         a_series = _extract_analytic_series(a_item, eff_kp, dps)
         n_series = _extract_numeric_series(n_item, dps)
+        # AMFlow routinely emits spurious leading poles down to -2*L with ~0 (~1e-35) noise,
+        # while SubTropica starts at the exact leading pole. Pad analytic with exact 0 strictly
+        # below min(a_series) ONLY when every extra leading numeric order is zero within tol.
+        if a_series and n_series and not (a_series.keys() - n_series.keys()):
+            extra_num = n_series.keys() - a_series.keys()
+            min_a = min(a_series)
+            if extra_num and all(k < min_a for k in extra_num):
+                with mpmath.workdps(dps):
+                    zero_tol = mpmath.mpf(10) ** (-target_digits)
+                    if all(abs(mpmath.mpc(n_series[k])) <= zero_tol for k in extra_num):
+                        a_series = {**{k: mpmath.mpc(0) for k in extra_num}, **a_series}
         error = _coverage_error(a_series, n_series, analytic_data, numeric_data, a_item, n_item)
         if error:
             integral_reports.append({"integral_id": iid, **_failed_comparison(error)})
@@ -522,7 +537,16 @@ def compare_numeric_files(
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         },
     }
-    proj_path = Path(workspace_dir).expanduser() / "project.json" if workspace_dir else None
+    if workspace_dir:
+        proj_path = Path(workspace_dir).expanduser() / "project.json"
+    elif a_path.resolve().parent.name == "05_analytic":
+        cand_proj = a_path.resolve().parent.parent / "project.json"
+        proj_path = cand_proj if cand_proj.is_file() else None
+    elif output_report_path is not None and Path(output_report_path).expanduser().resolve().parent.name == "06_report":
+        cand_proj = Path(output_report_path).expanduser().resolve().parent.parent / "project.json"
+        proj_path = cand_proj if cand_proj.is_file() else None
+    else:
+        proj_path = None
     proj = json.loads(proj_path.read_bytes()) if proj_path and proj_path.is_file() else {}
     report["provenance"]["binding"] = _binding(report, proj)
 
@@ -573,10 +597,15 @@ def export_calculation_report(
                 if kind == "analytic":
                     analytic = json.loads(raw)
                 break
+    invalidation_reasons: list[str] = []
     provenance = verif.get("provenance", {})
-    if (len(digests) != 2 or any(provenance.get(k) != v for k, v in digests.items())
-            or provenance.get("binding") != _binding(verif, proj)):
-        verif = {}  # 不展示其他输入或旧版报告中的通过标记和逐阶结论。
+    if verif:
+        if len(digests) != 2 or any(provenance.get(k) != v for k, v in digests.items()):
+            invalidation_reasons.append("verification_report.json does not match current analytic/numeric input digests")
+            verif = {}
+        elif provenance.get("binding") != _binding(verif, proj):
+            invalidation_reasons.append("verification_report.json provenance binding does not match current project.json/report parameters")
+            verif = {}
     status = "PASS" if verif.get("passed") else "PENDING/CHECK"
 
     ibp: dict[str, Any] = {}
@@ -589,9 +618,11 @@ def export_calculation_report(
     assembly_file = report_dir / "assembled_summary.json"
     if assembly_file.is_file():
         data = json.loads(assembly_file.read_bytes())
-        if len(digests) == 3 and data.get("input_sha256") == digests:
+        amp_tex = data.get("assembled_amplitude_tex")
+        if len(digests) == 3 and data.get("input_sha256") == digests and isinstance(amp_tex, str) and amp_tex.strip():
             assembly = data
         else:
+            invalidation_reasons.append("assembled_summary.json is stale or missing assembled_amplitude_tex")
             status = "PENDING/CHECK"
             verif = {}
 
@@ -651,6 +682,8 @@ def export_calculation_report(
             f"- **Verification Status**: `{status}`",
             "",
         ]
+        if invalidation_reasons:
+            md_lines += [f"- **Invalidation Note**: {'; '.join(invalidation_reasons)}", ""]
         if assembly:
             md_lines += ["## Assembled amplitude", "", f"$\\mathcal{{A}} = {assembly['assembled_amplitude_tex']}$", ""]
         if ibp:
@@ -707,6 +740,8 @@ def export_calculation_report(
 
     return {
         "project_name": project_name,
+        "verification_status": status,
+        "invalidation_reasons": invalidation_reasons,
         "output_files": output_files,
         "latex_snippet": latex_snippet,
         "reproduce_script_path": reproduce_script_path,

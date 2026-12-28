@@ -19,18 +19,34 @@ Block[{Global`eps, Global`d}, Module[{tStart = AbsoluteTime[], files, hashes, ou
   If[!AllTrue[{ibp, an, num}, AssociationQ] || !TrueQ[ibp["reduction_complete"]] ||
      Lookup[ibp, "unreduced_integrals", {}] =!= {}, fail["Invalid or incomplete reduction"]];
 
-  parse[s_String] := Module[{held, heads},
-    If[!StringMatchQ[s, RegularExpression["[a-zA-Z0-9+*/().,\\[\\] ^-]+"]], fail["Invalid expression"]];
+  parse[s_String] := Module[{held, heads, allowedNames, allowedContexts, safeHeadQ},
+    If[StringTrim[s] === "" || !StringMatchQ[s, RegularExpression["[a-zA-Z0-9+*/().,\\[\\]{}` ^-]+"]], fail["Invalid expression"]];
     held = ToExpression[s, InputForm, HoldComplete];
     heads = Cases[held, h_[___] :> HoldComplete[h], Infinity];
-    If[!MatchQ[held, HoldComplete[_]] || !SubsetQ[HoldComplete /@
-        {Plus, Times, Power, Exp, Log, Sqrt, Zeta, PolyLog, Gamma, Sin, Cos, Tan, Rational, Complex}, heads],
+    allowedNames = {"Plus", "Times", "Power", "Exp", "Log", "Sqrt", "Zeta", "PolyLog",
+                    "PolyGamma", "HarmonicNumber", "Gamma", "Sin", "Cos", "Tan",
+                    "Rational", "Complex", "List", "Hlog", "G", "mzv"};
+    allowedContexts = {"System`", "Global`", "SubTropica`", "HyperIntica`"};
+    safeHeadQ[HoldComplete[h_Symbol]] :=
+      MemberQ[allowedNames, SymbolName[Unevaluated[h]]] &&
+      MemberQ[allowedContexts, Context[Unevaluated[h]]];
+    safeHeadQ[_] := False;
+    If[!MatchQ[held, HoldComplete[_]] || !AllTrue[heads, safeHeadQ],
        fail["Unsupported coefficient"]];
     ReleaseHold[held]
   ];
   parse[_] := fail["Missing coefficient"];
-  decimal[s_] := If[StringQ[s] && StringMatchQ[s, RegularExpression["[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?"]],
-    parse[StringReplace[s, ("e" | "E") -> "*^"]], fail["Invalid numeric coefficient"]];
+  decimal[s_] := Module[{m, p},
+    If[!StringQ[s] || !StringMatchQ[s, RegularExpression["[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?"]],
+      fail["Invalid numeric coefficient"]];
+    If[StringFreeQ[s, "." | "e" | "E"], Return[parse[s]]];
+    If[StringMatchQ[s, RegularExpression["[+-]?0*([.]0*)?([eE][+-]?[0-9]+)?"]], Return[0]];
+    p = Max[50, StringLength[s] + 10];
+    m = If[StringContainsQ[s, "e" | "E"],
+      StringReplace[s, ("e" | "E") -> "`" <> ToString[p] <> "*^"],
+      s <> "`" <> ToString[p]];
+    parse[m]
+  ];
   index[rows_] := Module[{ids},
     If[!MatchQ[rows, {__Association}], fail["Missing master integrals"]];
     ids = Lookup[rows, "id"];
@@ -57,18 +73,19 @@ Block[{Global`eps, Global`d}, Module[{tStart = AbsoluteTime[], files, hashes, ou
     SeriesData[Global`eps, 0, vals, First[orders], Last[orders] + 1, 1]
   ];
   combine[rows_, numericQ_] := Module[{sum, result},
-    sum = Total[Table[Module[{id = term["master_id"], row, factor},
+    sum = Total[Table[Module[{id = term["master_id"], row, factor, expectedFam, rowFam},
       If[!KeyExistsQ[masters, id] || !KeyExistsQ[rows, id], fail["Unknown master ID"]];
       row = rows[id];
-      If[row["indices"] =!= masters[id]["indices"] ||
-          Lookup[row, "family_id", Lookup[If[numericQ, num, an], "family_id", ibp["family_id"]]] =!= masters[id]["family_id"],
+      expectedFam = Lookup[masters[id], "family_id", ibp["family_id"]];
+      rowFam = Lookup[row, "family_id", Lookup[If[numericQ, num, an], "family_id", ibp["family_id"]]];
+      If[row["indices"] =!= masters[id]["indices"] || rowFam =!= expectedFam,
          fail["Conflicting master identity"]];
       factor = (parse[prefactor] parse[measure] parse[term["coeff_wl"]]) /. Global`d -> dimension;
       factor series[row, numericQ]
     ], {term, terms}]];
     result = Series[sum, {Global`eps, 0, target}];
     If[!FreeQ[result, $Failed | Indeterminate | _DirectedInfinity | _Series | _Missing] ||
-       (Head[result] === SeriesData && result[[5]] <= target), fail["Insufficient or invalid expansion"]];
+       (Head[result] === SeriesData && result[[5]]/result[[6]] <= target), fail["Insufficient or invalid expansion"]];
     Simplify[Normal[result]]
   ];
   amplitude = combine[analytic, False];

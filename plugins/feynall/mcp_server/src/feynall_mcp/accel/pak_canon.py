@@ -285,7 +285,7 @@ def _parse_linear_momentum(expr: str, momentum_names: set[str]) -> dict[str, Fra
                 vec = sub if vec is None else add_vec(vec, sub)
             elif tok[0].isdigit():
                 scale *= Fraction(consume())
-                if peek() == "/":
+                while peek() == "/":
                     consume()
                     scale /= Fraction(consume())
             elif tok in momentum_names:

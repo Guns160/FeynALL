@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from feynall_mcp.doctor import which_augmented
 from feynall_mcp.encoding import (
     has_non_ascii,
     normalize_posix_path,
@@ -39,6 +40,16 @@ from feynall_mcp.encoding import (
     validate_identifier,
     windows_to_wsl_path,
 )
+
+
+def _find_polymake_bin() -> str | None:
+    """Locate polymake using doctor's augmented search path (~/.feynall/bin, ~/.local/bin, Homebrew, PATH)."""
+    try:
+        return which_augmented("polymake")
+    except TypeError:
+        # Respect unit tests monkeypatching shutil.which with a 1-arg callable.
+        return shutil.which("polymake")
+
 
 # Extracts `open(FH, '>', "<output_path>")` from SubTropica.wl-generated polymake scripts
 _OUTPUT_OPEN_RE = re.compile(r"""open\s*\(\s*\w+\s*,\s*['"]>['"]\s*,\s*["']([^"']+)["']\s*\)""")
@@ -289,7 +300,7 @@ class PolymakeWorkerPool:
         runtime_dir: str | Path | None = None,
     ) -> None:
         self.n_workers = max(1, int(workers))
-        resolved_pm = polymake_bin or shutil.which("polymake")
+        resolved_pm = polymake_bin or _find_polymake_bin()
         if backend != "perl_mock" and not resolved_pm:
             raise FileNotFoundError("polymake not found; perl_mock is for explicit tests only")
         self.backend: Literal["polymake", "perl_mock"] = "polymake" if backend == "auto" else backend
@@ -691,7 +702,7 @@ def benchmark_cold_vs_warm(
     runtime_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run a live cold-spawn vs warm-daemon (cache miss + cache hit) microbenchmark."""
-    pm_bin = shutil.which("polymake")
+    pm_bin = _find_polymake_bin()
     if backend != "perl_mock" and not pm_bin:
         raise FileNotFoundError("polymake not found; request perl_mock explicitly for a simulated benchmark")
     actual_backend: Literal["polymake", "perl_mock"] = "polymake" if backend == "auto" else backend
@@ -894,7 +905,7 @@ def manage_daemon(
                 "daemon": "polymake",
                 "running": False,
                 "cache": TropicalFanCache(_pool_cache_path(rdir.parent / "tropical_cache.sqlite", "polymake")).stats(),
-                "polymake_installed": shutil.which("polymake") is not None,
+                "polymake_installed": _find_polymake_bin() is not None,
             }
         try:
             ping = _client_from_state(st).ping()
@@ -902,7 +913,7 @@ def manage_daemon(
         except OSError as exc:
             return {"daemon": "polymake", "running": False, "stale_state": True, "error": str(exc)}
 
-    if action in ("start", "restart") and backend != "perl_mock" and not shutil.which("polymake"):
+    if action in ("start", "restart") and backend != "perl_mock" and not _find_polymake_bin():
         raise FileNotFoundError("polymake not found; cannot start a production daemon")
     if action == "restart":
         _stop_existing()
@@ -1035,7 +1046,7 @@ def _cli_main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
         # Transparent fallback to direct polymake binary if daemon isn't running or non-script args passed
-        pm = shutil.which("polymake") or "polymake"
+        pm = _find_polymake_bin() or "polymake"
         return subprocess.run([pm, *raw_args], check=False).returncode
 
     return 2

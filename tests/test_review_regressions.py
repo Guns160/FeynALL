@@ -1,15 +1,28 @@
 """覆盖计算、验证和导出之间的边界；不连接集群或启动真实求解器。"""
 
+from fractions import Fraction
+import hashlib
 import json
 from pathlib import Path
+import platform
 import shutil
+import stat
 import subprocess
 
 import pytest
 
 from feynall_mcp import server
-from feynall_mcp.accel.pak_canon import canonicalize_family_integrals, parse_scalar_expr
-from feynall_mcp.accel.polymake_daemon import PolymakeWorkerPool, TropicalFanCache
+from feynall_mcp.accel.pak_canon import (
+    _parse_linear_momentum,
+    canonicalize_family_integrals,
+    parse_scalar_expr,
+)
+from feynall_mcp.accel.polymake_daemon import (
+    PolymakeWorkerPool,
+    TropicalFanCache,
+    _find_polymake_bin,
+    manage_daemon,
+)
 from feynall_mcp.conventions import choose_amflow_recursion_mode, detect_kinematic_region
 from feynall_mcp.doctor import _valid_kira_tadpoles
 from feynall_mcp.templates import generate_stage_scripts
@@ -155,3 +168,183 @@ def test_assembly_and_export(tmp_path):
             assert r"\mathcal{A} = " + expected in Path(report["output_files"][1]).read_text()
         else:
             assert run.returncode != 0 and "PENDING" in report["latex_snippet"]
+
+
+def test_coverage_null_metadata_and_amflow_leading_zero_poles(tmp_path):
+    a, n = inputs(tmp_path)
+    # 1. Explicit None metadata fields must not crash with TypeError.
+    a.write_text(json.dumps({
+        "leading_order": None,
+        "order": None,
+        "max_eps_order": None,
+        "requested_max_eps_order": None,
+        "target_max_eps_order": None,
+        "integrals": [{**MASTER, "leading_order": None, "order": None, "eps_coefficients_symbolic": {"-2": "1", "-1": "0", "0": "2"}}],
+    }))
+    n.write_text(json.dumps({
+        "leading_order": None,
+        "order": None,
+        "integrals": [{**MASTER, "eps_coefficients": {"-2": {"re": "1"}, "-1": {"re": "0"}, "0": {"re": "2"}}}],
+    }))
+    assert compare_numeric_files(a, n, target_digits=25)["passed"]
+
+    # 2. AMFlow spurious leading zero poles (-4, -3 with ~1e-35 noise) below SubTropica leading pole (-2) must PASS.
+    n.write_text(json.dumps({
+        "integrals": [{
+            **MASTER,
+            "eps_coefficients": {
+                "-4": {"re": "1e-35", "im": "-1e-36"},
+                "-3": {"re": "-2e-35", "im": "0"},
+                "-2": {"re": "1"},
+                "-1": {"re": "0"},
+                "0": {"re": "2"},
+            },
+        }],
+    }))
+    assert compare_numeric_files(a, n, target_digits=25)["passed"]
+
+    # 3. Non-zero extra leading numeric pole must still FAIL.
+    n.write_text(json.dumps({
+        "integrals": [{
+            **MASTER,
+            "eps_coefficients": {
+                "-3": {"re": "1e-5", "im": "0"},
+                "-2": {"re": "1"},
+                "-1": {"re": "0"},
+                "0": {"re": "2"},
+            },
+        }],
+    }))
+    assert not compare_numeric_files(a, n, target_digits=25)["passed"]
+
+    # 4. Missing trailing/interior orders must still FAIL even if numeric is ~0.
+    n.write_text(json.dumps({
+        "integrals": [{
+            **MASTER,
+            "eps_coefficients": {
+                "-2": {"re": "1"},
+                "-1": {"re": "0"},
+                "0": {"re": "2"},
+                "1": {"re": "1e-35"},
+            },
+        }],
+    }))
+    assert not compare_numeric_files(a, n, target_digits=25)["passed"]
+
+
+def test_compare_infers_project_binding_and_handles_malformed_assembly(tmp_path):
+    a, n = inputs(tmp_path)
+    (tmp_path / "project.json").write_text(json.dumps({
+        "project_name": "infer_test",
+        "kin_point": {"s": -1},
+        "target_max_eps_order": 0,
+    }))
+    verif_out = tmp_path / "06_report/verification_report.json"
+    # Call without workspace_dir; project.json binding must still be inferred from 05_analytic / 06_report.
+    res = compare_numeric_files(a, n, output_report_path=verif_out)
+    assert res["passed"]
+    exported = export_calculation_report(tmp_path, formats=["markdown"])
+    assert exported["verification_status"] == "PASS"
+    assert exported["invalidation_reasons"] == []
+    assert "`PASS`" in Path(exported["output_files"][0]).read_text()
+
+    # Malformed assembled_summary.json matching all 3 input hashes but missing assembled_amplitude_tex must not raise KeyError.
+    ibp_path = tmp_path / "04_ibp/ibp_reduction.json"
+    ibp_path.parent.mkdir(exist_ok=True)
+    ibp_path.write_text(json.dumps({"family_id": "f", "master_integrals": [MASTER]}))
+    digests = {
+        "analytic_sha256": hashlib.sha256(a.read_bytes()).hexdigest(),
+        "numeric_sha256": hashlib.sha256(n.read_bytes()).hexdigest(),
+        "ibp_sha256": hashlib.sha256(ibp_path.read_bytes()).hexdigest(),
+    }
+    (tmp_path / "06_report/assembled_summary.json").write_text(json.dumps({"input_sha256": digests}))
+    bad_export = export_calculation_report(tmp_path, formats=["markdown"])
+    md_text = Path(bad_export["output_files"][0]).read_text()
+    assert bad_export["verification_status"] == "PENDING/CHECK"
+    assert bad_export["invalidation_reasons"]
+    assert "Invalidation Note" in md_text
+    assert "`PASS`" not in md_text
+
+
+def test_wl_template_fixes_render_clean_ascii(tmp_path):
+    spec = tmp_path / "project.json"
+    spec.write_text(json.dumps({
+        "project_name": "tpl_check",
+        "model_name": "DemoSM",
+        "feynarts_model_prefix": "SM",
+        "family_id": "fam1",
+        "loops": ["k1"],
+        "external_momenta": ["p1"],
+        "kinematics_wl": ["p1^2 -> s"],
+        "propagators_wl": ["k1^2 - m^2", "(k1 + p1)^2 - m^2"],
+    }))
+
+    asm_path = Path(generate_stage_scripts(stage="assemble", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"])
+    asm_src = asm_path.read_text(encoding="utf-8")
+    assert asm_src.isascii()
+    for token in (
+        '"Hlog"', '"PolyGamma"', '"HarmonicNumber"', '"List"', '"G"', '"mzv"',
+        '"SubTropica`"', '"HyperIntica`"', "safeHeadQ",
+        'StringReplace[s, ("e" | "E") -> "`" <> ToString[p] <> "*^"]',
+        'Lookup[masters[id], "family_id", ibp["family_id"]]',
+        "result[[5]]/result[[6]] <= target",
+    ):
+        assert token in asm_src
+
+    fc_path = Path(generate_stage_scripts(stage="feyncalc", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"])
+    fc_src = fc_path.read_text(encoding="utf-8")
+    assert fc_src.isascii()
+    assert "!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops]" in fc_src
+    assert "ApartFF[FCLoopFromGLI[expr, families], loops]" in fc_src
+    assert "expr = Collect2[expr, _GLI];" in fc_src
+
+    fa_path = Path(
+        generate_stage_scripts(
+            stage="feynarts",
+            workspace_dir=tmp_path,
+            spec_path=spec,
+            options={"process_wl": "F[1] -> F[1]"},
+        )["entry_script_path"]
+    )
+    fa_src = fa_path.read_text(encoding="utf-8")
+    assert fa_src.isascii()
+    assert "process = F[1] -> F[1];" in fa_src
+    assert "MatchQ[process, _ -> _]" in fa_src
+    assert "Length[Flatten[{First[process]}]] -> Length[Flatten[{Last[process]}]]" in fa_src
+    assert "_TopologyList[___]" not in fa_src
+
+    fr_path = Path(generate_stage_scripts(stage="feynrules", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"])
+    fr_src = fr_path.read_text(encoding="utf-8")
+    assert fr_src.isascii()
+    assert "[FeynALL][ERROR] FeynRules` package not found on $Path." in fr_src
+
+
+def test_polymake_discovery_uses_augmented_path(tmp_path, monkeypatch):
+    fake_bin = tmp_path / ".local" / "bin" / "polymake"
+    fake_bin.parent.mkdir(parents=True)
+    fake_bin.write_text("#!/bin/sh\necho polymake\n", encoding="utf-8")
+    fake_bin.chmod(fake_bin.stat().st_mode | stat.S_IXUSR)
+    empty_path = tmp_path / "empty_path"
+    empty_path.mkdir()
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setenv("PATH", str(empty_path))
+
+    found = _find_polymake_bin()
+    assert found is not None and Path(found).resolve() == fake_bin.resolve()
+    pool = PolymakeWorkerPool(workers=1, cache_db=tmp_path / "c.sqlite", runtime_dir=tmp_path / "run")
+    assert Path(pool.polymake_bin).resolve() == fake_bin.resolve()
+    st = manage_daemon("status", runtime_dir=tmp_path / "run")
+    assert st["polymake_installed"] is True
+
+
+def test_pak_linear_momentum_chained_division():
+    vec = _parse_linear_momentum("1/2/3*k1 + p", {"k1", "p"})
+    assert vec == {"k1": Fraction(1, 6), "p": Fraction(1, 1)}
+    fam_a = dict(loops=["k"], external_momenta=["p"], kinematics_wl=["p^2 -> s"], propagators_wl=["k^2", "(1/2/3*k + p)^2"])
+    fam_b = dict(loops=["k"], external_momenta=["p"], kinematics_wl=["p^2 -> s"], propagators_wl=["k^2", "(1/6*k + p)^2"])
+    hash_a = canonicalize_family_integrals(fam_a, [(1, 1)])["unique_representatives"][0]["pak_integral_hash"]
+    hash_b = canonicalize_family_integrals(fam_b, [(1, 1)])["unique_representatives"][0]["pak_integral_hash"]
+    assert hash_a == hash_b
+

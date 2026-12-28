@@ -8,7 +8,10 @@ $CharacterEncoding = "UTF-8";
 
 If[Quiet[Needs["FeynRules`"]] === $Failed,
   If[ValueQ[$FeynRulesPath], AppendTo[$Path, $FeynRulesPath]];
-  If[Needs["FeynRules`"] === $Failed, Exit[1]];
+  If[Needs["FeynRules`"] === $Failed,
+    Print["[FeynALL][ERROR] FeynRules` package not found on $Path."];
+    Exit[1];
+  ];
 ];
 
 Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResult, statusAssoc},

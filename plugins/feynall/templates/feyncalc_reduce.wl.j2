@@ -75,6 +75,15 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
         Print["[FeynALL][ERROR] No valid loop topologies"]; Exit[1]];
       families = Last[found];
       expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
+      If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
+        expr = ApartFF[FCLoopFromGLI[expr, families], loops];
+        found = FCLoopFindTopologies[expr, loops];
+        If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+          Print["[FeynALL][ERROR] Post-tensor-reduction topology mapping failed"]; Exit[1]];
+        families = Last[found];
+        expr = First[found] /. FCGV["GLIProduct"] -> Times;
+      ];
+      expr = Collect2[expr, _GLI];
       glis = DeleteDuplicates[Cases[expr, _GLI, {0, Infinity}]];
       If[!FreeQ[expr, $Failed | _FCLoopTensorReduce] || (expr =!= 0 && glis === {}),
         Print["[FeynALL][ERROR] GLI reduction failed"]; Exit[1]];

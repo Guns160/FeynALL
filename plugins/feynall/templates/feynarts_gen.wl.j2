@@ -17,8 +17,9 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
         topos, diags, amps, nDiags, selIdx, manifest, process, legs},
   tStart = AbsoluteTime[];
   process = {{ process_wl }};
-  If[!MatchQ[process, _List -> _List], Exit[1]];
-  legs = Length[First[process]] -> Length[Last[process]];
+  If[!MatchQ[process, _ -> _],
+    Print["[FeynALL][ERROR] Invalid FeynArts process specification"]; Exit[1]];
+  legs = Length[Flatten[{First[process]}]] -> Length[Flatten[{Last[process]}]];
 
   modelPrefix  = {{ wl_str(model_prefix_wl) }};
   genericModel = {{ wl_str(generic_model_wl | default("Lorentz")) }};
@@ -44,7 +45,7 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
     ]
   ];
 
-  If[!MatchQ[topos, _TopologyList | _TopologyList[___]],
+  If[!MatchQ[topos, _TopologyList],
     Print["[FeynALL][ERROR] CreateTopologies failed"]; Exit[1]];
   Print["[FeynALL][Stage 2] Inserting fields from model: ", modelPrefix];
   {tIns, diags} = AbsoluteTiming[
@@ -57,7 +58,7 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
     ]
   ];
 
-  If[!MatchQ[diags, _TopologyList | _TopologyList[___]],
+  If[!MatchQ[diags, _TopologyList],
     Print["[FeynALL][ERROR] InsertFields failed"]; Exit[1]];
   {tAmp, amps} = AbsoluteTiming[
     CreateFeynAmp[
