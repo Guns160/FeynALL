@@ -13,7 +13,9 @@ import pytest
 
 from feynall_mcp import server
 from feynall_mcp.accel.pak_canon import (
+    MICacheStore,
     _parse_linear_momentum,
+    _wl_laurent_order,
     canonicalize_family_integrals,
     parse_scalar_expr,
 )
@@ -404,4 +406,143 @@ def test_pak_linear_momentum_chained_division():
     hash_a = canonicalize_family_integrals(fam_a, [(1, 1)])["unique_representatives"][0]["pak_integral_hash"]
     hash_b = canonicalize_family_integrals(fam_b, [(1, 1)])["unique_representatives"][0]["pak_integral_hash"]
     assert hash_a == hash_b
+
+
+def test_bundled_subtropica_binary_and_polymake_guards():
+    st_wl = (Path(__file__).resolve().parents[1] / "plugins/feynall/engines/subtropica/SubTropica.wl").read_text(encoding="utf-8")
+    assert 'BinaryRead[path, 4]' not in st_wl
+    assert 'BinaryReadList[path, "Byte", 4]' in st_wl
+    assert "{202, 254, 186, 190}" in st_wl
+    assert "Take[bytes, 2] === {77, 90}" in st_wl
+    assert "FindExecutable[" not in st_wl
+    assert '"/usr/local/bin/polymake"' in st_wl and '"/usr/bin/polymake"' in st_wl
+    assert 'RegularExpression["VERTICES\\\\s+[-+]?\\\\d+"]' in st_wl
+    assert 'RegularExpression["MAXIMAL_CONES\\\\s+\\\\{\\\\s*\\\\d+"]' in st_wl
+
+
+def test_amflow_default_solver_follows_binary_availability_and_allows_zero_top_order(tmp_path):
+    spec = tmp_path / "family.json"
+    spec.write_text(json.dumps({
+        "family_id": "tad1",
+        "loops": ["k1"],
+        "external_momenta": [],
+        "kinematics_wl": [],
+        "propagators_wl": ["k1^2 - m^2"],
+        "mass_dimensions": {"m": 1},
+        "target_max_eps_order": 2,
+    }))
+    # Bundled source-only AMFlow has no desolver binary -> default must be MMA.
+    default_wl = Path(generate_stage_scripts(stage="amflow", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]).read_text()
+    assert 'SetAMFOptions["DESolver" -> "MMA"]' in default_wl
+    assert "Exponent[paddedExpr,Global`eps] < targetMaxOrd" not in default_wl
+    assert "evaluated to exact 0 (scaleless/vanishing)." in default_wl
+
+    # When a local compiled desolver binary exists, default auto-selects CPP.
+    local_amf = tmp_path / "amflow_cpp"
+    (local_amf / "diffeq_solver").mkdir(parents=True)
+    (local_amf / "AMFlow.m").write_text("(* mock *)\n")
+    (local_amf / "diffeq_solver" / "desolver").write_text("#!/bin/sh\n")
+    cpp_auto_wl = Path(
+        generate_stage_scripts(stage="amflow", workspace_dir=tmp_path, spec_path=spec, options={"amflow_dir": str(local_amf)})["entry_script_path"]
+    ).read_text()
+    assert 'SetAMFOptions["DESolver" -> "CPP"]' in cpp_auto_wl
+
+    # Explicit de_solver override is always honored.
+    explicit_wl = Path(
+        generate_stage_scripts(stage="amflow", workspace_dir=tmp_path, spec_path=spec, options={"de_solver": "C++"})["entry_script_path"]
+    ).read_text()
+    assert 'SetAMFOptions["DESolver" -> "CPP"]' in explicit_wl
+
+
+def test_subtropica_template_preserves_warm_daemon_unless_pinned(tmp_path):
+    spec = tmp_path / "family.json"
+    spec.write_text(json.dumps({
+        "family_id": "tad1",
+        "loops": ["k1"],
+        "external_momenta": [],
+        "kinematics_wl": [],
+        "propagators_wl": ["k1^2 - m^2"],
+    }))
+    unpinned = Path(generate_stage_scripts(stage="subtropica", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]).read_text()
+    assert 'Environment["FEYNALL_POLYMAKE_CLIENT"]' in unpinned
+    assert "SubTropica`Private`$STPolymakeDaemonCmd =" not in unpinned
+
+    pinned = Path(
+        generate_stage_scripts(
+            stage="subtropica",
+            workspace_dir=tmp_path,
+            spec_path=spec,
+            options={"polymake_path": "/custom/polymake"},
+        )["entry_script_path"]
+    ).read_text()
+    assert 'SubTropica`Private`$STPolymakeDaemonCmd = requestedPolymake;' in pinned
+    assert 'requestedPolymake = "/custom/polymake";' in pinned
+
+
+def test_feyncalc_template_registers_scalar_products_and_handles_zero_and_fallback(tmp_path):
+    spec = tmp_path / "family.json"
+    spec.write_text(json.dumps({
+        "family_id": "fam1",
+        "loops": ["k1"],
+        "external_momenta": ["p1"],
+        "kinematics_wl": ["p1^2 -> s"],
+        "propagators_wl": ["k1^2 - m^2", "(k1 + p1)^2 - m^2"],
+    }))
+    fc_src = Path(generate_stage_scripts(stage="feyncalc", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]).read_text()
+    assert fc_src.isascii()
+    assert "ScalarProduct[r[[1, 1]], r[[1, 1]]] = r[[2]]" in fc_src
+    assert "If[TrueQ[Together[scalar] === 0]," in fc_src
+    assert "If[!exactOk," in fc_src
+    assert "FCLoopFindTopologies[ApartFF[ToSFAD[scalar], loops], loops]" in fc_src
+    assert '"gli_round_trip" -> gliRoundTrip' in fc_src
+
+
+def test_mi_cache_accepts_subtropica_symbols_and_rational_polymake_matrices(tmp_path):
+    assert _wl_laurent_order("1/eps + Hlog[x, {0, 1}]") == 0
+    assert _wl_laurent_order("1/eps + SubTropica`mzv[3]*eps") == 1
+    assert _wl_laurent_order("1/eps + HarmonicNumber[2]*eps^2") == 2
+    assert _wl_laurent_order("1/eps + HyperIntica`G[{0, 1}, x]*eps^3") == 3
+    assert _wl_laurent_order("STIntegrate[eps]") is None
+
+    cache = MICacheStore(tmp_path / "mi.sqlite")
+    fam = dict(family_id="tad", loops=["k"], external_momenta=[], propagators_wl=["k^2 - 1"])
+    h = canonicalize_family_integrals(fam, [[1]])["canonical_integrals"][0]["pak_integral_hash"]
+    # Explicit zero-padded analytic_mpmath must not be truncated by bare 1/eps analytic_wl.
+    res = cache.store({
+        "pak_integral_hash": h,
+        "indices": [1],
+        "family_id": "tad",
+        "eps_order": 1,
+        "analytic_wl": "1/eps",
+        "analytic_mpmath": {"-1": "1", "0": "0", "1": "0"},
+    })
+    assert res["stored"] is True
+    assert cache.lookup([h], min_eps_order=1)[h]["eps_order"] == 1
+
+    # Rational entries in polymake FACETS/VERTICES/AFFINE_HULL are valid; non-integer cone indices are not.
+    assert validate_polymake_geometry_output('{"0 1/2 -3/4","1 0 1/3","{0 1}","-1/2 1 0"}')
+    assert not validate_polymake_geometry_output('{"0 1 0","1 0 0","{0 1/2}",""}')
+
+
+def test_export_plugin_verifies_subtropica_bundle_and_blocks_data_or_binaries(tmp_path):
+    import importlib.util
+
+    exporter_path = Path(__file__).resolve().parents[1] / "scripts/export_plugin.py"
+    spec = importlib.util.spec_from_file_location("feynall_export_plugin", exporter_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+
+    artifacts = mod.export_target("claude", tmp_path / "dist", make_zip=False)
+    assert mod.verify_target("claude", artifacts) == []
+
+    # Injecting CC BY-NC-SA library-bundled data or a compiled .dylib must fail verification.
+    st_root = artifacts["plugin_dir"] / "engines" / "subtropica"
+    (st_root / "library-bundled").mkdir()
+    (st_root / "library-bundled" / "entry.m").write_text("(* cc *)\n")
+    (st_root / "libhyperflint.dylib").write_bytes(b"\xcf\xfa\xed\xfe")
+    errs = mod.verify_target("claude", artifacts)
+    assert any("library-bundled" in e for e in errs)
+    assert any("Engine binary must not be exported" in e for e in errs)
+
 

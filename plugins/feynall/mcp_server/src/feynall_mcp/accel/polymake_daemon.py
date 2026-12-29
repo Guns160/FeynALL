@@ -57,7 +57,8 @@ _CACHE_VERSION = 3
 _GEOMETRY_SCRIPT_MARKERS = ("normal_fan", "MAXIMAL_CONES", "AFFINE_HULL", "$p-> FACETS", "$p->VERTICES")
 _GEOMETRY_PAYLOAD_RE = re.compile(r"\A\s*\{\"(.*?)\",\"(.*?)\",\"(.*?)\",\"(.*?)\"\}\s*\Z", re.DOTALL)
 _GEOMETRY_INT = r"[-+]?\d+"
-_GEOMETRY_MATRIX_ROW_RE = re.compile(rf"\s*{_GEOMETRY_INT}(?:\s+{_GEOMETRY_INT})*\s*")
+_GEOMETRY_NUM = r"[-+]?\d+(?:/[1-9]\d*)?"
+_GEOMETRY_MATRIX_ROW_RE = re.compile(rf"\s*{_GEOMETRY_NUM}(?:\s+{_GEOMETRY_NUM})*\s*")
 _GEOMETRY_CONE_ROW_RE = re.compile(rf"\s*\{{\s*{_GEOMETRY_INT}(?:\s+{_GEOMETRY_INT})*\s*\}}\s*")
 
 _POLYMAKE_WARM_WORKER_PL = r"""use application "polytope";

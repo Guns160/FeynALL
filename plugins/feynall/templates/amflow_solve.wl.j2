@@ -30,7 +30,7 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     (* Configure AMFlow 2.0 / 1.x options safely *)
     SetAMFOptions["D0" -> {{ d0 | default(4) }}];
     Quiet[SetAMFOptions["RecursionMode" -> {{ wl_str(recursion_mode | default("AMF")) }}]];
-    Quiet[SetAMFOptions["DESolver" -> {{ wl_str(de_solver | default("CPP")) }}]];
+    Quiet[SetAMFOptions["DESolver" -> {{ wl_str(de_solver | default("MMA")) }}]];
 
     AMFlowInfo["Family"]       = {{ family_id }};
     AMFlowInfo["Loop"]         = {{ wl_list(loops_wl) }};
@@ -86,9 +86,10 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
         If[Head[rawVal] === SeriesData && (rawVal[[1]] =!= Global`eps || rawVal[[6]] =!= 1 || rawVal[[5]] <= targetMaxOrd),
           Print["[FeynALL][ERROR] Insufficient AMFlow series coverage"]; Exit[1]];
         paddedExpr = If[Head[rawVal] === SeriesData, Normal[rawVal], rawVal];
-        If[!FreeQ[paddedExpr, _SeriesData] || TrueQ[PossibleZeroQ[paddedExpr]] ||
-           (Head[rawVal] =!= SeriesData && Exponent[paddedExpr,Global`eps] < targetMaxOrd),
-          Print["[FeynALL][ERROR] Zero or truncated AMFlow result requires independent verification"]; Exit[1]];
+        If[!FreeQ[paddedExpr, _SeriesData | $Failed | $Aborted | Indeterminate | _DirectedInfinity | _ComplexInfinity],
+          Print["[FeynALL][ERROR] Invalid AMFlow result expression"]; Exit[1]];
+        If[TrueQ[PossibleZeroQ[paddedExpr]],
+          Print["[FeynALL][AMFlow][INFO] Target integral #", idx, " evaluated to exact 0 (scaleless/vanishing)."]];
         normFactor = If[applyMsbar, Exp[nLoops * Global`eps * EulerGamma], 1];
         (* Multiply padded series by MS-bar factor BEFORE truncating to targetMaxOrd *)
         fullSeries = Series[paddedExpr * normFactor, {Global`eps, 0, targetMaxOrd + 2}];

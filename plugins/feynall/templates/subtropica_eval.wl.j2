@@ -22,9 +22,17 @@ If[!MemberQ[$Packages, "HyperIntica`"],
     Print["[FeynALL][ERROR] HyperIntica` is not loaded"]; Exit[1]]];
 
 (* Pin command variables for this job only; ConfigureSubTropica persists user config. *)
-requestedPolymake = {% if polymake_path_wl | default(None) %}{{ polymake_path_wl }}{% else %}SubTropica`$PolymakeCommand{% endif %};
+{% if polymake_path_wl | default(None) %}
+requestedPolymake = {{ polymake_path_wl }};
 SubTropica`$PolymakeCommand = requestedPolymake;
 SubTropica`Private`$STPolymakeDaemonCmd = requestedPolymake;
+{% else %}
+requestedPolymake = Module[{daemonEnv = Environment["FEYNALL_POLYMAKE_CLIENT"]},
+  If[StringQ[daemonEnv] && daemonEnv =!= "" && FileExistsQ[daemonEnv],
+    daemonEnv,
+    SubTropica`$PolymakeCommand]];
+SubTropica`$PolymakeCommand = requestedPolymake;
+{% endif %}
 probe = Quiet[Check[SubTropica`stTestOneDependency["polymake"], $Failed]];
 dep = Quiet[Check[SubTropica`$STDependencies, $Failed]];
 expectedPolymake = Quiet[Check[SubTropica`stResolvePath[requestedPolymake], requestedPolymake]];

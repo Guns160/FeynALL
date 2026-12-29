@@ -416,7 +416,12 @@ def generate_stage_scripts(
 
         prescriptions = fam.get("feynman_prescriptions") or [1] * n_loops
         cuts = fam.get("cut_vector") or [0] * len(props)
-        raw_solver = str(opts.get("de_solver", "CPP")).strip()
+        if "de_solver" in opts and opts.get("de_solver") is not None:
+            raw_solver = str(opts["de_solver"]).strip()
+        else:
+            amf_base = Path(amflow_dir)
+            has_cpp = (amf_base / "diffeq_solver" / "desolver").is_file() or (amf_base / "diffeq_solver" / "link").is_file()
+            raw_solver = "CPP" if has_cpp else "MMA"
         de_solver = "CPP" if raw_solver.upper() in {"C++", "CPP"} else raw_solver
 
         if len(prescriptions) != n_loops or len(cuts) != len(props):

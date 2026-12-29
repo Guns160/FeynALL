@@ -14,7 +14,8 @@ If[Quiet[Needs["FeynCalc`"], FrontEndObject::notavail] === $Failed, Exit[1]];
 Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
         algAmp, mappedAmp, gliList, gliTerms, summaryAssoc, loops, extMoms,
         text, aliases, fam, kin, props, sc, inverse, basis, vars, pairs, den, rules,
-        poly, terms, powers, rebuilt, scalar, fail, normalize, id, indexSums},
+        poly, terms, powers, rebuilt, scalar, fail, normalize, id, indexSums,
+        gliRoundTrip, exactOk, candAmp, candList, r},
   fail[msg_] := (Print["[FeynALL][ERROR] ",msg]; Exit[1]);
   tStart = AbsoluteTime[];
 
@@ -36,7 +37,11 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
   props = {{ wl_list(propagators_wl) }};
   kin = {};
   {% if kinematics_wl is string %}
+  {% if '->' in kinematics_wl %}
+  kin = Join[kin, Flatten[{ {{ kinematics_wl }} }]];
+  {% else %}
   {{ kinematics_wl }};
+  {% endif %}
   {% else %}
   {% for krule in kinematics_wl %}
   {% if '->' in krule %}
@@ -46,6 +51,15 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
   {% endif %}
   {% endfor %}
   {% endif %}
+  Do[
+    Switch[r,
+      Power[_Symbol, 2] -> _, ScalarProduct[r[[1, 1]], r[[1, 1]]] = r[[2]],
+      Times[_Symbol, _Symbol] -> _, ScalarProduct[r[[1, 1]], r[[1, 2]]] = r[[2]],
+      Times[_?NumberQ, _Symbol, _Symbol] -> _, ScalarProduct[r[[1, 2]], r[[1, 3]]] = r[[2]] / r[[1, 1]],
+      _, Null
+    ],
+    {r, kin}
+  ];
   Print["[FeynALL][Stage 3] Loading FeynArts amplitude: ", ampFile];
   (* Stage 2 uses standalone FeynArts; rename its symbols without patching any package files. *)
   text = Import[ampFile,"Text"];
@@ -80,7 +94,7 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
   ];
 
   If[!FreeQ[fcAmp, $Failed | $Aborted | _FCFAConvert | _FeynArts`FAFeynAmp | _FeynArts`FourMomentum] ||
-      FreeQ[fcAmp, _FeynAmpDenominator], fail["FCFAConvert failed"]];
+      (fcAmp =!= 0 && FreeQ[fcAmp, _FeynAmpDenominator]), fail["FCFAConvert failed"]];
   Print["[FeynALL][Stage 3] Running Dirac, Lorentz, and SU(N) color algebra..."];
   {tAlg, algAmp} = AbsoluteTiming[
     Module[{expr = fcAmp},
@@ -99,47 +113,90 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
   Print["[FeynALL][Stage 3] Mapping to declared family {{ family_id }}..."];
   tMap = First @ AbsoluteTiming[
     scalar = algAmp;
-    If[!FreeQ[scalar, _LorentzIndex],
-      scalar = Module[{expr, found, families},
-        found = FCLoopFindTopologies[ApartFF[ToSFAD[scalar],loops],loops];
-        If[!MatchQ[found,{_,{__FCTopology}}],fail["No tensor topologies"]];
-        families = Last[found];
-        expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
-        expr = Collect2[expr, _GLI];
-        If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
-          ApartFF[FCLoopFromGLI[expr, families], loops], FCLoopFromGLI[expr, families]]
-      ]
+    gliRoundTrip = False;
+    If[TrueQ[Together[scalar] === 0],
+      mappedAmp = 0;
+      gliList = {};
+      gliRoundTrip = True;
+    ,
+      If[!FreeQ[scalar, _LorentzIndex],
+        scalar = Module[{expr, found, families},
+          found = FCLoopFindTopologies[ApartFF[ToSFAD[scalar],loops],loops];
+          If[!MatchQ[found,{_,{__FCTopology}}],fail["No tensor topologies"]];
+          families = Last[found];
+          expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
+          expr = Collect2[expr, _GLI];
+          If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
+            ApartFF[FCLoopFromGLI[expr, families], loops], FCLoopFromGLI[expr, families]]
+        ]
+      ];
+      If[!FreeQ[scalar,_LorentzIndex | _FCLoopTensorReduce | _FCLoopFromGLI | _ApartFF | _GLI],
+        fail["Scalar projector required"]];
+      pairs = Join[Flatten[Table[loops[[i]] loops[[j]],{i,Length[loops]},{j,i,Length[loops]}]],
+                   Flatten[Outer[Times,loops,extMoms]]];
+      vars = Table[Unique["sp"],Length[pairs]];
+      rules = Thread[pairs -> vars];
+      normalize[x_] := Expand[x] /. rules /. kin;
+      sc = ExpandScalarProduct[FeynAmpDenominatorExplicit[scalar]] /.
+        Pair[Momentum[u_,D],Momentum[v_,D]] :> normalize[u v];
+      If[!FreeQ[sc, _Pair | _Momentum | _FeynAmpDenominator | _FeynAmpDenominatorExplicit | _ExpandScalarProduct | Alternatives @@ loops],
+        fail["Unmapped scalar product"]];
+      exactOk = False;
+      (* Fast exact path: invert a complete ordered propagator basis and prove algebraic round-trip. *)
+      If[Length[props] == Length[pairs] && DuplicateFreeQ[pairs],
+        den = Table[Unique["den"],Length[props]];
+        basis = normalize /@ props;
+        If[FreeQ[basis, Alternatives @@ loops],
+          inverse = Solve[Thread[basis == den],vars];
+          If[MatchQ[inverse,{ {__Rule} }] && Length[First[inverse]] == Length[vars],
+            poly = Expand[Cancel[sc /. First[inverse]]];
+            terms = If[Head[poly] === Plus, List @@ poly, {poly}];
+            powers[x_] := Exponent[x,#]& /@ den;
+            candAmp = Catch[Total[Function[t, If[TrueQ[t === 0], 0, Module[{a=powers[t], c},
+              c = Cancel[t / Times @@ (den^a)];
+              If[!VectorQ[a,IntegerQ] || !FreeQ[c,Alternatives @@ den], Throw[$Failed]];
+              c GLI[id,-a]
+            ]]] /@ terms]];
+            If[candAmp =!= $Failed,
+              candAmp = Collect2[candAmp, _GLI, Factor];
+              candList = DeleteDuplicates[Cases[candAmp, _GLI, {0,Infinity}]];
+              rebuilt = candAmp /. GLI[id,a_List] :> Times @@ (basis^(-a));
+              If[candList =!= {} && Together[sc - rebuilt] === 0,
+                mappedAmp = candAmp;
+                gliList = candList;
+                gliRoundTrip = True;
+                exactOk = True;
+              ];
+            ];
+          ];
+        ];
+      ];
+      (* General fallback: handle subtopologies, dependent external legs, or shifted loop routings via FeynCalc topologies. *)
+      If[!exactOk,
+        Module[{found, families, expr},
+          found = FCLoopFindTopologies[ApartFF[ToSFAD[scalar], loops], loops];
+          If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+            fail["Topology mapping failed"]];
+          families = Last[found];
+          expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
+          If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
+            expr = ApartFF[FCLoopFromGLI[expr, families], loops];
+            found = FCLoopFindTopologies[expr, loops];
+            If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+              fail["Post-tensor-reduction topology mapping failed"]];
+            families = Last[found];
+            expr = First[found] /. FCGV["GLIProduct"] -> Times;
+          ];
+          mappedAmp = Collect2[expr, _GLI, Factor];
+          gliList = DeleteDuplicates[Cases[mappedAmp, _GLI, {0, Infinity}]];
+          If[!FreeQ[mappedAmp, $Failed | $Aborted | _FCLoopTensorReduce | _FCLoopFindTopologies] || gliList === {},
+            fail["GLI reduction failed"]];
+          rebuilt = ExpandScalarProduct[FeynAmpDenominatorExplicit[FCLoopFromGLI[mappedAmp, families]]] /.
+            Pair[Momentum[u_, D], Momentum[v_, D]] :> normalize[u v];
+          gliRoundTrip = TrueQ[Together[sc - rebuilt] === 0];
+        ];
+      ];
     ];
-    If[!FreeQ[scalar,_LorentzIndex | _FCLoopTensorReduce | _FCLoopFromGLI | _ApartFF | _GLI],
-      fail["Scalar projector required"]];
-    (* Invert the specified propagator basis. Never attach automatically reordered GLIs to it. *)
-    pairs = Join[Flatten[Table[loops[[i]] loops[[j]],{i,Length[loops]},{j,i,Length[loops]}]],
-                 Flatten[Outer[Times,loops,extMoms]]];
-    vars = Table[Unique["sp"],Length[pairs]];
-    den = Table[Unique["den"],Length[props]];
-    If[Length[props] != Length[pairs] || !DuplicateFreeQ[pairs],fail["Incomplete propagator basis"]];
-    rules = Thread[pairs -> vars];
-    normalize[x_] := Expand[x] /. rules /. kin;
-    basis = normalize /@ props;
-    If[!FreeQ[basis, Alternatives @@ loops], fail["Unsupported propagator syntax"]];
-    inverse = Solve[Thread[basis == den],vars];
-    If[!MatchQ[inverse,{ {__Rule} }] || Length[First[inverse]] != Length[vars],fail["Singular propagator basis"]];
-    sc = ExpandScalarProduct[FeynAmpDenominatorExplicit[scalar]] /.
-      Pair[Momentum[u_,D],Momentum[v_,D]] :> normalize[u v];
-    If[!FreeQ[sc, _Pair | _Momentum | _FeynAmpDenominator | _FeynAmpDenominatorExplicit | _ExpandScalarProduct | Alternatives @@ loops],
-      fail["Unmapped scalar product"]];
-    poly = Expand[Cancel[sc /. First[inverse]]];
-    terms = If[Head[poly] === Plus, List @@ poly, {poly}];
-    powers[x_] := Exponent[x,#]& /@ den;
-    mappedAmp = Total[Function[t, Module[{a=powers[t], c},
-      c = Cancel[t / Times @@ (den^a)];
-      If[!VectorQ[a,IntegerQ] || !FreeQ[c,Alternatives @@ den], fail["Denominator outside declared basis"]];
-      c GLI[id,-a]
-    ]] /@ terms];
-    mappedAmp = Collect2[mappedAmp, _GLI, Factor];
-    gliList = DeleteDuplicates[Cases[mappedAmp, _GLI, {0,Infinity}]];
-    rebuilt = mappedAmp /. GLI[id,a_List] :> Times @@ (basis^(-a));
-    If[gliList === {} || Together[sc - rebuilt] =!= 0,fail["GLI round-trip failed"]];
   ];
   If[Put[mappedAmp,outM] === $Failed,fail["Cannot write GLI output"]];
 
@@ -162,7 +219,7 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
     "stripped_prefactor_wl" -> "1",
     "qft_to_target_measure_wl" -> {{ measure_wl | default('"1"') }},
     "families" -> {Append[fam, "amplitude_terms" -> gliTerms]},
-    "gli_round_trip" -> True,
+    "gli_round_trip" -> gliRoundTrip,
     "n_gli_terms" -> Length[gliTerms],
     "amplitude_terms" -> gliTerms,
     "amplitude_wl_file" -> outM,

@@ -16,13 +16,15 @@ Get[FileNameJoin[{DirectoryName[$InputFileName], "mzv.wl"}]];
 
 $QuietPrint=True;  (* Turn off HyperIntica prints*)
 $HyperInticaCheckDivergences = False;  (* SubTropica: tropical geometry guarantees finiteness, skip divergence checks for speed *)
-$PolymakeCommand = Module[{candidates = {
-Environment["FEYNALL_POLYMAKE_PATH"],
+$PolymakeCommand = Module[{env = Environment["FEYNALL_POLYMAKE_PATH"], candidates},
+candidates = {
+If[StringQ[env] && env =!= "" && (FileExistsQ[env] || StringFreeQ[env, "/" | "\\"]), env, Nothing],
 FileNameJoin[{$HomeDirectory, ".feynall", "bin", "polymake"}],
 FileNameJoin[{$HomeDirectory, ".local", "bin", "polymake"}],
-"/opt/homebrew/bin/polymake", "polymake"}},
-FirstCase[candidates, x_String /; x =!= "" &&
-(FileExistsQ[x] || Quiet[Check[FileExistsQ[FindExecutable[x]], False]]), "polymake"]];
+"/opt/homebrew/bin/polymake",
+"/usr/local/bin/polymake",
+"/usr/bin/polymake"};
+FirstCase[candidates, x_String /; x =!= "" && (FileExistsQ[x] || x === env), "polymake"]];
 $GinshCommand    = "/opt/homebrew/bin/ginsh";
 $MapleCommand    = "maple";
 
@@ -324,19 +326,24 @@ If[addon =!= "",
 AppendTo[cands, FileNameJoin[{addon, "dist", stHFArchDir[], libName}]]]];
 cands];
 
-stHyperFlintBinaryQ[path_String] := Module[{bytes, text},
+stHyperFlintBinaryQ[path_String] := Module[{bytes, headText, magics},
 If[!FileExistsQ[path] || DirectoryQ[path], Return[False]];
-bytes = Quiet[Check[BinaryRead[path, 4], {}]];
+bytes = Quiet[Check[BinaryReadList[path, "Byte", 4], {}]];
 If[!ListQ[bytes] || Length[bytes] =!= 4, Return[False]];
 (* Reject Git-LFS pointer text and other placeholders.  The actual
 LibraryLink file is then ABI-checked by stHyperFlintTryLoadOne. *)
-If[MemberQ[{127, 69, 76, 70}, First[bytes]] ||
-MemberQ[{202, 254, 237, 254}, bytes] ||
-MemberQ[{207, 250, 237, 254}, bytes] ||
-MemberQ[{254, 237, 250, 207}, bytes] ||
-MemberQ[{254, 237, 254, 202}, bytes], True,
-text = Quiet[Check[Import[path, "Text"], ""]];
-!StringStartsQ[text, "version https://git-lfs.github.com/spec/"]]
+magics = {
+  {127, 69, 76, 70},
+  {207, 250, 237, 254},
+  {254, 237, 250, 207},
+  {206, 250, 237, 254},
+  {254, 237, 250, 206},
+  {202, 254, 186, 190},
+  {190, 186, 254, 202}
+};
+If[MemberQ[magics, bytes] || Take[bytes, 2] === {77, 90}, Return[True]];
+headText = Quiet[Check[FromCharacterCode[BinaryReadList[path, "Byte", 64]], ""]];
+StringQ[headText] && !StringStartsQ[headText, "version https://git-lfs.github.com/spec/"]
 ];
 
 stResolveHyperFlintLibraryPath[binPath_String] :=
@@ -1023,16 +1030,18 @@ out = StringTrim[pr["StandardOutput"]];
 If[StringLength[out] > 0 && FileExistsQ[out], Quiet[AbsoluteFileName[out]], None], None]]];
 
 (* A path existing is not a working polymake.  Run a fresh polytope+fan
-probe and require all three geometric payloads before accepting it. *)
+probe and require actual numeric/cone rows for all three payloads before accepting it. *)
 stFunctionalPolymakeQ[resolved_String] := Module[{dir, script, out, pr, text, ok},
 dir = Quiet[Check[CreateDirectory[], $Failed]]; If[!StringQ[dir], Return[False]];
 script = FileNameJoin[{dir, "feynall-polymake-smoke.pl"}];
 out = FileNameJoin[{dir, "feynall-polymake-smoke.out"}];
-Export[script, StringReplace["use application \"polytope\";\nuse application \"fan\";\nlocal_var_names<Polynomial>(qw(x_0 x_1));\ndeclare $p = newton(new Polynomial('1+x_0+x_1+x_0*x_1'));\ndeclare $fn = normal_fan($p);\nopen(FH, '>', \"OUT\");\nprint FH \"VERTICES\\n\", $p->VERTICES, \"\nFACETS\\n\", $p->FACETS, \"\nMAXIMAL_CONES\\n\", $fn->MAXIMAL_CONES, \"\n\";\nclose(FH);\n", "OUT" -> out], "Text"];
+Export[script, StringReplace["use application \"polytope\";\nuse application \"fan\";\nlocal_var_names<Polynomial>(qw(x_0 x_1));\ndeclare $p = newton(new Polynomial('1+x_0+x_1+x_0*x_1'));\ndeclare $fn = normal_fan($p);\nopen(FH, '>', \"OUT\");\nprint FH \"VERTICES\\n\", $p->VERTICES, \"\\nFACETS\\n\", $p->FACETS, \"\\nMAXIMAL_CONES\\n\", $fn->MAXIMAL_CONES, \"\\n\";\nclose(FH);\n", "OUT" -> out], "Text"];
 pr = Quiet[Check[TimeConstrained[RunProcess[{resolved, "--script", script}, All], 30, $TimedOut], $Failed]];
 text = If[AssociationQ[pr] && pr["ExitCode"] === 0 && FileExistsQ[out], Quiet[ReadString[out]], ""];
-ok = AssociationQ[pr] && pr["ExitCode"] === 0 && StringLength[StringTrim[text]] > 0 &&
-And @@ (StringContainsQ[text, #] & /@ {"VERTICES", "FACETS", "MAXIMAL_CONES"});
+ok = AssociationQ[pr] && pr["ExitCode"] === 0 && StringQ[text] &&
+StringContainsQ[text, RegularExpression["VERTICES\\s+[-+]?\\d+"]] &&
+StringContainsQ[text, RegularExpression["FACETS\\s+[-+]?\\d+"]] &&
+StringContainsQ[text, RegularExpression["MAXIMAL_CONES\\s+\\{\\s*\\d+"]];
 Quiet[DeleteDirectory[dir, DeleteContents -> True]]; TrueQ[ok]];
 
 (* Run <path> <args> with a 5-s timeout; return the first non-empty line

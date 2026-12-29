@@ -1082,6 +1082,11 @@ def _wl_laurent_order(text: str) -> int | None:
     """仅识别显式 Laurent 多项式；未知表达式不凭标签认定已算到高阶。"""
     from feynall_mcp.verifier import normalize_wolfram_to_mpmath
 
+    allowed_funcs = {
+        "log", "zeta", "polylog", "gamma", "sqrt", "exp", "sin", "cos", "tan",
+        "polygamma", "harmonicnumber", "hlog", "g", "mzv",
+    }
+
     def degree(node: ast.AST) -> tuple[int, int]:
         if isinstance(node, ast.Name) and node.id == "eps":
             return 1, 1
@@ -1089,13 +1094,26 @@ def _wl_laurent_order(text: str) -> int | None:
             if node.id in {"Indeterminate", "Infinity", "Null", "ComplexInfinity"}:
                 raise ValueError
             return 0, 0
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float, complex):
+            return 0, 0
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            if all(degree(el) == (0, 0) for el in node.elts):
+                return 0, 0
+            raise ValueError
+        if isinstance(node, ast.Dict) and not node.keys:
             return 0, 0
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id not in {"log", "zeta", "polylog", "gamma", "sqrt", "exp", "sin", "cos", "tan", "polygamma"}:
+            if node.func.id.lower() not in allowed_funcs:
                 raise ValueError
             if all(degree(arg) == (0, 0) for arg in node.args):
                 return 0, 0
+            raise ValueError
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            if node.value.id.lower() not in allowed_funcs:
+                raise ValueError
+            if degree(node.slice) == (0, 0):
+                return 0, 0
+            raise ValueError
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
             return degree(node.operand)
         if not isinstance(node, ast.BinOp):
@@ -1116,7 +1134,8 @@ def _wl_laurent_order(text: str) -> int | None:
         raise ValueError
 
     try:
-        expr = re.sub(r"(?<=[\w)])\s+(?=eps\b)", "*", normalize_wolfram_to_mpmath(text))
+        cleaned = re.sub(r"\b(?:SubTropica|HyperIntica|Global)`", "", text)
+        expr = re.sub(r"(?<=[\w)])\s+(?=eps\b)", "*", normalize_wolfram_to_mpmath(cleaned))
         return degree(ast.parse(expr, mode="eval").body)[1]
     except (ValueError, SyntaxError, RecursionError):
         return None
@@ -1169,19 +1188,21 @@ class MICacheStore:
         order = entry.get("eps_order", 0)
         if type(order) is not int:
             raise ValueError("eps_order must be an integer")
+        wl_actual: int | None = None
         if entry.get("analytic_wl"):
             expression = entry["analytic_wl"]
             if not isinstance(expression, str) or not expression.strip():
                 raise ValueError("Empty analytic_wl")
-            actual = _wl_laurent_order(expression)
-            if actual is None:
+            wl_actual = _wl_laurent_order(expression)
+            if wl_actual is None:
                 raise ValueError("Cannot establish explicit Laurent order for analytic_wl")
-            order = min(order, actual)
         coefficients = entry.get("analytic_mpmath")
         if coefficients:
-            if not isinstance(coefficients, dict) or any(not str(v).strip() or v is None for v in coefficients.values()):
+            if not isinstance(coefficients, dict) or any(v is None or not str(v).strip() for v in coefficients.values()):
                 raise ValueError("Expected a nonempty Laurent coefficient mapping")
             order = min(order, max(map(int, coefficients)))
+        elif wl_actual is not None:
+            order = min(order, wl_actual)
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
             cursor = conn.execute(

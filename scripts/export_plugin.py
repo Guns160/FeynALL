@@ -36,7 +36,15 @@ IGNORE_SUFFIXES = {".pyc", ".pyo"}
 # AMFlow's C++/WSTP executables are platform- and toolchain-specific.  The
 # default bundle must remain source-only; users can build them outside exports.
 ENGINE_BINARY_NAMES = {"desolver", "link"}
-PRIVATE_PATH_MARKERS = ("/Users/", "/home/", "/private/", "\\\\wsl.localhost\\")
+ENGINE_BINARY_SUFFIXES = {".dylib", ".so", ".dll", ".exe"}
+PRIVATE_PATH_MARKERS = (
+    b"/Users/",
+    b"/data/home/",
+    b"/private/",
+    b"xiao-liu/",
+    b"xiao6@",
+    rb"\\wsl.localhost\\",
+)
 
 SHARED_ITEMS = [
     "README.md",
@@ -112,9 +120,7 @@ def _contains_private_path(path: Path) -> bool:
         data = path.read_bytes()
     except OSError:
         return False
-    if b"/Users/" in data or b"/data/home/" in data or b"xiao-liu/" in data or b"xiao6@" in data or b"\\\\wsl.localhost\\" in data:
-        return True
-    return False
+    return any(marker in data for marker in PRIVATE_PATH_MARKERS)
 
 
 def _bundle_files(plugin_dir: Path) -> list[Path]:
@@ -213,36 +219,57 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
         "claude": [".claude-plugin/plugin.json", ".mcp.json", "agents/convention-auditor.md"],
     }
 
-    # Every target must carry the same source-only AMFlow inventory, with no
-    # optional binary and no machine-specific path leaked from local installs.
-    engine_root = plugin_dir / "engines" / "amflow"
-    expected_engine_files = {
-        "AMFlow.m",
-        "diffeq_solver/DESolver.m",
-        "LICENSE.md",
-        "PATCH_VERSION.json",
-        "README.md",
-        "README-upstream.md",
-        "ibp_interface/Blade/install.m",
-        "ibp_interface/Blade/interface.m",
-        "ibp_interface/FIRE+LiteRed/install.m",
-        "ibp_interface/FIRE+LiteRed/interface.m",
-        "ibp_interface/FiniteFlow+LiteRed/install.m",
-        "ibp_interface/FiniteFlow+LiteRed/interface.m",
-        "ibp_interface/FiniteFlow+LiteRed/sup.m",
-        "ibp_interface/Kira/install.m",
-        "ibp_interface/Kira/interface.m",
+    # Every target must carry the exact source-only MIT engine inventories for
+    # both AMFlow and SubTropica, with no platform binaries, no CC BY-NC-SA
+    # library-bundled data, and no machine-specific paths leaked from local installs.
+    expected_engines: dict[str, set[str]] = {
+        "amflow": {
+            "AMFlow.m",
+            "diffeq_solver/DESolver.m",
+            "LICENSE.md",
+            "PATCH_VERSION.json",
+            "README.md",
+            "README-upstream.md",
+            "ibp_interface/Blade/install.m",
+            "ibp_interface/Blade/interface.m",
+            "ibp_interface/FIRE+LiteRed/install.m",
+            "ibp_interface/FIRE+LiteRed/interface.m",
+            "ibp_interface/FiniteFlow+LiteRed/install.m",
+            "ibp_interface/FiniteFlow+LiteRed/interface.m",
+            "ibp_interface/FiniteFlow+LiteRed/sup.m",
+            "ibp_interface/Kira/install.m",
+            "ibp_interface/Kira/interface.m",
+        },
+        "subtropica": {
+            "HyperIntica.wl",
+            "Kernel/init.m",
+            "LICENSE",
+            "LICENSE-DATA",
+            "PATCH_VERSION.json",
+            "PolynomialQuotientFF.wl",
+            "README.md",
+            "SubTropica.wl",
+            "mzv.wl",
+        },
     }
-    actual_engine_files = {p.relative_to(engine_root).as_posix() for p in _bundle_files(engine_root)} if engine_root.exists() else set()
-    for rel in sorted(expected_engine_files - actual_engine_files):
-        errors.append(f"[{target}] Missing engine path: engines/{rel}")
-    for rel in sorted(actual_engine_files - expected_engine_files):
-        errors.append(f"[{target}] Unexpected engine path: engines/{rel}")
-    for path in _bundle_files(engine_root) if engine_root.exists() else []:
-        if path.name in ENGINE_BINARY_NAMES:
-            errors.append(f"[{target}] Engine binary must not be exported: {path.relative_to(plugin_dir)}")
-        if _contains_private_path(path):
-            errors.append(f"[{target}] Private path marker in engine file: {path.relative_to(plugin_dir)}")
+    for engine_name, expected_files in expected_engines.items():
+        engine_root = plugin_dir / "engines" / engine_name
+        actual_files = (
+            {p.relative_to(engine_root).as_posix() for p in _bundle_files(engine_root)}
+            if engine_root.exists()
+            else set()
+        )
+        for rel in sorted(expected_files - actual_files):
+            errors.append(f"[{target}] Missing engine path: engines/{engine_name}/{rel}")
+        for rel in sorted(actual_files - expected_files):
+            errors.append(f"[{target}] Unexpected engine path: engines/{engine_name}/{rel}")
+        for path in _bundle_files(engine_root) if engine_root.exists() else []:
+            if path.name in ENGINE_BINARY_NAMES or path.suffix.lower() in ENGINE_BINARY_SUFFIXES:
+                errors.append(f"[{target}] Engine binary must not be exported: {path.relative_to(plugin_dir)}")
+            if _contains_private_path(path):
+                errors.append(f"[{target}] Private path marker in engine file: {path.relative_to(plugin_dir)}")
+    if (plugin_dir / "engines" / "subtropica" / "library-bundled").exists():
+        errors.append(f"[{target}] CC BY-NC-SA library-bundled data must not be exported")
 
     for rel in required_common + required_by_target[target]:
         if not (plugin_dir / rel).exists():

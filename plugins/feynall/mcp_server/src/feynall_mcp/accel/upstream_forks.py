@@ -1,10 +1,11 @@
 """Clean, license-isolated upstream vs FeynALL-fast fork manager (~/.feynall/engines/).
 
 Strictly preserves MIT purity of Guns160/FeynALL:
-- Never copies SubTropica or AMFlow source code or CC BY-NC-SA 4.0 library-bundled data into FeynALL.
-- Manages side-by-side 'upstream' (1.0x baseline) and 'feynall-fast' (Guns160/SubTropica & Guns160/AMFlow
-  on branch feat/feynall-10x-accel) installations under ~/.feynall/engines/<engine>/<channel>/ with commit
-  pinning, LICENSE verification, and Wolfram Language header resolution.
+- Never bundles CC BY-NC-SA 4.0 library-bundled data or platform-specific C++/WSTP binaries into FeynALL
+  (only portable MIT Wolfram runtimes live under plugins/feynall/engines/).
+- Manages full side-by-side 'upstream' (1.0x baseline) and 'feynall-fast' (Guns160/SubTropica & Guns160/AMFlow
+  on branch feat/feynall-10x-accel) external checkouts under ~/.feynall/engines/<engine>/<channel>/ with commit
+  pinning, LICENSE verification, optional local C++ builds, and Wolfram Language header resolution.
 """
 
 from __future__ import annotations
