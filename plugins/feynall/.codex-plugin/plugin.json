@@ -1,6 +1,6 @@
 {
   "name": "feynall",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Automate multi-loop Feynman diagram calculations across FeynRules, FeynArts, FeynCalc, Kira/FIRE/Blade, SubTropica, and AMFlow.",
   "author": {
     "name": "Guns160",
