@@ -10,19 +10,65 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-Needs["SubTropica`"];
+{% if subtropica_dir_wl | default(None) %}
+PrependTo[$Path, {{ subtropica_dir_wl }}];
+If[Get[FileNameJoin[{ {{ subtropica_dir_wl }}, "Kernel", "init.m"}]] === $Failed, Exit[1]];
+{% else %}
+If[Needs["SubTropica`"] === $Failed, Exit[1]];
+{% endif %}
+(* Single-file fallback must expose HyperIntica as a loaded dependency. *)
+If[!MemberQ[$Packages, "HyperIntica`"],
+  If[Needs["HyperIntica`"] === $Failed || !MemberQ[$Packages, "HyperIntica`"],
+    Print["[FeynALL][ERROR] HyperIntica` is not loaded"]; Exit[1]]];
+
+(* Pin command variables for this job only; ConfigureSubTropica persists user config. *)
+{% if polymake_path_wl | default(None) %}
+requestedPolymake = {{ polymake_path_wl }};
+SubTropica`$PolymakeCommand = requestedPolymake;
+SubTropica`Private`$STPolymakeDaemonCmd = requestedPolymake;
+{% else %}
+requestedPolymake = Module[{daemonEnv = Environment["FEYNALL_POLYMAKE_CLIENT"]},
+  If[StringQ[daemonEnv] && daemonEnv =!= "" && FileExistsQ[daemonEnv],
+    daemonEnv,
+    Replace[Environment["FEYNALL_POLYMAKE_PATH"], Except[_String] | "" :> SubTropica`$PolymakeCommand]]];
+SubTropica`$PolymakeCommand = requestedPolymake;
+{% endif %}
+probe = Quiet[Check[SubTropica`stTestOneDependency["polymake"], $Failed]];
+dep = Quiet[Check[SubTropica`$STDependencies, $Failed]];
+expectedPolymake = Quiet[Check[SubTropica`stResolvePath[requestedPolymake], requestedPolymake]];
+resolvedPolymake = If[AssociationQ[dep], Lookup[Lookup[dep, "polymake", <||>], "resolvedPath", ""], ""];
+If[probe =!= "ok" || !AssociationQ[dep] || !AssociationQ[Lookup[dep, "polymake", <||>]] ||
+   Lookup[dep["polymake"], "status", ""] =!= "ok" || StringTrim[ToString[resolvedPolymake]] === "" ||
+   !SameQ[Quiet[Check[AbsoluteFileName[resolvedPolymake], resolvedPolymake]],
+           Quiet[Check[AbsoluteFileName[expectedPolymake], expectedPolymake]]],
+  Print["[FeynALL][ERROR] Pinned polymake failed dependency/path gate"]; Exit[1]];
+If[DownValues[SubTropica`STIntegrate] === {} && SubValues[SubTropica`STIntegrate] === {},
+  Print["[FeynALL][ERROR] Missing STIntegrate"]; Exit[1]];
+
+(* Independent two-variable probe: one-variable STNewton skips polymake and cones. *)
+geometryProbe = Quiet[Check[
+  TimeConstrained[CheckAbort[
+    SubTropica`STNewton[1 + stx + sty + stx*sty, {stx, sty}, 30, True], $Failed],
+    45, $TimedOut], $Failed]];
+If[!AssociationQ[geometryProbe] ||
+   !And @@ (ListQ[Lookup[geometryProbe, #, {}]] && Length[Lookup[geometryProbe, #, {}]] == 4 & /@ {"vertices", "facets", "rays"}),
+  Print["[FeynALL][ERROR] Two-variable STNewton geometry probe failed"]; Exit[1]];
 
 (* Bind eps directly to SubTropica`eps to prevent Global`eps context shadowing *)
-eps = SubTropica`eps;
+Global`eps = SubTropica`eps;
+invalidResultQ[x_] := !FreeQ[x, $Failed | $Aborted | $TimedOut | Indeterminate | Null |
+  _DirectedInfinity | _Missing | _Failure | _Integrate | _NIntegrate | _SeriesCoefficient |
+  _Series | _STIntegrate | _String ] ||
+  !FreeQ[x, h_Symbol[___] /; MemberQ[{"HyperInt", "STIntegrate", "NOLR", "TryReduceZeroOnePeriod", "delta"}, SymbolName[h]]];
 
 Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
-        normExpr, useUniversalSign, resultsList, summaryAssoc, hfAvailable},
+        normExpr, useUniversalSign, resultsList, summaryAssoc, hfAvailable, lrBackend},
   tStart = AbsoluteTime[];
   tIntegTotal = 0.;
   tPostTotal = 0.;
 
   outJson = {{ wl_str(output_json_wl) }};
-  If[!DirectoryQ[DirectoryName[outJson]],
+  If[DirectoryName[outJson] =!= "" && !DirectoryQ[DirectoryName[outJson]],
     CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]
   ];
 
@@ -32,7 +78,18 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
   expList = {{ wl_list(exponents_list) }};
   normExpr = {{ normalization_wl | default("Automatic") }};
   useUniversalSign = {{ "True" if apply_universal_sign | default(true) else "False" }};
-  hfAvailable = TrueQ[SubTropica`$HyperFLINTAvailable];
+{% set hf_pref = use_hyperflint | default(none) %}
+{% if hf_pref is none %}
+  hfAvailable = ($SystemID =!= "MacOSX-ARM64") && TrueQ[SubTropica`$HyperFLINTAvailable];
+{% elif hf_pref %}
+  If[!TrueQ[SubTropica`$HyperFLINTAvailable],
+    Print["[FeynALL][ERROR] Requested HyperFLINT is unavailable"]; Exit[1]];
+  hfAvailable = True;
+{% else %}
+  hfAvailable = False;
+{% endif %}
+  (* External engines may lack LibraryLink crash isolation; guard MacOSX-ARM64 LR backend here too. *)
+  lrBackend = If[hfAvailable && $SystemID =!= "MacOSX-ARM64", "HyperFLINT", "HyperIntica"];
 
   Print["[FeynALL][SubTropica] Family={{ family_id }}, HyperFLINT=", hfAvailable,
         ", N_integrals=", Length[expList], ", Order=", {{ order | default(0) }}];
@@ -44,8 +101,12 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
         "Exponents" -> a,
         "Substitutions" -> kin,
         "LoopMomenta" -> loops,
+        "Dimension" -> {{ d0 | default(4) }} - 2 SubTropica`eps,
         "Order" -> {{ order | default(0) }},
         "MethodPolysAndPairs" -> {{ wl_str(method_polys_and_pairs | default("Standard")) }},
+        "KernelsAvailable" -> 1,
+        "Integrator" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
+        "LROrderBackend" -> lrBackend,
         "Normalization" -> normExpr,
         "Rationalize" -> {{ rationalize | default("Automatic") }}
       };
@@ -55,27 +116,47 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
 
       Print["[FeynALL][SubTropica] Integrating #", idx, " exponents=", a];
       {tInt, raw} = AbsoluteTiming[
-        STIntegrate[prop, Sequence @@ opts]
+        CheckAbort[SubTropica`STIntegrate[prop, Sequence @@ opts], $Failed]
       ];
+      If[invalidResultQ[raw] || ListQ[raw] || AssociationQ[raw] ||
+         (Head[raw] === SeriesData && (raw[[1]] =!= eps || raw[[6]] =!= 1 || raw[[5]] <= {{ order | default(0) }})),
+        Print["[FeynALL][ERROR] Invalid or insufficient SubTropica result"]; Exit[1]];
       tIntegTotal += tInt;
 
       {tPost, {signFactor, miExpr, coeffAssoc}} = AbsoluteTiming[
-        Module[{sf, cleaned, ser, lo, hi, cMap},
+        Module[{sf, cleanRules, cleaned, ser, lo, hi, cMap, cExpr},
           sf = If[useUniversalSign, (-1)^Total[a], 1];
-          cleaned = sf * raw /. {
-            SubTropica`mzv[2] -> Pi^2/6,
-            Global`mzv[2] -> Pi^2/6,
-            SubTropica`mzv -> Zeta,
-            Global`mzv -> Zeta
+          (* Endpoint G words in the 0,1 alphabet. G has kernel dt/(t-a),
+             so the sign is (-1)^depth. Duality and shuffle/stuffle give
+             zeta(3,1)=zeta(4)/4 and zeta(2,2)=3 zeta(4)/4. *)
+          cleanRules = {
+            (h_Symbol[1, {0,1,1}] /; SymbolName[h] === "Hlog") :> Zeta[3],
+            (h_Symbol[1, {0,0,1,1}] /; SymbolName[h] === "Hlog") :> Zeta[4]/4,
+            (h_Symbol[1, {0,1,0,1}] /; SymbolName[h] === "Hlog") :> 3 Zeta[4]/4,
+            (h_Symbol[1, {0,1,1,1}] /; SymbolName[h] === "Hlog") :> -Zeta[4],
+            PolyGamma[1] -> -EulerGamma,
+            PolyGamma[0, 1] -> -EulerGamma,
+            PolyGamma[n_Integer?Positive, 1] :> (-1)^(n + 1) * Factorial[n] * Zeta[n + 1],
+            (h_Symbol[n_Integer] /; SymbolName[h] === "mzv" && n > 1) :> Zeta[n]
           };
-          ser = Series[Normal[cleaned], {eps, 0, {{ order | default(0) }}}];
-          lo = If[Head[ser] === SeriesData, ser[[4]], -2*Length[loops]];
+          cleaned = sf * raw /. cleanRules;
           hi = {{ order | default(0) }};
+          ser = Series[Normal[cleaned], {eps, 0, hi}];
+          lo = Which[
+            Head[ser] === SeriesData && ser[[4]] <= hi, ser[[4]],
+            True, Min[-2*Length[loops], hi]
+          ];
           cMap = Association @ Table[
-            ToString[k] -> ToString[Simplify[SeriesCoefficient[ser, {eps, 0, k}]], InputForm],
+            ToString[k] -> (Simplify[SeriesCoefficient[ser, {eps, 0, k}] /. cleanRules] /. cleanRules),
             {k, lo, hi}
           ];
-          {sf, Simplify[Normal[ser]], cMap}
+          If[lo > hi || invalidResultQ[Values[cMap]] || !FreeQ[Values[cMap], eps | _SeriesData],
+            Print["[FeynALL][ERROR] Missing or unevaluated Laurent coefficients"]; Exit[1]];
+          If[AllTrue[Values[cMap], TrueQ[PossibleZeroQ[#]] &],
+            Print["[FeynALL][SubTropica][INFO] Target integral #", idx, " vanished up to O(eps^", hi, ") (scaleless or leading order > ", hi, ")."]];
+          cExpr = Simplify[Total[KeyValueMap[#2 * eps^ToExpression[#1] &, cMap]] /. cleanRules] /. cleanRules;
+          cMap = Map[ToString[#, InputForm] &, cMap];
+          {sf, cExpr, cMap}
         ]
       ];
       tPostTotal += tPost;
@@ -84,6 +165,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
         "id" -> "M" <> ToString[idx],
         "index" -> idx,
         "indices" -> a,
+        "sign_factor" -> signFactor,
         "sign_factor_applied" -> signFactor,
         "order" -> {{ order | default(0) }},
         "expression_wl" -> ToString[miExpr, InputForm],
@@ -101,8 +183,10 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
   summaryAssoc = <|
     "schema_version" -> "1.0",
     "stage" -> "subtropica_analytic",
+    "D0" -> {{ d0 | default(4) }},
     "family_id" -> "{{ family_id }}",
     "engine" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
+    "lr_order_backend" -> lrBackend,
     "method_polys_and_pairs" -> {{ wl_str(method_polys_and_pairs | default("Standard")) }},
     "apply_universal_sign" -> useUniversalSign,
     "normalization_wl" -> ToString[normExpr, InputForm],
@@ -115,6 +199,6 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
     |>
   |>;
 
-  Export[outJson, summaryAssoc, "JSON"];
+  If[Export[outJson, summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][SubTropica] Done in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

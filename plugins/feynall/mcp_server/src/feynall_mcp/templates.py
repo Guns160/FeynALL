@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from feynall_mcp.accel.upstream_forks import resolve_engine_paths
 from feynall_mcp.conventions import (
+    _format_wl_numeric_val,
     choose_amflow_recursion_mode,
     compute_amflow_epsorder,
     detect_kinematic_region,
     detect_linear_propagators,
     kinematics_to_centerdot,
+    qft_to_msbar_factor,
     to_centerdot_expr,
     translate_family_to_kira,
 )
@@ -105,6 +110,17 @@ def _extract_target_indices(spec: dict[str, Any], family: dict[str, Any], option
     return [[1] * max(n_props, 1)]
 
 
+def _dimension_base(opts, spec, fam, ws: Path) -> int:
+    dimension = opts.get("dimension") or (spec.get("conventions") or {}).get("dimension") or fam.get("dimension")
+    if dimension is None and (ws / "project.json").is_file():
+        project = json.loads((ws / "project.json").read_text(encoding="utf-8"))
+        dimension = (project.get("conventions") or {}).get("dimension")
+    match = re.fullmatch(r"\s*([1-9][0-9]*)\s*-\s*2\s*\*?\s*eps\s*", str(dimension or "4 - 2*eps"))
+    if not match:
+        raise ValueError("dimension must be D0 - 2*eps with positive integer D0")
+    return int(match[1])
+
+
 def generate_stage_scripts(
     *,
     stage: str,
@@ -147,7 +163,8 @@ def generate_stage_scripts(
         generated_files.append(normalize_posix_path(entry_script))
 
     elif stage == "feynarts":
-        model_prefix = opts.get("model_prefix") or spec.get("feynarts_model_prefix", "")
+        name = spec.get("model_name", "Model")
+        model_prefix = opts.get("model_prefix") or spec.get("feynarts_model_prefix") or str(ws / "01_model" / name / name)
         ascii_escaped = ascii_escaped or has_non_ascii(str(model_prefix))
         proc_in = (spec.get("process") or {}).get("incoming") or opts.get("incoming") or ["F[1]", "S[1]"]
         proc_out = (spec.get("process") or {}).get("outgoing") or opts.get("outgoing") or ["F[1]"]
@@ -164,6 +181,7 @@ def generate_stage_scripts(
             "loop_order": int(opts.get("loop_order", spec.get("loop_order", 2))),
             "process_wl": process_wl,
             "exclude_rules_wl": opts.get("exclude_rules_wl", ""),
+            "exclude_particles_wl": opts.get("exclude_particles_wl", []),
             "exclude_list_wl": opts.get(
                 "exclude_list_wl",
                 spec.get("exclude_topologies") or ["Tadpoles", "WFCorrections"],
@@ -174,6 +192,7 @@ def generate_stage_scripts(
                 "selected_indices",
                 [d["index"] for d in spec.get("selected_diagrams", [])],
             ),
+            "paint_pdf": bool(opts.get("paint_pdf", False)),
         }
         rendered = render_template("feynarts_gen.wl.j2", ctx, templates_dir=templates_dir)
         entry_script = out_dir / "run_feynarts.wl"
@@ -186,15 +205,29 @@ def generate_stage_scripts(
         ascii_escaped = ascii_escaped or has_non_ascii(str(amp_file))
         out_json = out_dir / "amplitude_family.json"
         out_m = out_dir / f"{fam['family_id']}_unreduced.m"
+        kinematics = opts.get("kinematics_wl", fam.get("kinematics_wl", []))
+        if isinstance(kinematics, str):
+            kinematics = [kinematics]
+        family_data = {k: fam[k] for k in (
+            "family_id", "loops", "external_momenta", "mass_dimensions", "conservation",
+            "propagators_wl", "propagator_types", "isps", "cut_vector", "feynman_prescriptions",
+        ) if k in fam}
+        family_data["kinematics_wl"] = kinematics
         ctx = {
             "header_comment": header,
             "amp_file_wl": encode_wl_path(amp_file, quote=True),
             "family_id": fam["family_id"],
             "loops_wl": fam["loops"],
             "external_momenta_wl": fam.get("external_momenta", []),
-            "kinematics_wl": opts.get("kinematics_wl", fam.get("kinematics_wl", [])),
+            "kinematics_wl": kinematics,
             "propagators_wl": fam["propagators_wl"],
             "projector_wl": opts.get("projector_wl", ""),
+            "family_json_wl": encode_wl_string(json.dumps(family_data), quote=True),
+            "diagram_label_wl": encode_wl_string(str(opts.get("diagram_label") or spec.get("diagram_label") or Path(amp_file).stem), quote=True),
+            "measure_wl": encode_wl_string(spec.get("qft_to_target_measure_wl") or qft_to_msbar_factor(len(fam["loops"])), quote=True),
+            "fa_rules_wl": opts.get("fa_rules_wl", []),
+            "incoming_momenta": opts.get("incoming_momenta", []),
+            "outgoing_momenta": opts.get("outgoing_momenta", []),
             "output_json_wl": encode_wl_path(out_json, quote=True),
             "output_m_wl": encode_wl_path(out_m, quote=True),
         }
@@ -289,8 +322,28 @@ def generate_stage_scripts(
     elif stage == "ibp_blade":
         fam = _extract_primary_family(spec)
         targets = _extract_target_indices(spec, fam, opts)
+        size = len(fam["propagators_wl"])
+        if not size or not targets or any(len(t) != size or any(type(a) is not int for a in t) for t in targets):
+            raise ValueError("Blade needs one integer index per propagator")
+        top = [int(any(t[i] > 0 for t in targets)) for i in range(size)]
+        cuts = fam.get("cut_vector") or [0] * size
+        # Blade prescriptions are per-propagator, so AMFlow's per-loop prescriptions cannot be reused directly.
+        pres = opts.get("blade_prescriptions")
+        if len(cuts) != size or any(c not in (0, 1) for c in cuts):
+            raise ValueError("Invalid Blade cut vector")
+        if pres is not None and (len(pres) != size or any(v not in (-1, 0, 1) for v in pres)):
+            raise ValueError("Invalid Blade propagator prescriptions")
+        if pres is None and any(v != 1 for v in (fam.get('feynman_prescriptions') or [])):
+            raise ValueError("Specify blade_prescriptions for nonstandard loop prescriptions")
+        blade_dir = opts.get("blade_dir")
+        ascii_escaped = ascii_escaped or has_non_ascii(str(blade_dir or ""))
         ctx = {
             "header_comment": header,
+            "blade_dir_wl": encode_wl_path(blade_dir, quote=True) if blade_dir else None,
+            "conservation_wl": fam.get("conservation", []),
+            "top_sector_wl": list(map(str, top)),
+            "cut_wl": list(map(str, cuts)),
+            "blade_prescriptions_wl": list(map(str, pres)) if pres is not None else None,
             "family_id": fam["family_id"],
             "loops_wl": fam["loops"],
             "external_momenta_wl": fam.get("external_momenta", []),
@@ -320,8 +373,20 @@ def generate_stage_scripts(
         else:
             out_json_target = opts.get("output_json_path") or (out_dir / "master_integrals_analytic.json")
             ascii_escaped = ascii_escaped or has_non_ascii(str(out_json_target))
+        st_dir = opts.get("subtropica_dir")
+        if not st_dir and not target_ws:
+            st_dir = resolve_engine_paths(ws)["subtropica"]["path"]
+        if not st_dir and not target_ws:
+            bundled = resolve_plugin_root() / "engines" / "subtropica"
+            if (bundled / "SubTropica.wl").is_file():
+                st_dir = str(bundled)
+        polymake_path = opts.get("polymake_path") or (None if target_ws else os.environ.get("FEYNALL_POLYMAKE_PATH"))
+        ascii_escaped = ascii_escaped or has_non_ascii(str(st_dir or "")) or has_non_ascii(str(polymake_path or ""))
         ctx = {
             "header_comment": header,
+            "d0": _dimension_base(opts, spec, fam, ws),
+            "subtropica_dir_wl": encode_wl_path(st_dir, quote=True) if st_dir else None,
+            "polymake_path_wl": encode_wl_path(polymake_path, quote=True) if polymake_path else None,
             "family_id": fam["family_id"],
             "loops_wl": loops,
             "prop_centerdot_wl": prop_cd,
@@ -335,6 +400,7 @@ def generate_stage_scripts(
                 opts.get("apply_universal_sign", conv.get("subtropica_apply_universal_sign", True))
             ),
             "rationalize": opts.get("rationalize", "Automatic"),
+            "use_hyperflint": None if opts.get("use_hyperflint") is None else bool(opts["use_hyperflint"]),
             "output_json_wl": encode_wl_path(out_json_target, quote=True),
         }
         rendered = render_template("subtropica_eval.wl.j2", ctx, templates_dir=templates_dir)
@@ -355,10 +421,17 @@ def generate_stage_scripts(
         has_linear = bool(detect_linear_propagators(props, loops))
         kin_region = detect_kinematic_region(kin_wl, numeric_point=num_pt, has_linear=has_linear)
         rec_mode = choose_amflow_recursion_mode(kin_region, has_linear)
-        target_max_ord = int(opts.get("target_max_eps_order", 0))
+        target_max_ord = int(opts.get("target_max_eps_order", spec.get("target_max_eps_order", 0)))
         amflow_eps = compute_amflow_epsorder(target_max_ord, n_loops, headroom=int(opts.get("headroom", 2)))
 
-        amflow_dir = opts.get("amflow_dir") or "AMFlow"
+        amflow_dir = opts.get("amflow_dir")
+        if not amflow_dir and not opts.get("target_workspace_root"):
+            amflow_dir = resolve_engine_paths(ws)["amflow"]["path"]
+        if not amflow_dir and not opts.get("target_workspace_root"):
+            bundled = resolve_plugin_root() / "engines" / "amflow"
+            if (bundled / "AMFlow.m").is_file():
+                amflow_dir = str(bundled)
+        amflow_dir = amflow_dir or "AMFlow"
         ascii_escaped = ascii_escaped or has_non_ascii(str(amflow_dir))
         target_ws = opts.get("target_workspace_root")
         if target_ws:
@@ -370,18 +443,28 @@ def generate_stage_scripts(
 
         prescriptions = fam.get("feynman_prescriptions") or [1] * n_loops
         cuts = fam.get("cut_vector") or [0] * len(props)
-        raw_solver = str(opts.get("de_solver", "CPP")).strip()
-        de_solver = "CPP" if raw_solver.upper() in {"C++", "CPP"} else raw_solver
+        blade_dir = opts.get("blade_dir")
+        ascii_escaped = ascii_escaped or has_non_ascii(str(blade_dir or ""))
+        reducer = opts.get("ibp_reducer") or ("Blade" if blade_dir else "")
+        if reducer not in {"", "Blade", "FiniteFlow+LiteRed", "FIRE+LiteRed", "Kira"}:
+            raise ValueError("Unsupported AMFlow ibp_reducer")
+        if blade_dir and reducer != "Blade":
+            raise ValueError("blade_dir requires the Blade reducer")
+        if opts.get("de_solver") is not None:
+            raw_solver = str(opts["de_solver"]).strip().upper()
+        else:
+            solver_dir = Path(amflow_dir) / "diffeq_solver"
+            has_cpp = not target_ws and any((solver_dir / name).is_file() for name in ("desolver", "link"))
+            raw_solver = "CPP" if has_cpp else "MMA"
+        if raw_solver not in {"CPP", "C++", "MMA"}:
+            raise ValueError("Unsupported AMFlow de_solver")
+        de_solver = "CPP" if raw_solver in {"C++", "CPP"} else raw_solver
 
-        def _fmt_num(val: Any) -> str:
-            if isinstance(val, int) and not isinstance(val, bool):
-                return str(val)
-            if isinstance(val, float) and val.is_integer():
-                return str(int(val))
-            return str(val)
-
+        if len(prescriptions) != n_loops or len(cuts) != len(props):
+            raise ValueError("AMFlow Prescription/Cut length mismatch")
         ctx = {
             "header_comment": header,
+            "d0": _dimension_base(opts, spec, fam, ws),
             "amflow_dir_wl": encode_wl_path(amflow_dir, quote=True),
             "family_id": fam["family_id"],
             "loops_wl": loops,
@@ -391,13 +474,16 @@ def generate_stage_scripts(
             "propagators_wl": props,
             "prescriptions_wl": [str(x) for x in prescriptions],
             "cut_wl": [str(x) for x in cuts],
-            "numeric_wl": [f"{k} -> {_fmt_num(v)}" for k, v in num_pt.items()],
+            "numeric_wl": [f"{k} -> {_format_wl_numeric_val(v)}" for k, v in num_pt.items()],
             "targets_wl": [f"j[{fam['family_id']}, {', '.join(str(a) for a in vec)}]" for vec in targets],
             "precision_digits": int(opts.get("precision_digits", 30)),
             "target_max_eps_order": target_max_ord,
             "amflow_epsorder": amflow_eps,
             "recursion_mode": rec_mode,
             "de_solver": de_solver,
+            "ibp_reducer": reducer,
+            "skip_reduction": bool(opts.get("skip_reduction", False)),
+            "blade_dir_wl": encode_wl_path(blade_dir, quote=True) if blade_dir else "",
             "threads": int(opts.get("threads", 4)),
             "apply_msbar_factor": bool(opts.get("apply_msbar_factor", True)),
             "output_json_wl": encode_wl_path(out_json_target, quote=True),

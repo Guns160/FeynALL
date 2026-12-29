@@ -1,0 +1,525 @@
+"""Regression tests for runtime process-group cleanup, wolframscript SIGSEGV fallback, and doctor bundled engine detection."""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import signal
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from feynall_mcp.accel.upstream_forks import install_fork
+from feynall_mcp.doctor import (
+    is_wolframscript_segfault,
+    resolve_direct_wolfram_kernel,
+    run_doctor,
+)
+from feynall_mcp.jobs import (
+    cancel_job,
+    get_job_logs,
+    poll_job_status,
+    run_wolfram_eval_quick,
+    submit_job,
+)
+from feynall_mcp.profiles import save_workspace_routing
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[1] / "plugins" / "feynall"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "feynall_data"))
+    monkeypatch.setenv("FEYNALL_PLUGIN_ROOT", str(PLUGIN_ROOT))
+    monkeypatch.delenv("WOLFRAMSCRIPT_KERNELPATH", raising=False)
+
+
+def _make_executable(path: Path, content: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return path
+
+
+def _pid_is_alive_strict(pid: int) -> bool:
+    """Return True if pid exists and is not a Linux zombie."""
+    if pid <= 0:
+        return False
+    stat_path = Path(f"/proc/{pid}/stat")
+    if stat_path.exists():
+        try:
+            raw = stat_path.read_text(encoding="utf-8", errors="ignore")
+            rparen = raw.rfind(")")
+            if rparen != -1:
+                fields = raw[rparen + 2 :].split()
+                if fields and fields[0] == "Z":
+                    return False
+        except OSError:
+            pass
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _configure_ws_wolframscript(ws: Path, ws_bin: Path) -> None:
+    save_workspace_routing(
+        ws,
+        {"custom_wl": "local", "feynarts": "local"},
+        profiles={
+            "local": {
+                "type": "local",
+                "wolframscript": str(ws_bin),
+                "max_threads": 2,
+                "ascii_scratch_root": "auto",
+                "tools": {},
+            }
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# 1. Process-group timeout cleanup & partial stdout/stderr preservation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(platform.system().lower() == "windows", reason="POSIX process-group test")
+def test_wolfram_eval_quick_timeout_kills_process_group_and_preserves_partial_output(tmp_path: Path) -> None:
+    ws = tmp_path / "ws_timeout"
+    ws.mkdir()
+    child_pid_file = tmp_path / "stubborn_child.pid"
+    child_script = tmp_path / "stubborn_child.py"
+    child_script.write_text(
+        "import os, pathlib, signal, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"pathlib.Path({str(child_pid_file)!r}).write_text(str(os.getpid()), encoding='utf-8')\n"
+        "print('DIAG_CHILD_STDOUT', flush=True)\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+
+    # Fake wolframscript spawns a child process that ignores SIGTERM (simulating a hung WolframKernel)
+    fake_ws = _make_executable(
+        tmp_path / "bin" / "wolframscript",
+        f"#!{sys.executable}\n"
+        "import subprocess, sys, time\n"
+        "print('DIAG_PARENT_STDOUT', flush=True)\n"
+        "print('DIAG_PARENT_STDERR', file=sys.stderr, flush=True)\n"
+        f"subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
+        "time.sleep(60)\n",
+    )
+    _configure_ws_wolframscript(ws, fake_ws)
+
+    res = run_wolfram_eval_quick(workspace_dir=ws, code="Pause[60];", timeout_sec=1)
+
+    assert res["exit_code"] == 124
+    assert "DIAG_PARENT_STDOUT" in res["stdout"]
+    assert "DIAG_CHILD_STDOUT" in res["stdout"]
+    assert any("DIAG_PARENT_STDERR" in m for m in res["messages"])
+    assert any("timed out after 1s" in m for m in res["messages"])
+    assert Path(res["saved_script_path"]).is_file()
+
+    assert child_pid_file.is_file(), "Child process never wrote its PID file before timeout"
+    child_pid = int(child_pid_file.read_text(encoding="utf-8").strip())
+    assert not _pid_is_alive_strict(child_pid), f"Orphan child process {child_pid} survived timeout!"
+
+
+@pytest.mark.skipif(platform.system().lower() == "windows", reason="POSIX process-group test")
+def test_local_runner_cancel_kills_stubborn_child_process_group(tmp_path: Path) -> None:
+    ws = tmp_path / "ws_cancel"
+    stage_dir = ws / "06_report"
+    stage_dir.mkdir(parents=True)
+    child_pid_file = tmp_path / "cancel_child.pid"
+    child_script = tmp_path / "cancel_stubborn_child.py"
+    child_script.write_text(
+        "import os, pathlib, signal, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"pathlib.Path({str(child_pid_file)!r}).write_text(str(os.getpid()), encoding='utf-8')\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+
+    job_script = stage_dir / "spawn_stubborn.py"
+    job_script.write_text(
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
+        "print('JOB_RUNNING', flush=True)\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+
+    sub = submit_job(workspace_dir=ws, stage="custom_wl", entry_script_or_config=job_script)
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline and not child_pid_file.is_file():
+        time.sleep(0.05)
+    assert child_pid_file.is_file(), "Child process did not start within 5s"
+    child_pid = int(child_pid_file.read_text(encoding="utf-8").strip())
+    assert _pid_is_alive_strict(child_pid)
+
+    cancel_res = cancel_job(workspace_dir=ws, job_id=sub["job_id"])
+    assert cancel_res["state"] == "CANCELLED"
+    assert not _pid_is_alive_strict(child_pid), f"Orphan child process {child_pid} survived cancel_job()!"
+
+    st = poll_job_status(workspace_dir=ws, job_id=sub["job_id"])
+    assert st["state"] == "CANCELLED"
+
+
+# ---------------------------------------------------------------------------
+# 2. wolframscript SIGSEGV (139 / -11) automatic fallback to direct kernel
+# ---------------------------------------------------------------------------
+
+
+def test_is_wolframscript_segfault_classification() -> None:
+    assert is_wolframscript_segfault(139, "", "") is True
+    assert is_wolframscript_segfault(-11, "", "") is True
+    assert is_wolframscript_segfault(1, "", "Segmentation fault (core dumped)") is True
+    assert is_wolframscript_segfault(0, "Segmentation fault", "") is False
+    assert is_wolframscript_segfault(7, "", "normal failure") is False
+
+
+def test_resolve_direct_wolfram_kernel_returns_none_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    assert resolve_direct_wolfram_kernel(r"C:\Program Files\Wolfram\wolframscript.exe") is None
+
+
+@pytest.mark.skipif(platform.system().lower() == "windows", reason="POSIX SIGSEGV fallback test")
+def test_wolfram_eval_quick_sigsegv_139_falls_back_to_sibling_kernel_and_cleans_orphans(tmp_path: Path) -> None:
+    ws = tmp_path / "ws_segv_139"
+    ws.mkdir()
+    bin_dir = tmp_path / "bin"
+    orphan_pid_file = tmp_path / "segv_orphan.pid"
+    orphan_script = tmp_path / "segv_orphan.py"
+    orphan_script.write_text(
+        "import os, pathlib, time\n"
+        f"pathlib.Path({str(orphan_pid_file)!r}).write_text(str(os.getpid()), encoding='utf-8')\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+
+    # Fake wolframscript spawns a detached-pipe child then crashes with exit 139
+    fake_ws = _make_executable(
+        bin_dir / "wolframscript",
+        f"#!{sys.executable}\n"
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, {str(orphan_script)!r}], "
+        "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        "time.sleep(0.15)\n"
+        "sys.stderr.write('MathLink connection crashed\\n')\n"
+        "sys.exit(139)\n",
+    )
+    _make_executable(
+        bin_dir / "WolframKernel",
+        f"#!{sys.executable}\n"
+        "import pathlib, sys\n"
+        "assert sys.argv[1:4] == ['-noinit', '-noprompt', '-script'], f'unexpected argv: {sys.argv}'\n"
+        "wl_text = pathlib.Path(sys.argv[4]).read_text(encoding='utf-8')\n"
+        "assert 'Print[42]' in wl_text\n"
+        "print('DIRECT_KERNEL_SUCCESS_42')\n",
+    )
+    _configure_ws_wolframscript(ws, fake_ws)
+
+    res = run_wolfram_eval_quick(workspace_dir=ws, code="Print[42];", timeout_sec=15)
+
+    assert res["exit_code"] == 0, res
+    assert "DIRECT_KERNEL_SUCCESS_42" in res["stdout"]
+    assert any("SIGSEGV" in m and "WolframKernel" in m and "-noinit -noprompt -script" in m for m in res["messages"])
+
+    assert orphan_pid_file.is_file(), "Child helper did not write PID before simulated SIGSEGV"
+    orphan_pid = int(orphan_pid_file.read_text(encoding="utf-8").strip())
+    assert not _pid_is_alive_strict(orphan_pid), f"Child {orphan_pid} from crashed wolframscript leaked!"
+
+
+@pytest.mark.skipif(platform.system().lower() == "windows", reason="POSIX SIGSEGV fallback test")
+def test_wolfram_eval_quick_sigsegv_signal_uses_env_kernelpath_and_non_segfault_does_not_retry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = tmp_path / "ws_segv_env"
+    ws.mkdir()
+
+    # 1. Real SIGSEGV signal (-11) resolved via WOLFRAMSCRIPT_KERNELPATH env var
+    fake_ws_sig = _make_executable(
+        tmp_path / "ws_dir" / "wolframscript",
+        f"#!{sys.executable}\n"
+        "import os, resource, signal\n"
+        "resource.setrlimit(resource.RLIMIT_CORE, (0, 0))\n"
+        "os.kill(os.getpid(), signal.SIGSEGV)\n",
+    )
+    env_kernel = _make_executable(
+        tmp_path / "env_kernel_dir" / "WolframKernel",
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "assert sys.argv[1:4] == ['-noinit', '-noprompt', '-script']\n"
+        "print('ENV_KERNEL_FALLBACK_OK')\n",
+    )
+    monkeypatch.setenv("WOLFRAMSCRIPT_KERNELPATH", str(env_kernel))
+    _configure_ws_wolframscript(ws, fake_ws_sig)
+
+    res = run_wolfram_eval_quick(workspace_dir=ws, code="Print[1];", timeout_sec=15)
+    assert res["exit_code"] == 0, res
+    assert "ENV_KERNEL_FALLBACK_OK" in res["stdout"]
+    assert any("SIGSEGV" in m and str(env_kernel) in m for m in res["messages"])
+
+    # 2. Normal non-zero exit (code 7) must NOT trigger fallback retry
+    marker = tmp_path / "fallback_was_called"
+    _make_executable(
+        tmp_path / "env_kernel_dir" / "WolframKernel",
+        f"#!{sys.executable}\n"
+        f"import pathlib; pathlib.Path({str(marker)!r}).write_text('called')\n",
+    )
+    fake_ws_err = _make_executable(
+        tmp_path / "ws_err_dir" / "wolframscript",
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "print('EXPECTED_USER_ERROR')\n"
+        "sys.exit(7)\n",
+    )
+    _configure_ws_wolframscript(ws, fake_ws_err)
+
+    res2 = run_wolfram_eval_quick(workspace_dir=ws, code="Exit[7];", timeout_sec=15)
+    assert res2["exit_code"] == 7
+    assert "EXPECTED_USER_ERROR" in res2["stdout"]
+    assert not marker.exists(), "Non-SIGSEGV exit code must not trigger direct-kernel fallback!"
+
+
+@pytest.mark.skipif(platform.system().lower() == "windows", reason="POSIX SIGSEGV fallback test")
+def test_local_runner_supervisor_sigsegv_fallback_succeeds(tmp_path: Path) -> None:
+    ws = tmp_path / "ws_sup_segv"
+    stage_dir = ws / "02_diagrams"
+    stage_dir.mkdir(parents=True)
+    bin_dir = tmp_path / "sup_bin"
+
+    fake_ws = _make_executable(
+        bin_dir / "wolframscript",
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "print('PARTIAL_CRASH_OUTPUT', flush=True)\n"
+        "sys.exit(139)\n",
+    )
+    _make_executable(
+        bin_dir / "WolframKernel",
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        "assert sys.argv[1:4] == ['-noinit', '-noprompt', '-script']\n"
+        "print('SUPERVISOR_DIRECT_KERNEL_OK', flush=True)\n"
+        "pathlib.Path('summary.json').write_text(json.dumps({'retried': True}), encoding='utf-8')\n",
+    )
+    _configure_ws_wolframscript(ws, fake_ws)
+
+    wl_script = stage_dir / "run_fa.wl"
+    wl_script.write_text('Print["hi"];\n', encoding="utf-8")
+
+    sub = submit_job(workspace_dir=ws, stage="feynarts", entry_script_or_config=wl_script)
+    st = poll_job_status(workspace_dir=ws, job_id=sub["job_id"], wait_seconds=10)
+    assert st["state"] == "SUCCEEDED", st
+    assert st["exit_code"] == 0
+
+    stdout_logs = get_job_logs(workspace_dir=ws, job_id=sub["job_id"], stream="stdout")["lines"]
+    stderr_logs = get_job_logs(workspace_dir=ws, job_id=sub["job_id"], stream="stderr")["lines"]
+    assert any("SUPERVISOR_DIRECT_KERNEL_OK" in ln for ln in stdout_logs)
+    assert not any("PARTIAL_CRASH_OUTPUT" in ln for ln in stdout_logs)
+    assert any("SIGSEGV" in ln and "WolframKernel" in ln for ln in stderr_logs)
+
+
+# ---------------------------------------------------------------------------
+# 3. doctor.py bundled & configured engine detection + AMFlow reducer warnings
+# ---------------------------------------------------------------------------
+
+
+def _mock_wolfram_verify(monkeypatch: pytest.MonkeyPatch, pkg_map: dict[str, bool], cli_bins: dict[str, str] | None = None) -> None:
+    bins = cli_bins or {}
+    monkeypatch.setattr(
+        "feynall_mcp.doctor.discover_wolfram_candidates",
+        lambda: [{"path": "/fake/wolframscript", "kind": "wolframscript", "source": "mock"}],
+    )
+    monkeypatch.setattr(
+        "feynall_mcp.doctor.probe_wolfram_candidate",
+        lambda cand: {
+            "ok": True,
+            "path": cand["path"],
+            "kind": cand["kind"],
+            "version_number": "14.3",
+            "user_base_directory": "",
+            "user_base_paclets_directory": "",
+        },
+    )
+    monkeypatch.setattr("feynall_mcp.doctor._probe_hep_packages_in_wolfram", lambda _wl: dict(pkg_map))
+    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda name: bins.get(name))
+    monkeypatch.setattr(
+        "feynall_mcp.doctor.run_polymake_geometry_probe",
+        lambda _p: {"verified": True, "status": "ok", "exit_code": 0, "detail": "mock ok"},
+    )
+    monkeypatch.setattr("feynall_mcp.doctor.run_kira_arm64_correctness_probe", lambda _k, _f=None: {"verified": True, "status": "ok", "detail": "mock ok"})
+
+
+def test_doctor_detects_bundled_subtropica_and_amflow_and_warns_missing_ibp_reducer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_wolfram_verify(
+        monkeypatch,
+        {
+            "FeynCalc": True,
+            "FeynArts": True,
+            "FeynRules": True,
+            "FeynHelpers": False,
+            "SubTropica": False,
+            "HyperFLINT": False,
+            "AMFlow": False,
+            "Blade": False,
+            "FiniteFlow": False,
+            "LiteRed": False,
+        },
+        cli_bins={"polymake": "/usr/bin/polymake", "mpsolve": "/usr/bin/mpsolve"},
+    )
+
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    tools = report["tools"]
+
+    assert tools["subtropica"]["status"] == "ok"
+    assert tools["subtropica"]["backend"] == "bundled"
+    assert tools["subtropica"]["bundled_available"] is True
+    assert tools["subtropica"]["path"].endswith("engines/subtropica")
+
+    assert tools["amflow"]["status"] == "ok"
+    assert tools["amflow"]["backend"] == "bundled"
+    assert tools["amflow"]["bundled_available"] is True
+    assert tools["amflow"]["path"].endswith("engines/amflow")
+
+    assert any(
+        "AMFlow" in w and "SolveIntegrals" in w and "FiniteFlow+LiteRed" in w and "Kira+Fermat" in w
+        for w in report["warnings"]
+    ), report["warnings"]
+
+
+def test_doctor_preserves_wolfram_native_when_globally_installed_with_bundled_metadata(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_wolfram_verify(
+        monkeypatch,
+        {
+            "FeynCalc": True,
+            "SubTropica": True,
+            "AMFlow": True,
+            "Blade": False,
+            "FiniteFlow": False,
+            "LiteRed": False,
+        },
+    )
+
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    tools = report["tools"]
+
+    assert tools["subtropica"]["status"] == "ok"
+    assert tools["subtropica"]["backend"] == "wolfram_native"
+    assert tools["subtropica"]["bundled_available"] is True
+    assert tools["subtropica"]["bundled_path"].endswith("engines/subtropica")
+
+    assert tools["amflow"]["status"] == "ok"
+    assert tools["amflow"]["backend"] == "wolfram_native"
+    assert tools["amflow"]["bundled_available"] is True
+    assert tools["amflow"]["bundled_path"].endswith("engines/amflow")
+
+
+def test_doctor_quick_mode_detects_bundled_and_configured_fork_engines(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("feynall_mcp.doctor.discover_wolfram_candidates", lambda: [])
+    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda _name: None)
+
+    # 1. Default quick mode detects bundled engines
+    quick_rep = run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert quick_rep["tools"]["subtropica"]["status"] == "ok"
+    assert quick_rep["tools"]["subtropica"]["backend"] == "bundled"
+    assert quick_rep["tools"]["amflow"]["status"] == "ok"
+    assert quick_rep["tools"]["amflow"]["backend"] == "bundled"
+
+    # 2. Registering external local fork checkouts via install_fork is recognized as configured_fork
+    st_fork = tmp_path / "ext_subtropica"
+    st_fork.mkdir()
+    (st_fork / "SubTropica.wl").write_text("(* mock *)\n", encoding="utf-8")
+    (st_fork / "LICENSE").write_text("MIT\n", encoding="utf-8")
+    (st_fork / "LICENSE-DATA").write_text("CC\n", encoding="utf-8")
+    install_fork("subtropica", "feynall-fast", local_source_path=st_fork)
+
+    amf_fork = tmp_path / "ext_amflow"
+    amf_fork.mkdir()
+    (amf_fork / "AMFlow.m").write_text("(* mock *)\n", encoding="utf-8")
+    (amf_fork / "LICENSE.md").write_text("MIT\n", encoding="utf-8")
+    install_fork("amflow", "feynall-fast", local_source_path=amf_fork)
+
+    fork_rep = run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert fork_rep["tools"]["subtropica"]["status"] == "ok"
+    assert fork_rep["tools"]["subtropica"]["backend"] == "configured_fork"
+    assert Path(fork_rep["tools"]["subtropica"]["path"]).resolve() == st_fork.resolve()
+    assert fork_rep["tools"]["subtropica"]["bundled_available"] is True
+
+    assert fork_rep["tools"]["amflow"]["status"] == "ok"
+    assert fork_rep["tools"]["amflow"]["backend"] == "configured_fork"
+    assert Path(fork_rep["tools"]["amflow"]["path"]).resolve() == amf_fork.resolve()
+    assert fork_rep["tools"]["amflow"]["bundled_available"] is True
+
+
+@pytest.mark.parametrize(
+    ("pkg_overrides", "cli_bins", "expect_warning"),
+    [
+        ({}, {"kira": "/usr/bin/kira", "fer64": "/usr/bin/fer64"}, False),
+        ({}, {"kira": "/usr/bin/kira"}, True),  # Kira without Fermat is insufficient
+        ({}, {"FIRE7": "/usr/bin/FIRE7"}, False),
+        ({"Blade": True}, {}, False),
+        ({"FiniteFlow": True, "LiteRed": True}, {}, False),
+        ({"FiniteFlow": True, "LiteRed": False}, {}, True),  # FiniteFlow without LiteRed is insufficient
+        ({}, {}, True),
+    ],
+)
+def test_doctor_amflow_ibp_reducer_warning_matrix(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pkg_overrides: dict[str, bool],
+    cli_bins: dict[str, str],
+    expect_warning: bool,
+) -> None:
+    pkgs = {
+        "FeynCalc": True,
+        "SubTropica": False,
+        "AMFlow": False,
+        "Blade": False,
+        "FiniteFlow": False,
+        "LiteRed": False,
+        **pkg_overrides,
+    }
+    _mock_wolfram_verify(monkeypatch, pkgs, cli_bins=cli_bins)
+
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    has_amf_warn = any("SolveIntegrals" in w and "IBP reducer" in w for w in report["warnings"])
+    assert has_amf_warn is expect_warning, report["warnings"]
+
+
+def test_doctor_reports_missing_when_bundled_engines_absent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    empty_plugin = tmp_path / "empty_plugin"
+    empty_plugin.mkdir()
+    monkeypatch.setenv("FEYNALL_PLUGIN_ROOT", str(empty_plugin))
+    _mock_wolfram_verify(
+        monkeypatch,
+        {"FeynCalc": True, "SubTropica": False, "AMFlow": False, "Blade": False, "FiniteFlow": False, "LiteRed": False},
+    )
+
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert report["tools"]["subtropica"]["status"] == "missing"
+    assert report["tools"]["subtropica"]["bundled_available"] is False
+    assert report["tools"]["amflow"]["status"] == "missing"
+    assert report["tools"]["amflow"]["bundled_available"] is False
+    assert not any("SolveIntegrals" in w for w in report["warnings"])

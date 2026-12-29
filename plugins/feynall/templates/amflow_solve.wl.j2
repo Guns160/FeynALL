@@ -15,22 +15,67 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-If[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]] === $Failed, Exit[1]];
+If[CheckAbort[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]], $Failed] === $Failed, Exit[1]];
+
+(* Get must finish before the following expression is parsed: AMFlow exports
+   its own symbols, and its initializer loads the default IBP adapter. *)
+Module[{reducer = {{ wl_str(ibp_reducer | default('', true)) }},
+        bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %},
+        bladeCandidates},
+  If[MemberQ[{"", "Blade"}, reducer] && (!StringQ[bladeDir] || StringTrim[bladeDir] === ""),
+    bladeCandidates = DeleteDuplicates @ Join[
+      {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
+      Switch[$SystemID,
+        "MacOSX-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon"}]
+        },
+        "Linux-x86-64" | "Linux-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        _, {}
+      ],
+      If[$OperatingSystem === "Unix",
+        {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        {}
+      ]
+    ];
+    bladeDir = SelectFirst[
+      bladeCandidates,
+      Function[cand, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{cand, #}]] === File &]],
+      ""
+    ];
+  ];
+  If[reducer === "" && StringQ[bladeDir] && bladeDir =!= "", reducer = "Blade"];
+  If[reducer === "Blade" && StringQ[bladeDir] && bladeDir =!= "",
+    Blade`$BladePath = ExpandFileName[bladeDir]];
+  If[reducer =!= "" && (CheckAbort[SetReductionOptions["IBPReducer" -> reducer], $Failed] === $Failed ||
+      AMFlow`Private`$IBPReducer =!= reducer),
+    Print["[FeynALL][ERROR] Cannot load AMFlow IBP adapter: ", reducer]; Exit[1]];
+  Print["[FeynALL][AMFlow] IBPReducer=", AMFlow`Private`$IBPReducer];
+];
 
 Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
         safeEpsOrder, precisionDigits, targets, sol, applyMsbar, resultsList, summaryAssoc},
   tStart = AbsoluteTime[];
 
   outJson   = {{ wl_str(output_json_wl) }};
-  If[!DirectoryQ[DirectoryName[outJson]],
+  If[DirectoryName[outJson] =!= "" && !DirectoryQ[DirectoryName[outJson]],
     CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]
   ];
 
   tSetup = First @ AbsoluteTiming[
     (* Configure AMFlow 2.0 / 1.x options safely *)
-    SetAMFOptions["D0" -> 4];
+    SetAMFOptions["D0" -> {{ d0 | default(4) }}];
     Quiet[SetAMFOptions["RecursionMode" -> {{ wl_str(recursion_mode | default("AMF")) }}]];
-    Quiet[SetAMFOptions["DESolver" -> {{ wl_str(de_solver | default("CPP")) }}]];
+    Quiet[SetAMFOptions["DESolver" -> {{ wl_str(de_solver | default("MMA")) }}]];
+    {% if skip_reduction | default(false) %}
+    SetAMFOptions["SkipReduction" -> True];
+    {% endif %}
 
     AMFlowInfo["Family"]       = {{ family_id }};
     AMFlowInfo["Loop"]         = {{ wl_list(loops_wl) }};
@@ -51,6 +96,75 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     {% endif %}
   ];
 
+  (* Strict pre-SolveIntegrals IBP reducer dependency gate (bypassed only if SkipReduction is True) *)
+  If[!TrueQ[AMFlow`Private`$SkipReduction],
+    Module[{activeReducer, nonEmptyStrQ, isFileQ, isFileInDirQ, depMap, missingDeps,
+            bladePath, fireDir, fireVer, kiraExec, fermatExec, kiraMode},
+      nonEmptyStrQ[s_] := StringQ[s] && StringTrim[s] =!= "";
+      isFileQ[p_] := nonEmptyStrQ[p] && FileType[p] === File;
+      isFileInDirQ[d_, f_] := nonEmptyStrQ[d] && FileType[FileNameJoin[{d, f}]] === File;
+      activeReducer = AMFlow`Private`$IBPReducer;
+      Which[
+        activeReducer === "Blade",
+        bladePath = Quiet[ToExpression["Blade`$BladePath"]];
+        If[!nonEmptyStrQ[bladePath] ||
+           !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladePath, #}]] === File &],
+          Print["[FeynALL][ERROR] Set blade_dir or FEYNALL_BLADE_DIR to a built Blade directory (Blade.wl and install.m)"];
+          Exit[1]],
+
+        activeReducer === "FiniteFlow+LiteRed",
+        depMap = <|
+          "FiniteFlow.m" -> isFileInDirQ[Quiet[ToExpression["FiniteFlow`$FFPath"]], "FiniteFlow.m"],
+          "fflowmlink" -> AnyTrue[{"fflowmlink.dylib", "fflowmlink.so", "fflowmlink.dll"},
+            isFileInDirQ[Quiet[ToExpression["FiniteFlow`$FFLibraryPath"]], #] &],
+          "LiteIBP.m" -> isFileInDirQ[Quiet[ToExpression["FiniteFlow`$LiteIBPPath"]], "LiteIBP.m"],
+          "LiteRed.m" -> isFileInDirQ[Quiet[ToExpression["FiniteFlow`$LiteRedPath"]], "LiteRed.m"]
+        |>;
+        missingDeps = Keys[Select[depMap, !TrueQ[#] &]];
+        If[Length[missingDeps] > 0,
+          Print["[FeynALL][ERROR] Missing FiniteFlow+LiteRed dependencies (" <>
+                StringRiffle[missingDeps, ", "] <>
+                "). Configure the adapter or set blade_dir for Blade."];
+          Exit[1]],
+
+        activeReducer === "FIRE+LiteRed",
+        fireDir = Quiet[ToExpression["FIRE`$FIREInstallationDirectory"]];
+        fireVer = Quiet[ToExpression["FIRE`$FIREVersion"]];
+        depMap = <|
+          "FIRE" <> ToString[fireVer] <> ".m" -> (nonEmptyStrQ[fireDir] && isFileQ[Quiet[ToExpression["FIRE`Private`$FIREPath"]]]),
+          "FIRE" <> ToString[fireVer] <> " executable" -> (nonEmptyStrQ[fireDir] && isFileQ[Quiet[ToExpression["FIRE`Private`$FIREExecutable"]]]),
+          "LiteRed.m" -> (nonEmptyStrQ[fireDir] && isFileInDirQ[Quiet[ToExpression["FIRE`Private`$LiteRedPath"]], "LiteRed.m"])
+        |>;
+        missingDeps = Keys[Select[depMap, !TrueQ[#] &]];
+        If[Length[missingDeps] > 0,
+          Print["[FeynALL][ERROR] Missing FIRE+LiteRed dependencies (" <>
+                StringRiffle[missingDeps, ", "] <>
+                "). Configure FIRE_PATH or FIRE+LiteRed/install.m."];
+          Exit[1]],
+
+        activeReducer === "Kira",
+        kiraExec = Quiet[ToExpression["Kira`$KiraExecutable"]];
+        fermatExec = Quiet[ToExpression["Kira`$FermatExecutable"]];
+        kiraMode = Quiet[ToExpression["Kira`Private`$ReductionMode"]];
+        depMap = <|
+          "Kira executable" -> isFileQ[kiraExec]
+        |>;
+        If[kiraMode =!= "FireFly",
+          depMap["Fermat executable"] = isFileQ[fermatExec]];
+        missingDeps = Keys[Select[depMap, !TrueQ[#] &]];
+        If[Length[missingDeps] > 0,
+          Print["[FeynALL][ERROR] Missing Kira dependencies (" <>
+                StringRiffle[missingDeps, ", "] <>
+                "). Configure FEYNALL_KIRA_EXECUTABLE and FERMATPATH (or Kira/install.m)."];
+          Exit[1]],
+
+        True,
+        Print["[FeynALL][ERROR] Unverified AMFlow IBPReducer: " <> ToString[activeReducer, InputForm]];
+        Exit[1]
+      ];
+    ];
+  ];
+
   nLoops          = Length[AMFlowInfo["Loop"]];
   targetMaxOrd    = {{ target_max_eps_order | default(0) }};
   safeEpsOrder    = Max[{{ amflow_epsorder }}, targetMaxOrd + 2*nLoops + 2];
@@ -63,7 +177,8 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
         ", amflowEpsOrder=", safeEpsOrder, ", recursionMode={{ recursion_mode | default('AMF') }}"];
 
   {tSolve, sol} = AbsoluteTiming[
-    CheckAbort[SolveIntegrals[targets, precisionDigits, safeEpsOrder], $Failed]
+    CheckAbort[Check[SolveIntegrals[targets, precisionDigits, safeEpsOrder], $Failed,
+      {Get::noopen, Needs::nocont, Part::partw, Part::pkspec1, Set::shape, Solve::naqs}], $Failed]
   ];
   If[!MatchQ[sol, {__Rule}] || !DuplicateFreeQ[First /@ sol] ||
      !ContainsAll[First /@ sol, targets] || !FreeQ[targets /. sol, _j | $Failed | Indeterminate | _DirectedInfinity],
@@ -82,7 +197,13 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
           ]
         ];
         rawVal = tInt /. sol;
+        If[Head[rawVal] === SeriesData && (rawVal[[1]] =!= Global`eps || rawVal[[6]] =!= 1 || rawVal[[5]] <= targetMaxOrd),
+          Print["[FeynALL][ERROR] Insufficient AMFlow series coverage"]; Exit[1]];
         paddedExpr = If[Head[rawVal] === SeriesData, Normal[rawVal], rawVal];
+        If[!FreeQ[paddedExpr, _SeriesData | $Failed | $Aborted | Indeterminate | _DirectedInfinity | _ComplexInfinity],
+          Print["[FeynALL][ERROR] Invalid AMFlow result expression"]; Exit[1]];
+        If[TrueQ[PossibleZeroQ[paddedExpr]],
+          Print["[FeynALL][AMFlow][INFO] Target integral #", idx, " evaluated to exact 0 (scaleless/vanishing)."]];
         normFactor = If[applyMsbar, Exp[nLoops * Global`eps * EulerGamma], 1];
         (* Multiply padded series by MS-bar factor BEFORE truncating to targetMaxOrd *)
         fullSeries = Series[paddedExpr * normFactor, {Global`eps, 0, targetMaxOrd + 2}];
@@ -117,11 +238,13 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     "stage" -> "amflow_numeric",
     "family_id" -> "{{ family_id }}",
     "loop_order" -> nLoops,
+    "D0" -> {{ d0 | default(4) }},
     "precision_digits" -> precisionDigits,
     "target_max_eps_order" -> targetMaxOrd,
     "amflow_epsorder_used" -> safeEpsOrder,
     "recursion_mode" -> {{ wl_str(recursion_mode | default("AMF")) }},
-    "de_solver" -> {{ wl_str(de_solver | default("CPP")) }},
+    "ibp_reducer" -> AMFlow`Private`$IBPReducer,
+    "de_solver" -> {{ wl_str(de_solver | default("MMA")) }},
     "msbar_factor_applied" -> applyMsbar,
     "integrals" -> resultsList,
     "timing_sec" -> N[AbsoluteTime[] - tStart],
@@ -132,6 +255,6 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     |>
   |>;
 
-  If[Export[outJson, summaryAssoc, "JSON"] === $Failed, Exit[1]];
+  If[Export[outJson, summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][AMFlow] Done in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

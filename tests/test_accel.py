@@ -49,6 +49,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PAPERS_DIR = REPO_ROOT / "benchmarks" / "papers"
 UPSTREAM_SUBTROPICA = Path("/tmp/upstream_inspect/SubTropica")
 UPSTREAM_AMFLOW = Path("/tmp/upstream_inspect/amflow")
+LIBRARY_ROOT = Path(os.getenv("FEYNALL_TEST_SUBTROPICA", str(UPSTREAM_SUBTROPICA))).expanduser()
 
 
 # ---------------------------------------------------------------------------
@@ -230,12 +231,12 @@ def test_mi_cache_store_and_synthetic_library_index(tmp_path: Path):
     assert h_ell is not None and h_ell["early_route_to_amflow"] is True and h_ell["routing_hint"] == "amflow_only_elliptic"
 
 
-@pytest.mark.skipif(not (UPSTREAM_SUBTROPICA / "library-bundled").is_dir(), reason="Local upstream SubTropica inspect dir not present")
+@pytest.mark.skipif(not (LIBRARY_ROOT / "library-bundled").is_dir(), reason="Local upstream SubTropica inspect dir not present")
 def test_live_subtropica_library_o1_vs_linear_scan_benchmark(tmp_path: Path):
-    """Live benchmark over all 1,107 entries / 381 results in /tmp/upstream_inspect/SubTropica/library-bundled."""
-    lib_dir = UPSTREAM_SUBTROPICA / "library-bundled"
+    """使用本机实际安装的 SubTropica 积分库验收索引，不涉及积分计算。"""
+    lib_dir = LIBRARY_ROOT / "library-bundled"
     idx = SubTropicaLibraryIndex(tmp_path / "live_lib_idx.sqlite")
-    b = idx.build_index(UPSTREAM_SUBTROPICA)
+    b = idx.build_index(LIBRARY_ROOT)
     assert b["entries_indexed"] >= 1000
     assert b["entries_with_results"] >= 350
 

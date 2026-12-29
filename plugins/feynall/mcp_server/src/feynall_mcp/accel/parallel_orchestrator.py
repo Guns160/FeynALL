@@ -194,8 +194,12 @@ def plan_master_integral_execution(
 
     hints = cni_hints or {}
     for ihash, rep in global_unique.items():
-        if ihash in tier1_hits:
-            cache_hits.append({"pak_integral_hash": ihash, "tier": "mi_cache", "record": tier1_hits[ihash]})
+        hit = tier1_hits.get(ihash)
+        # 单独的数值点不满足解析目标；不把它当作整项计算的替代品。
+        if hit and hit["conventions_key"] == conventions_key and (hit["analytic_wl"] or hit["analytic_mpmath"]):
+            cache_hits.append({"pak_integral_hash": ihash, "tier": "mi_cache", "record": hit})
+            # 缺少当前运动学点的验证证据时，解析命中不能省略独立数值计算。
+            amflow_queue.append(rep)
             continue
 
         # Optional Tier-2 read-only SubTropica library lookup when CNI hint is available
@@ -217,8 +221,9 @@ def plan_master_integral_execution(
                     )
                     amflow_queue.append(rep)
                     continue
-                if lhit["has_results"] and (lhit.get("max_eps_order") is None or lhit["max_eps_order"] >= min_eps_order):
+                if lhit["has_results"] and lhit.get("max_eps_order") is not None and lhit["max_eps_order"] >= min_eps_order:
                     cache_hits.append({"pak_integral_hash": ihash, "tier": "subtropica_library", "record": lhit})
+                    amflow_queue.append(rep)
                     continue
 
         subtropica_queue.append(rep)

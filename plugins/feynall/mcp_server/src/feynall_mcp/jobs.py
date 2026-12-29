@@ -15,7 +15,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from feynall_mcp.doctor import augmented_search_path, discover_wolfram_candidates
+from feynall_mcp.doctor import (
+    _run_isolated_subprocess,
+    augmented_search_path,
+    discover_wolfram_candidates,
+    is_wolframscript_segfault,
+    resolve_direct_wolfram_kernel,
+)
 from feynall_mcp.encoding import (
     normalize_posix_path,
     resolve_data_dir,
@@ -383,41 +389,86 @@ def run_wolfram_eval_quick(
         ws_bin = cands[0]["path"]
         kind = cands[0]["kind"]
     else:
-        kind = "math" if Path(ws_bin).name.lower().startswith("math") else "wolframscript"
+        low_name = Path(ws_bin).name.lower()
+        kind = (
+            "kernel"
+            if low_name in ("math", "math.exe", "wolfram", "wolfram.exe", "wolframkernel", "mathkernel")
+            else "wolframscript"
+        )
 
-    argv = [ws_bin, "-file", str(wl_file)] if kind == "wolframscript" else [ws_bin, "-noprompt", "-script", str(wl_file)]
+    argv = (
+        [ws_bin, "-file", str(wl_file)]
+        if kind == "wolframscript"
+        else [ws_bin, "-noinit", "-noprompt", "-script", str(wl_file)]
+    )
     env = dict(os.environ)
     env["PATH"] = augmented_search_path()
     env["PYTHONUTF8"] = "1"
 
     t0 = time.monotonic()
-    try:
-        proc = subprocess.run(
-            argv,
-            cwd=str(ws),
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=capped_timeout,
-            check=False,
+    rc, stdout, stderr, timed_out = _run_isolated_subprocess(
+        argv,
+        cwd=ws,
+        env=env,
+        timeout_sec=capped_timeout,
+    )
+    messages = [ln for ln in stderr.splitlines() if ln.strip()]
+
+    # Linux/POSIX wolframscript 1.13 can intermittently SIGSEGV (exit 139 / -11) over MathLink.
+    # Automatically retry once with a direct kernel binary (-noinit -noprompt -script).
+    if (
+        not timed_out
+        and kind == "wolframscript"
+        and platform.system().lower() != "windows"
+        and is_wolframscript_segfault(rc, stdout, stderr)
+    ):
+        kernel = resolve_direct_wolfram_kernel(ws_bin, env=env)
+        if kernel:
+            elapsed_so_far = time.monotonic() - t0
+            retry_timeout = max(
+                1.0,
+                min(
+                    float(capped_timeout),
+                    max(float(capped_timeout) - elapsed_so_far, min(float(capped_timeout), 30.0)),
+                ),
+            )
+            retry_argv = [kernel, "-noinit", "-noprompt", "-script", str(wl_file)]
+            rc2, stdout2, stderr2, timed_out2 = _run_isolated_subprocess(
+                retry_argv,
+                cwd=ws,
+                env=env,
+                timeout_sec=retry_timeout,
+            )
+            note = (
+                f"wolframscript exited with SIGSEGV (code {rc}); "
+                f"retried directly with {kernel} -noinit -noprompt -script."
+            )
+            rc = rc2
+            stdout = stdout2
+            timed_out = timed_out2
+            messages = [note] + [ln for ln in stderr2.splitlines() if ln.strip()]
+        else:
+            messages.append(
+                f"wolframscript exited with SIGSEGV (code {rc}) and no direct WolframKernel/wolfram/math binary was found for fallback."
+            )
+
+    elapsed = round(time.monotonic() - t0, 3)
+    if timed_out:
+        messages.append(
+            f"wolfram_eval_quick timed out after {capped_timeout}s. Use submit_job() for long computations."
         )
-        elapsed = round(time.monotonic() - t0, 3)
-        messages = [ln for ln in proc.stderr.splitlines() if ln.strip()]
         return {
-            "exit_code": proc.returncode,
-            "stdout": proc.stdout,
+            "exit_code": 124,
+            "stdout": stdout,
             "messages": messages,
             "timing_sec": elapsed,
             "saved_script_path": normalize_posix_path(wl_file),
         }
-    except subprocess.TimeoutExpired:
-        elapsed = round(time.monotonic() - t0, 3)
-        return {
-            "exit_code": 124,
-            "stdout": "",
-            "messages": [
-                f"wolfram_eval_quick timed out after {capped_timeout}s. Use submit_job() for long computations."
-            ],
-            "timing_sec": elapsed,
-            "saved_script_path": normalize_posix_path(wl_file),
-        }
+
+    return {
+        "exit_code": rc,
+        "stdout": stdout,
+        "messages": messages,
+        "timing_sec": elapsed,
+        "saved_script_path": normalize_posix_path(wl_file),
+    }

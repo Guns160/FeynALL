@@ -43,6 +43,23 @@ uv run --directory plugins/feynall/mcp_server python ../../../benchmarks/run_ben
   --mode live --paper 01_shape_qcd_n11 --json-out benchmarks/baseline_v0.1.0.json
 ```
 
+### 基准 04：两圈 HQET 的核验范围
+
+普通 `live` 的 AMFlow 脚本只计算一圈 gauge-link。一圈的参考精度不能用于两圈。
+包括基准 04 时，若脚本成功但缺少两圈独立核验，普通 `live` 返回 3；脚本失败仍返回 1。
+离线参考值同样只覆盖一圈。
+
+`papers/04_linear_propagator_hqet/verify_j9.py` 是单独的、默认不运行的双后端入口。
+它要求新的 `--output` 目录、插件的 Python 环境、Wolfram、polymake、ginsh 和已构建的
+Blade/FiniteFlow（可指定 `--blade-dir`）。按 [Gardi 与 Zhu 附录 D](https://arxiv.org/abs/2509.18017)
+的编号，D.11 定义积分族，D.12 的 `J9` 才是目标；D.27 的连通 web 不是该积分的参考值。
+
+该入口依次提交两个隔离作业。解析侧使用 `PaperChecks.wl` 的自定义归一化，禁用轮廓符号的
+自动猜测，仅在符号消去后用 ginsh 数值化实路径上的 Hlog。先去掉额外的 `4^(2 eps)`，
+再将四重极点到单极点与 AMFlow 的 MSbar 结果逐阶比较。保存 `verification_j9.json`、作业
+编号、文件哈希及 Blade 约化表。仅当全部混合误差小于 `1e-20` 时报告通过，且只对应
+`a12=1/2, y=1`，不改写单独求解器的未核验记录，也不推断一般运动学。
+
 ### Pytest Integration
 
 ```bash

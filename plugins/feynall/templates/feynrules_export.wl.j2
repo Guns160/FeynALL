@@ -6,7 +6,27 @@ $CharacterEncoding = "UTF-8";
 
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 
-If[Quiet[Needs["FeynRules`"]] === $Failed,
+(* Wolfram 14.1+ made System`Commutator and System`MatrixSymbol Protected, breaking FeynRules 2.3.x *)
+Quiet[Unprotect[System`Commutator, System`MatrixSymbol]];
+(* Avoid spawning subkernels that deadlock on 2-kernel Free Wolfram Engine unless explicitly requested *)
+If[!ValueQ[FR$Parallel], FR$Parallel = False];
+If[!ValueQ[$FeynRulesPath],
+  Module[{frCand = SelectFirst[
+      {
+        FileNameJoin[{$UserBaseDirectory, "Applications", "FeynRules"}],
+        FileNameJoin[{$BaseDirectory, "Applications", "FeynRules"}]
+      },
+      Function[dir, DirectoryQ[dir] && FileExistsQ[FileNameJoin[{dir, "FeynRules.m"}]]],
+      None
+    ]},
+    If[StringQ[frCand], $FeynRulesPath = frCand];
+  ];
+];
+If[ValueQ[$FeynRulesPath] && StringQ[$FeynRulesPath] && DirectoryQ[$FeynRulesPath],
+  PrependTo[$Path, $FeynRulesPath];
+];
+
+If[Quiet[Needs["FeynRules`"], {Get::noopen, Needs::nocont}] === $Failed,
   If[ValueQ[$FeynRulesPath], AppendTo[$Path, $FeynRulesPath]];
   If[Needs["FeynRules`"] === $Failed,
     Print["[FeynALL][ERROR] FeynRules` package not found on $Path."];
@@ -22,12 +42,14 @@ Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResu
   outName = {{ wl_str(output_name_wl) }};
 
   If[!DirectoryQ[outDir], CreateDirectory[outDir, CreateIntermediateDirectories -> True]];
+  If[!FileExistsQ[frFile], Print["[FeynALL][ERROR] Missing model source"]; Exit[1]];
   SetDirectory[DirectoryName[frFile]];
 
   Print["[FeynALL][Stage 1] Loading FeynRules model: ", frFile];
   tLoad = First @ AbsoluteTiming[LoadModel[frFile];];
   lagSym = {{ lagrangian_symbol | default("LTotal") }};
 
+  If[!ValueQ[{{ lagrangian_symbol | default("LTotal") }}], Print["[FeynALL][ERROR] Undefined Lagrangian"]; Exit[1]];
   hermResult = "skipped";
   {% if run_hermiticity_check | default(true) %}
   Print["[FeynALL][Stage 1] Running CheckHermiticity[", SymbolName[Unevaluated[{{ lagrangian_symbol | default("LTotal") }}]], "]..."];
@@ -37,19 +59,26 @@ Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResu
     ]
   ];
   Print["[FeynALL][Stage 1] Hermiticity check: ", hermResult, " (", NumberForm[tHerm, {6, 3}], " s)"];
+  If[hermResult =!= "passed", Exit[1]];
   {% else %}
   tHerm = 0.;
   {% endif %}
 
   Print["[FeynALL][Stage 1] Exporting FeynArts model files to: ", FileNameJoin[{outDir, outName}]];
+  SetDirectory[outDir];
   tExport = First @ AbsoluteTiming[
     WriteFeynArtsOutput[
       lagSym,
-      Output -> FileNameJoin[{outDir, outName}]
+      Output -> outName, GenericFile -> True, CouplingRename -> False
     ];
   ];
 
+  If[!AllTrue[{".gen", ".mod", ".pars"},
+    FileExistsQ[FileNameJoin[{outDir, outName, outName <> #}]] &&
+    FileByteCount[FileNameJoin[{outDir, outName, outName <> #}]] > 0 &],
+    Print["[FeynALL][ERROR] Incomplete FeynArts export"]; Exit[1]];
   statusAssoc = <|
+    "feynarts_model_prefix" -> FileNameJoin[{outDir, outName, outName}],
     "schema_version" -> "1.0",
     "stage" -> "feynrules_export",
     "fr_file" -> frFile,
@@ -64,6 +93,6 @@ Module[{tStart, tLoad, tHerm, tExport, frFile, outDir, outName, lagSym, hermResu
     |>
   |>;
 
-  Export[FileNameJoin[{outDir, "feynrules_summary.json"}], statusAssoc, "JSON"];
+  If[Export[FileNameJoin[{outDir, "feynrules_summary.json"}], statusAssoc, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][Stage 1] Done in ", NumberForm[statusAssoc["timing_sec"], {6, 3}], " s."];
 ];

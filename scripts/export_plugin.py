@@ -30,8 +30,21 @@ IGNORE_DIR_NAMES = {
     ".feynall",
     ".git",
 }
-IGNORE_FILE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+IGNORE_FILE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini", "desolver", "link"}
 IGNORE_SUFFIXES = {".pyc", ".pyo"}
+
+# AMFlow's C++/WSTP executables are platform- and toolchain-specific.  The
+# default bundle must remain source-only; users can build them outside exports.
+ENGINE_BINARY_NAMES = {"desolver", "link"}
+ENGINE_BINARY_SUFFIXES = {".dylib", ".so", ".dll", ".exe"}
+PRIVATE_PATH_MARKERS = (
+    b"/Users/",
+    b"/data/home/",
+    b"/private/",
+    b"xiao-liu/",
+    b"xiao6@",
+    rb"\\wsl.localhost\\",
+)
 
 SHARED_ITEMS = [
     "README.md",
@@ -41,6 +54,16 @@ SHARED_ITEMS = [
     "mcp_server",
     "templates",
 ]
+
+# 只复制发布清单中的源码，避免先将本地二进制或受限积分库写进 ZIP 再报错。
+ENGINE_FILES = {
+    'subtropica': {'Kernel/init.m', 'SubTropica.wl', 'HyperIntica.wl', 'PolynomialQuotientFF.wl',
+                   'mzv.wl', 'LICENSE', 'LICENSE-DATA', 'README.md', 'PATCH_VERSION.json'},
+    'amflow': {'AMFlow.m', 'diffeq_solver/DESolver.m', 'LICENSE.md', 'PATCH_VERSION.json',
+               'README.md', 'README-upstream.md', 'ibp_interface/FiniteFlow+LiteRed/sup.m',
+               *(f'ibp_interface/{adapter}/{file}' for adapter in ('Blade','FIRE+LiteRed','FiniteFlow+LiteRed','Kira')
+                 for file in ('install.m', 'interface.m'))},
+}
 
 TARGET_SPECIFIC_ITEMS: dict[str, list[str]] = {
     "antigravity": [
@@ -101,6 +124,18 @@ def _ignore_filter(_src: str, names: list[str]) -> set[str]:
     return ignored
 
 
+def _contains_private_path(path: Path) -> bool:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    return any(marker in data for marker in PRIVATE_PATH_MARKERS)
+
+
+def _bundle_files(plugin_dir: Path) -> list[Path]:
+    return sorted(p for p in plugin_dir.rglob("*") if p.is_file())
+
+
 def _copy_entry(src: Path, dst: Path) -> None:
     if not src.exists():
         return
@@ -145,6 +180,16 @@ def export_target(target: str, out_root: Path, make_zip: bool) -> dict[str, Path
 
     for rel in SHARED_ITEMS + TARGET_SPECIFIC_ITEMS[target]:
         _copy_entry(CANONICAL_PLUGIN / rel, plugin_dst / rel)
+    for engine, entries in ENGINE_FILES.items():
+        for name in sorted(entries):
+            rel = Path('engines') / engine / name
+            source = CANONICAL_PLUGIN / rel
+            if not source.is_file() or source.is_symlink():
+                raise ValueError(f'Missing or linked runtime source: {rel}')
+            _copy_entry(source, plugin_dst / rel)
+    # 只分发构建脚本，不随导出执行它或复制本机依赖。
+    _copy_entry(REPO_ROOT / 'scripts/build_amflow_blade_macos.sh',
+                plugin_dst / 'scripts/build_amflow_blade_macos.sh')
 
     artifacts: dict[str, Path] = {"plugin_dir": plugin_dst}
 
@@ -186,12 +231,36 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
         if (plugin_dir / forbidden).exists():
             errors.append(f"[{target}] Forbidden path present in bundle: {forbidden}")
 
-    required_common = ["README.md", "LICENSE", "assets/icon.png", "skills"]
+    required_common = ["README.md", "LICENSE", "assets/icon.png", "skills",
+                       "scripts/build_amflow_blade_macos.sh", "skills/feynall-run/scripts/masters.py",
+                       "skills/feynall-run/scripts/masters.wl"]
     required_by_target = {
         "antigravity": ["plugin.json", "mcp_config.json", "rules/AGENTS.md"],
         "codex": ["plugin.json", "mcp.json", ".codex-plugin/plugin.json", ".mcp.json"],
         "claude": [".claude-plugin/plugin.json", ".mcp.json", "agents/convention-auditor.md"],
     }
+
+    # Every target must carry the exact source-only MIT engine inventories for
+    # both AMFlow and SubTropica, with no platform binaries, no CC BY-NC-SA
+    # library-bundled data, and no machine-specific paths leaked from local installs.
+    for engine_name, expected_files in ENGINE_FILES.items():
+        engine_root = plugin_dir / "engines" / engine_name
+        actual_files = (
+            {p.relative_to(engine_root).as_posix() for p in _bundle_files(engine_root)}
+            if engine_root.exists()
+            else set()
+        )
+        for rel in sorted(expected_files - actual_files):
+            errors.append(f"[{target}] Missing engine path: engines/{engine_name}/{rel}")
+        for rel in sorted(actual_files - expected_files):
+            errors.append(f"[{target}] Unexpected engine path: engines/{engine_name}/{rel}")
+        for path in _bundle_files(engine_root) if engine_root.exists() else []:
+            if path.name in ENGINE_BINARY_NAMES or path.suffix.lower() in ENGINE_BINARY_SUFFIXES:
+                errors.append(f"[{target}] Engine binary must not be exported: {path.relative_to(plugin_dir)}")
+            if _contains_private_path(path):
+                errors.append(f"[{target}] Private path marker in engine file: {path.relative_to(plugin_dir)}")
+    if (plugin_dir / "engines" / "subtropica" / "library-bundled").exists():
+        errors.append(f"[{target}] CC BY-NC-SA library-bundled data must not be exported")
 
     for rel in required_common + required_by_target[target]:
         if not (plugin_dir / rel).exists():

@@ -53,6 +53,13 @@ def _find_polymake_bin() -> str | None:
 
 # Extracts `open(FH, '>', "<output_path>")` from SubTropica.wl-generated polymake scripts
 _OUTPUT_OPEN_RE = re.compile(r"""open\s*\(\s*\w+\s*,\s*['"]>['"]\s*,\s*["']([^"']+)["']\s*\)""")
+_CACHE_VERSION = 3
+_GEOMETRY_SCRIPT_MARKERS = ("normal_fan", "MAXIMAL_CONES", "AFFINE_HULL", "$p-> FACETS", "$p->VERTICES")
+_GEOMETRY_PAYLOAD_RE = re.compile(r"\A\s*\{\"(.*?)\",\"(.*?)\",\"(.*?)\",\"(.*?)\"\}\s*\Z", re.DOTALL)
+_GEOMETRY_INT = r"[-+]?\d+"
+_GEOMETRY_NUM = r"[-+]?\d+(?:/[1-9]\d*)?"
+_GEOMETRY_MATRIX_ROW_RE = re.compile(rf"\s*{_GEOMETRY_NUM}(?:\s+{_GEOMETRY_NUM})*\s*")
+_GEOMETRY_CONE_ROW_RE = re.compile(rf"\s*\{{\s*{_GEOMETRY_INT}(?:\s+{_GEOMETRY_INT})*\s*\}}\s*")
 
 _POLYMAKE_WARM_WORKER_PL = r"""use application "polytope";
 use application "fan";
@@ -109,6 +116,39 @@ while (my $line = <STDIN>) {
     print($ok ? "OK\n" : "ERR:$err\n");
 }
 """
+
+
+def _valid_geometry_matrix(payload: str) -> bool:
+    """Accept polymake's newline-delimited integer matrix, including one-column rows."""
+    rows = [row for row in payload.splitlines() if row.strip()]
+    return bool(rows) and all(_GEOMETRY_MATRIX_ROW_RE.fullmatch(row) for row in rows)
+
+
+def _valid_geometry_cones(payload: str) -> bool:
+    """Accept polymake's newline-delimited set-of-indices representation."""
+    rows = [row for row in payload.splitlines() if row.strip()]
+    return bool(rows) and all(_GEOMETRY_CONE_ROW_RE.fullmatch(row) for row in rows)
+
+
+def validate_polymake_geometry_output(text: str) -> bool:
+    """Validate the exact four payloads emitted by SubTropica's polymake script."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    match = _GEOMETRY_PAYLOAD_RE.fullmatch(text)
+    if not match:
+        return False
+    facets, vertices, cones, affine_hull = match.groups()
+    return (
+        _valid_geometry_matrix(facets)
+        and _valid_geometry_matrix(vertices)
+        and _valid_geometry_cones(cones)
+        and (not affine_hull.strip() or _valid_geometry_matrix(affine_hull))
+    )
+
+
+def _is_geometry_script(script_text: str) -> bool:
+    """Only apply geometry-output validation to SubTropica polytope/fan scripts."""
+    return all(marker in script_text for marker in _GEOMETRY_SCRIPT_MARKERS)
 
 
 def normalize_polymake_script_for_cache(script_text: str) -> tuple[str, str | None]:
@@ -177,6 +217,11 @@ class TropicalFanCache:
                 """,
                 (script_hash, output_payload, float(compute_ms), now, script_hash),
             )
+            conn.commit()
+
+    def delete(self, script_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM tropical_fans WHERE script_hash = ?", (script_hash,))
             conn.commit()
 
     def stats(self) -> dict[str, Any]:
@@ -284,7 +329,7 @@ class _WarmPolymakeWorker:
 def _pool_cache_path(path: str | Path | None, backend: str) -> Path:
     # 旧缓存没有后端标识，不能证明其中的数据来自真实计算。
     base = Path(path) if path else resolve_data_dir() / "tropical_cache.sqlite"
-    return base.with_name(f"{base.stem}.v2.{backend}{base.suffix}")
+    return base.with_name(f"{base.stem}.v{_CACHE_VERSION}.{backend}{base.suffix}")
 
 
 class PolymakeWorkerPool:
@@ -353,12 +398,13 @@ class PolymakeWorkerPool:
 
         script_text = sp.read_text(encoding="utf-8", errors="replace")
         script_hash, output_path_str = normalize_polymake_script_for_cache(script_text)
+        is_geometry = _is_geometry_script(script_text)
         self.stats_counters["requests"] += 1
 
-        # 1. Layer-1 persistent tropical cache check
+        # Geometry cache entries are trusted only after validating all four SubTropica payloads.
         if use_cache and output_path_str:
             cached = self.cache.get(script_hash)
-            if cached is not None:
+            if cached is not None and (not is_geometry or validate_polymake_geometry_output(cached)):
                 out_p = Path(output_path_str)
                 out_p.parent.mkdir(parents=True, exist_ok=True)
                 out_p.write_text(cached, encoding="utf-8")
@@ -370,6 +416,10 @@ class PolymakeWorkerPool:
                     "output_path": output_path_str,
                     "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
                 }
+
+            # Never let an invalid/legacy geometry payload suppress a real worker run.
+            if cached is not None and is_geometry:
+                self.cache.delete(script_hash)
 
         # 2. Layer-2 warm worker execution
         if not self._started:
@@ -398,7 +448,19 @@ class PolymakeWorkerPool:
         if use_cache and output_path_str:
             out_p = Path(output_path_str)
             if out_p.is_file():
-                self.cache.put(script_hash, out_p.read_text(encoding="utf-8", errors="replace"), elapsed_ms)
+                payload = out_p.read_text(encoding="utf-8", errors="replace")
+                if not is_geometry or validate_polymake_geometry_output(payload):
+                    self.cache.put(script_hash, payload, elapsed_ms)
+                elif is_geometry:
+                    self.stats_counters["errors"] += 1
+                    return {
+                        "ok": False,
+                        "cache_hit": False,
+                        "script_hash": script_hash,
+                        "output_path": output_path_str,
+                        "error": "polymake geometry output failed SubTropica four-payload validation",
+                        "elapsed_ms": round(elapsed_ms, 3),
+                    }
 
         return {
             "ok": True,
@@ -557,7 +619,7 @@ class PolymakeDaemonServer:
             "running": self._server is not None,
             "transport": self.transport,
             "backend": self.pool.backend,
-            "cache_version": 2,
+            "cache_version": _CACHE_VERSION,
             "workers": self.pool.n_workers,
             "cache": self.pool.cache.stats(),
         }
@@ -924,7 +986,7 @@ def manage_daemon(
             try:
                 ping = _client_from_state(existing).ping()
                 requested = "polymake" if backend == "auto" else backend
-                if ping.get("backend") != requested or existing.get("cache_version") != 2:
+                if ping.get("backend") != requested or existing.get("cache_version") != _CACHE_VERSION:
                     raise RuntimeError("Incompatible polymake daemon; restart it before use")
                 return {"daemon": "polymake", "running": True, "already_running": True, **existing, "live": ping}
             except OSError:
@@ -1038,14 +1100,15 @@ def _cli_main(argv: list[str] | None = None) -> int:
         if script_arg and Path(ns.state_file).is_file():
             try:
                 st = json.loads(Path(ns.state_file).read_text(encoding="utf-8"))
-                if st.get("backend") != "polymake" or st.get("cache_version") != 2:
+                if st.get("backend") != "polymake" or st.get("cache_version") != _CACHE_VERSION:
                     raise RuntimeError("Refusing simulated or legacy polymake daemon")
                 res = _client_from_state(st).eval_script(script_arg)
                 if res.get("ok"):
                     return 0
             except Exception:
                 pass
-        # Transparent fallback to direct polymake binary if daemon isn't running or non-script args passed
+        # Transparent fallback to direct polymake binary if daemon isn't running or non-script args passed.
+        # A failed cached script is retried directly; ordinary non-script invocations remain untouched.
         pm = _find_polymake_bin() or "polymake"
         return subprocess.run([pm, *raw_args], check=False).returncode
 

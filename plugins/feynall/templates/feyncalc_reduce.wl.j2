@@ -8,10 +8,15 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-Needs["FeynCalc`"];
+$LoadAddOns = {"FeynArts"};
+If[Quiet[Needs["FeynCalc`"], FrontEndObject::notavail] === $Failed, Exit[1]];
 
 Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
-        algAmp, mappedAmp, topos, gliList, gliTerms, summaryAssoc, loops, extMoms},
+        algAmp, mappedAmp, gliList, gliTerms, summaryAssoc, loops, extMoms,
+        text, aliases, fam, kin, props, sc, inverse, basis, vars, pairs, den, rules,
+        poly, terms, powers, rebuilt, scalar, fail, normalize, id, indexSums,
+        gliRoundTrip, exactOk, candAmp, candList, r},
+  fail[msg_] := (Print["[FeynALL][ERROR] ",msg]; Exit[1]);
   tStart = AbsoluteTime[];
 
   ampFile = {{ wl_str(amp_file_wl) }};
@@ -27,23 +32,59 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
     CreateDirectory[DirectoryName[outM], CreateIntermediateDirectories -> True]
   ];
 
-  (* Apply on-shell / forward / Mandelstam kinematic scalar products *)
-  {% if kinematics_wl %}
+  fam = ImportString[{{ family_json_wl | default('"{}"') }}, "RawJSON"];
+  id = "{{ family_id }}";
+  props = {{ wl_list(propagators_wl) }};
+  kin = {};
   {% if kinematics_wl is string %}
-  {{ kinematics_wl }}
+  {% if '->' in kinematics_wl %}
+  kin = Join[kin, Flatten[{ {{ kinematics_wl }} }]];
+  {% else %}
+  {{ kinematics_wl }};
+  {% endif %}
   {% else %}
   {% for krule in kinematics_wl %}
+  {% if '->' in krule %}
+  AppendTo[kin, {{ krule }}];
+  {% else %}
   {{ krule }};
+  {% endif %}
   {% endfor %}
   {% endif %}
-  {% endif %}
-
+  Do[
+    Switch[r,
+      Power[_Symbol, 2] -> _, ScalarProduct[r[[1, 1]], r[[1, 1]]] = r[[2]],
+      Times[_Symbol, _Symbol] -> _, ScalarProduct[r[[1, 1]], r[[1, 2]]] = r[[2]],
+      Times[_?NumberQ, _Symbol, _Symbol] -> _, ScalarProduct[r[[1, 2]], r[[1, 3]]] = r[[2]] / r[[1, 1]],
+      _, Null
+    ],
+    {r, kin}
+  ];
   Print["[FeynALL][Stage 3] Loading FeynArts amplitude: ", ampFile];
-  rawAmp = Get[ampFile];
+  (* Stage 2 uses standalone FeynArts; rename its symbols without patching any package files. *)
+  text = Import[ampFile,"Text"];
+  If[!StringQ[text], fail["Missing amplitude"]];
+  text = StringReplace[text, "\\\n" -> ""];
+  aliases = Select[Replace /. Options[FAPatch], StringStartsQ[Last[#],"FA"] &];
+  text = StringReplace[text, (RegularExpression["\\b"<>First[#]<>"\\b"] -> Last[#]) & /@ aliases];
+  rawAmp = ToExpression[text, InputForm, HoldComplete];
+  If[!MatchQ[rawAmp, HoldComplete[FeynArts`FAFeynAmpList[___][__FeynArts`FAFeynAmp]]],
+    fail["Invalid FeynAmpList"]];
+  rawAmp = ReleaseHold[rawAmp];
+  If[!MatchQ[rawAmp, FeynArts`FAFeynAmpList[___][__FeynArts`FAFeynAmp]] ||
+      !FreeQ[rawAmp,$Failed | $Aborted], fail["Invalid FeynAmpList"]];
+  rawAmp = rawAmp /. {{ wl_list(fa_rules_wl | default([])) }};
+  (* An isolated color sum is a multiplicity, not a dummy index contraction. *)
+  rawAmp = Map[Function[amp, Module[{body = amp[[3]]},
+    indexSums = Cases[body, FeynArts`SumOver[idx_, n_Integer, ___] /; Count[body,idx,Infinity] == 1 :> idx -> n, Infinity];
+    ReplacePart[amp, 3 -> (body /. FeynArts`SumOver[idx_, n_Integer, ___] /; MemberQ[First /@ indexSums,idx] :> n)]
+  ]],rawAmp];
 
   {tConvert, fcAmp} = AbsoluteTiming[
     FCFAConvert[
       rawAmp,
+      IncomingMomenta -> {{ wl_list(incoming_momenta | default([])) }},
+      OutgoingMomenta -> {{ wl_list(outgoing_momenta | default([])) }},
       LoopMomenta -> loops,
       ChangeDimension -> D,
       UndoChiralSplittings -> True,
@@ -52,6 +93,8 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
     ]
   ];
 
+  If[!FreeQ[fcAmp, $Failed | $Aborted | _FCFAConvert | _FeynArts`FAFeynAmp | _FeynArts`FourMomentum] ||
+      (fcAmp =!= 0 && FreeQ[fcAmp, _FeynAmpDenominator]), fail["FCFAConvert failed"]];
   Print["[FeynALL][Stage 3] Running Dirac, Lorentz, and SU(N) color algebra..."];
   {tAlg, algAmp} = AbsoluteTiming[
     Module[{expr = fcAmp},
@@ -61,43 +104,107 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
       expr = SUNSimplify[expr, SUNNToCACF -> True];
       expr = DiracSimplify[expr, DiracSubstitute67 -> True];
       expr = Contract[expr];
-      expr = FCLoopIsolate[expr, loops, Head -> feynallLoopHead];
+      If[!FreeQ[expr, $Failed | $Aborted | _DiracTrace | _DiracGamma | _DiracSimplify | _SUNSimplify |
+          _Contract | _SUNIndex | _SUNFIndex | _Polarization | _Spinor], fail["Incomplete projection or algebra"]];
       expr
     ]
   ];
 
-  Print["[FeynALL][Stage 3] Partial-fractioning & mapping to family {{ family_id }}..."];
-  {tMap, {mappedAmp, topos, gliList}} = AbsoluteTiming[
-    Module[{expr, found, glis, families},
-      expr = algAmp /. feynallLoopHead[x_] :> ApartFF[ToSFAD[x], loops];
-      found = FCLoopFindTopologies[expr, loops];
-      If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
-        Print["[FeynALL][ERROR] No valid loop topologies"]; Exit[1]];
-      families = Last[found];
-      expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
-      If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
-        expr = ApartFF[FCLoopFromGLI[expr, families], loops];
-        found = FCLoopFindTopologies[expr, loops];
-        If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
-          Print["[FeynALL][ERROR] Post-tensor-reduction topology mapping failed"]; Exit[1]];
-        families = Last[found];
-        expr = First[found] /. FCGV["GLIProduct"] -> Times;
+  Print["[FeynALL][Stage 3] Mapping to declared family {{ family_id }}..."];
+  tMap = First @ AbsoluteTiming[
+    scalar = algAmp;
+    gliRoundTrip = False;
+    If[TrueQ[Together[scalar] === 0],
+      mappedAmp = 0;
+      gliList = {};
+      gliRoundTrip = True;
+    ,
+      If[!FreeQ[scalar, _LorentzIndex],
+        scalar = Module[{expr, found, families},
+          found = FCLoopFindTopologies[ApartFF[ToSFAD[scalar],loops],loops];
+          If[!MatchQ[found,{_,{__FCTopology}}],fail["No tensor topologies"]];
+          families = Last[found];
+          expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
+          expr = Collect2[expr, _GLI];
+          If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
+            ApartFF[FCLoopFromGLI[expr, families], loops], FCLoopFromGLI[expr, families]]
+        ]
       ];
-      expr = Collect2[expr, _GLI];
-      glis = DeleteDuplicates[Cases[expr, _GLI, {0, Infinity}]];
-      If[!FreeQ[expr, $Failed | _FCLoopTensorReduce] || (expr =!= 0 && glis === {}),
-        Print["[FeynALL][ERROR] GLI reduction failed"]; Exit[1]];
-      {expr, families, glis}
-    ]
+      If[!FreeQ[scalar,_LorentzIndex | _FCLoopTensorReduce | _FCLoopFromGLI | _ApartFF | _GLI],
+        fail["Scalar projector required"]];
+      pairs = Join[Flatten[Table[loops[[i]] loops[[j]],{i,Length[loops]},{j,i,Length[loops]}]],
+                   Flatten[Outer[Times,loops,extMoms]]];
+      vars = Table[Unique["sp"],Length[pairs]];
+      rules = Thread[pairs -> vars];
+      normalize[x_] := Expand[x] /. rules /. kin;
+      sc = ExpandScalarProduct[FeynAmpDenominatorExplicit[scalar]] /.
+        Pair[Momentum[u_,D],Momentum[v_,D]] :> normalize[u v];
+      If[!FreeQ[sc, _Pair | _Momentum | _FeynAmpDenominator | _FeynAmpDenominatorExplicit | _ExpandScalarProduct | Alternatives @@ loops],
+        fail["Unmapped scalar product"]];
+      exactOk = False;
+      (* Fast exact path: invert a complete ordered propagator basis and prove algebraic round-trip. *)
+      If[Length[props] == Length[pairs] && DuplicateFreeQ[pairs],
+        den = Table[Unique["den"],Length[props]];
+        basis = normalize /@ props;
+        If[FreeQ[basis, Alternatives @@ loops],
+          inverse = Solve[Thread[basis == den],vars];
+          If[MatchQ[inverse,{ {__Rule} }] && Length[First[inverse]] == Length[vars],
+            poly = Expand[Cancel[sc /. First[inverse]]];
+            terms = If[Head[poly] === Plus, List @@ poly, {poly}];
+            powers[x_] := Exponent[x,#]& /@ den;
+            candAmp = Catch[Total[Function[t, If[TrueQ[t === 0], 0, Module[{a=powers[t], c},
+              c = Cancel[t / Times @@ (den^a)];
+              If[!VectorQ[a,IntegerQ] || !FreeQ[c,Alternatives @@ den], Throw[$Failed]];
+              c GLI[id,-a]
+            ]]] /@ terms]];
+            If[candAmp =!= $Failed,
+              candAmp = Collect2[candAmp, _GLI, Factor];
+              candList = DeleteDuplicates[Cases[candAmp, _GLI, {0,Infinity}]];
+              rebuilt = candAmp /. GLI[id,a_List] :> Times @@ (basis^(-a));
+              If[candList =!= {} && Together[sc - rebuilt] === 0,
+                mappedAmp = candAmp;
+                gliList = candList;
+                gliRoundTrip = True;
+                exactOk = True;
+              ];
+            ];
+          ];
+        ];
+      ];
+      (* General fallback: handle subtopologies, dependent external legs, or shifted loop routings via FeynCalc topologies. *)
+      If[!exactOk,
+        Module[{found, families, expr},
+          found = FCLoopFindTopologies[ApartFF[ToSFAD[scalar], loops], loops];
+          If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+            fail["Topology mapping failed"]];
+          families = Last[found];
+          expr = FCLoopTensorReduce[First[found], families] /. FCGV["GLIProduct"] -> Times;
+          If[!FreeQ[expr /. _GLI -> 1, Alternatives @@ loops],
+            expr = ApartFF[FCLoopFromGLI[expr, families], loops];
+            found = FCLoopFindTopologies[expr, loops];
+            If[!MatchQ[found, {_, {__FCTopology}}] || !TrueQ[FCLoopValidTopologyQ[Last[found]]],
+              fail["Post-tensor-reduction topology mapping failed"]];
+            families = Last[found];
+            expr = First[found] /. FCGV["GLIProduct"] -> Times;
+          ];
+          mappedAmp = Collect2[expr, _GLI, Factor];
+          gliList = DeleteDuplicates[Cases[mappedAmp, _GLI, {0, Infinity}]];
+          If[!FreeQ[mappedAmp, $Failed | $Aborted | _FCLoopTensorReduce | _FCLoopFindTopologies] || gliList === {},
+            fail["GLI reduction failed"]];
+          rebuilt = ExpandScalarProduct[FeynAmpDenominatorExplicit[FCLoopFromGLI[mappedAmp, families]]] /.
+            Pair[Momentum[u_, D], Momentum[v_, D]] :> normalize[u v];
+          gliRoundTrip = TrueQ[Together[sc - rebuilt] === 0];
+        ];
+      ];
+    ];
   ];
-
-  Put[mappedAmp, outM];
+  If[Put[mappedAmp,outM] === $Failed,fail["Cannot write GLI output"]];
 
   gliTerms = Table[
     <|
       "topology_id" -> ToString[First[g]],
       "indices" -> g[[2]],
-      "coeff_wl" -> ToString[Coefficient[mappedAmp, g], InputForm]
+      "coeff_wl" -> ToString[Coefficient[mappedAmp, g] /. {D -> Global`d, SMP["g_s"] -> Global`gs}, InputForm]
     |>,
     {g, gliList}
   ];
@@ -108,7 +215,11 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
     "family_id" -> "{{ family_id }}",
     "loops" -> (ToString[#, InputForm] & /@ loops),
     "external_momenta" -> (ToString[#, InputForm] & /@ extMoms),
-    "topologies_wl" -> (ToString[#, InputForm] & /@ topos),
+    "diagram_label" -> {{ diagram_label_wl | default('"amplitude"') }},
+    "stripped_prefactor_wl" -> "1",
+    "qft_to_target_measure_wl" -> {{ measure_wl | default('"1"') }},
+    "families" -> {Append[fam, "amplitude_terms" -> gliTerms]},
+    "gli_round_trip" -> gliRoundTrip,
     "n_gli_terms" -> Length[gliTerms],
     "amplitude_terms" -> gliTerms,
     "amplitude_wl_file" -> outM,
@@ -120,6 +231,6 @@ Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
     |>
   |>;
 
-  Export[outJson, summaryAssoc, "JSON"];
+  If[Export[outJson, summaryAssoc, "RawJSON"] === $Failed,fail["Cannot write family"]];
   Print["[FeynALL][Stage 3] Done in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

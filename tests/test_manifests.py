@@ -300,6 +300,53 @@ def test_all_eight_skills_portable_and_complete():
             assert (sdir / ref_rel).is_file(), f"{skill_name}: missing referenced file {ref_rel}"
 
 
+def test_amflow_bundle_is_source_only_and_path_neutral():
+    root = PLUGIN_ROOT / "engines" / "amflow"
+    assert (root / "AMFlow.m").is_file()
+    assert (root / "diffeq_solver" / "DESolver.m").is_file()
+    assert not (root / "DESolver.m").exists()
+    assert not (root / "desolver").exists()
+    assert not (root / "diffeq_solver" / "desolver").exists()
+
+    patch = _load_json(root / "PATCH_VERSION.json")
+    assert patch["upstream_version"] == "2.0"
+    assert patch["upstream_license"] == "MIT"
+    assert patch["solver_source"] == "diffeq_solver/DESolver.m"
+    assert patch["default_solver"] == "MMA"
+    assert patch["binary_policy"] == "not distributed; optional local build only"
+
+    amflow = (root / "AMFlow.m").read_text(encoding="utf-8")
+    assert '$PackageInfo = {"2.0", "10-July-2026"};' in amflow
+    assert '"DESolver" -> "MMA"' in amflow
+    assert "@pku.edu.cn" not in amflow
+
+    private_markers = ("/Users/", "/data/home/", "xiao-liu/", "xiao6@", "\\\\wsl.localhost\\")
+    for path in root.rglob("*"):
+        if path.is_file() and path.suffix in {".m", ".md", ".json"}:
+            data = path.read_text(encoding="utf-8")
+            assert not any(marker in data for marker in private_markers), path
+
+    expected = {
+        "AMFlow.m",
+        "diffeq_solver/DESolver.m",
+        "LICENSE.md",
+        "PATCH_VERSION.json",
+        "README.md",
+        "README-upstream.md",
+        "ibp_interface/Blade/install.m",
+        "ibp_interface/Blade/interface.m",
+        "ibp_interface/FIRE+LiteRed/install.m",
+        "ibp_interface/FIRE+LiteRed/interface.m",
+        "ibp_interface/FiniteFlow+LiteRed/install.m",
+        "ibp_interface/FiniteFlow+LiteRed/interface.m",
+        "ibp_interface/FiniteFlow+LiteRed/sup.m",
+        "ibp_interface/Kira/install.m",
+        "ibp_interface/Kira/interface.m",
+    }
+    actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    assert actual == expected
+
+
 def test_export_plugin_converter_end_to_end(tmp_path: Path):
     out_dir = tmp_path / "dist"
     proc = subprocess.run(
@@ -364,6 +411,16 @@ def test_export_plugin_converter_end_to_end(tmp_path: Path):
         assert not any(n.startswith("feynall/bin/") for n in names)
         assert not any(n.startswith("feynall/rules/") for n in names)
         assert "feynall/mcp_config.json" not in names
+
+    scripts = PLUGIN_ROOT / "skills/feynall-run/scripts"
+    sources = {"feynall/" + p.relative_to(PLUGIN_ROOT).as_posix() for p in scripts.rglob("*")
+               if p.suffix in {".py", ".wl"}}
+    for archive in (agy_names, cdx_names, names):
+        contents = {n for n in archive if n.startswith("feynall/skills/feynall-run/scripts/")}
+        assert contents == sources
+        assert "feynall/skills/feynall-run/scripts/run.py" in contents
+        for case in ("mass", "vector", "higgs", "magnetic"):
+            assert any(n.startswith(f"feynall/skills/feynall-run/scripts/{case}/") for n in contents)
 
     # Test --print-global-antigravity-mcp output
     snip_proc = subprocess.run(

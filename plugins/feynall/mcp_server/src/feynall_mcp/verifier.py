@@ -35,6 +35,113 @@ _UNARY_OPS: dict[type[ast.unaryop], Any] = {
 }
 
 
+def _as_exact_int(val: Any) -> int | None:
+    """Return exact Python int if val represents a finite integer (int/mpf/mpc), else None."""
+    if isinstance(val, bool):
+        raise ExpressionSecurityError("Boolean literals are not permitted")
+    if isinstance(val, int):
+        return val
+    if isinstance(val, mpmath.mpc):
+        if val.imag != 0:
+            return None
+        val = val.real
+    if isinstance(val, mpmath.mpf):
+        if not mpmath.isfinite(val):
+            return None
+        i = int(val)
+        if val == i:
+            return i
+    return None
+
+
+def _wl_psi(n: Any, z: Any) -> Any:
+    """Evaluate mpmath.psi(n, z) requiring an exact non-negative integer order n."""
+    n_int = _as_exact_int(n)
+    if n_int is None or n_int < 0:
+        raise ValueError(f"PolyGamma/psi order n must be a non-negative integer, got {n!r}")
+    return mpmath.psi(n_int, z)
+
+
+def _wl_polygamma(*args: Any) -> Any:
+    """Evaluate Wolfram PolyGamma[z] = psi(0, z) or PolyGamma[n, z] = psi(n, z)."""
+    if len(args) == 1:
+        return mpmath.psi(0, args[0])
+    if len(args) == 2:
+        return _wl_psi(args[0], args[1])
+    raise TypeError(f"PolyGamma expects 1 or 2 arguments, got {len(args)}")
+
+
+def _wl_harmonic(*args: Any) -> Any:
+    """Evaluate Wolfram HarmonicNumber[n] or generalized HarmonicNumber[n, r] in arbitrary precision."""
+    if len(args) == 1:
+        return mpmath.harmonic(args[0])
+    if len(args) == 2:
+        n, r = args
+        if r == 1:
+            return mpmath.harmonic(n)
+        n_int = _as_exact_int(n)
+        if n_int is not None and 0 <= n_int <= 1024:
+            if n_int == 0:
+                return mpmath.mpf(0)
+            with mpmath.extradps(15):
+                return mpmath.fsum(mpmath.power(k, -r) for k in range(1, n_int + 1))
+        with mpmath.extradps(15):
+            return mpmath.zeta(r) - mpmath.zeta(r, n + 1)
+    raise TypeError(f"HarmonicNumber expects 1 or 2 arguments, got {len(args)}")
+
+
+def _wl_gamma(*args: Any) -> Any:
+    """Evaluate Wolfram Gamma[z], upper incomplete Gamma[a, z], or generalized Gamma[a, z0, z1]."""
+    if len(args) == 1:
+        return mpmath.gamma(args[0])
+    if len(args) == 2:
+        return mpmath.gammainc(args[0], args[1])
+    if len(args) == 3:
+        return mpmath.gammainc(args[0], args[1], args[2])
+    raise TypeError(f"Gamma expects 1 to 3 arguments, got {len(args)}")
+
+
+def _wl_beta(*args: Any) -> Any:
+    """Evaluate Wolfram Beta[a, b], incomplete Beta[z, a, b], or generalized Beta[z0, z1, a, b]."""
+    if len(args) == 2:
+        return mpmath.beta(args[0], args[1])
+    if len(args) == 3:
+        z, a, b = args
+        return mpmath.betainc(a, b, 0, z)
+    if len(args) == 4:
+        z0, z1, a, b = args
+        return mpmath.betainc(a, b, z0, z1)
+    raise TypeError(f"Beta expects 2 to 4 arguments, got {len(args)}")
+
+
+def _wl_atan2(y: Any, x: Any) -> Any:
+    """Evaluate mpmath.atan2(y, x), unwrapping zero-imaginary mpc values from symbol evaluation."""
+    if isinstance(y, mpmath.mpc) and y.imag == 0:
+        y = y.real
+    if isinstance(x, mpmath.mpc) and x.imag == 0:
+        x = x.real
+    return mpmath.atan2(y, x)
+
+
+def _split_top_level_args(arg_str: str) -> list[str]:
+    """Split a comma-separated argument string at nesting depth 0 (respecting [], (), {})."""
+    args: list[str] = []
+    depth = 0
+    start = 0
+    for idx, ch in enumerate(arg_str):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            args.append(arg_str[start:idx].strip())
+            start = idx + 1
+    tail = arg_str[start:].strip()
+    if tail or args:
+        args.append(tail)
+    return args
+
+
 def _build_safe_env(symbols: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Build whitelisted mpmath constants and functions for AST evaluation."""
     consts: dict[str, Any] = {
@@ -44,6 +151,8 @@ def _build_safe_env(symbols: Mapping[str, Any] | None = None) -> tuple[dict[str,
         "EulerGamma": mpmath.euler,
         "catalan": mpmath.catalan,
         "Catalan": mpmath.catalan,
+        "glaisher": mpmath.glaisher,
+        "Glaisher": mpmath.glaisher,
         "e": mpmath.e,
         "j": mpmath.mpc(0, 1),
         "I": mpmath.mpc(0, 1),
@@ -66,23 +175,48 @@ def _build_safe_env(symbols: Mapping[str, Any] | None = None) -> tuple[dict[str,
         "log": mpmath.log,
         "ln": mpmath.log,
         "Log": mpmath.log,
+        "loggamma": mpmath.loggamma,
+        "LogGamma": mpmath.loggamma,
         "exp": mpmath.exp,
         "Exp": mpmath.exp,
         "sqrt": mpmath.sqrt,
         "Sqrt": mpmath.sqrt,
         "polylog": mpmath.polylog,
         "PolyLog": mpmath.polylog,
-        "gamma": mpmath.gamma,
-        "Gamma": mpmath.gamma,
+        "psi": _wl_psi,
+        "digamma": mpmath.digamma,
+        "polygamma": _wl_polygamma,
+        "PolyGamma": _wl_polygamma,
+        "harmonic": _wl_harmonic,
+        "HarmonicNumber": _wl_harmonic,
+        "gamma": _wl_gamma,
+        "Gamma": _wl_gamma,
+        "beta": _wl_beta,
+        "Beta": _wl_beta,
         "sin": mpmath.sin,
         "cos": mpmath.cos,
         "tan": mpmath.tan,
+        "cot": mpmath.cot,
+        "sec": mpmath.sec,
+        "csc": mpmath.csc,
         "atan": mpmath.atan,
+        "atan2": _wl_atan2,
         "asin": mpmath.asin,
         "acos": mpmath.acos,
+        "sinh": mpmath.sinh,
+        "cosh": mpmath.cosh,
+        "tanh": mpmath.tanh,
+        "asinh": mpmath.asinh,
+        "acosh": mpmath.acosh,
+        "atanh": mpmath.atanh,
         "abs": abs,
+        "arg": mpmath.arg,
+        "conj": mpmath.conj,
         "re": mpmath.re,
         "im": mpmath.im,
+        "factorial": mpmath.factorial,
+        "binomial": mpmath.binomial,
+        "rf": mpmath.rf,
         "mpf": mpmath.mpf,
         "mpc": mpmath.mpc,
     }
@@ -92,35 +226,61 @@ def _build_safe_env(symbols: Mapping[str, Any] | None = None) -> tuple[dict[str,
 _WL_FUNC_MAP = {
     "Zeta": "zeta",
     "Log": "log",
+    "LogGamma": "loggamma",
     "Sqrt": "sqrt",
     "PolyLog": "polylog",
+    "PolyGamma": "psi",
+    "HarmonicNumber": "harmonic",
     "Exp": "exp",
     "Sin": "sin",
     "Cos": "cos",
     "Tan": "tan",
+    "Cot": "cot",
+    "Sec": "sec",
+    "Csc": "csc",
     "ArcSin": "asin",
     "ArcCos": "acos",
+    "ArcTan": "atan",
+    "Sinh": "sinh",
+    "Cosh": "cosh",
+    "Tanh": "tanh",
+    "ArcSinh": "asinh",
+    "ArcCosh": "acosh",
+    "ArcTanh": "atanh",
     "Abs": "abs",
+    "Arg": "arg",
+    "Conjugate": "conj",
     "Re": "re",
     "Im": "im",
     "Gamma": "gamma",
+    "Beta": "beta",
+    "Factorial": "factorial",
+    "Binomial": "binomial",
+    "Pochhammer": "rf",
 }
+
+_WL_FUNC_PATTERN = re.compile(
+    r"(?<![.\w])(" + "|".join(sorted(_WL_FUNC_MAP.keys(), key=len, reverse=True)) + r")\["
+)
 
 
 def normalize_wolfram_to_mpmath(expr: str) -> str:
     """Translate safe Mathematica InputForm math notation to Python/mpmath syntax before AST validation.
 
     Handles `^` -> `**`, `Pi` -> `pi`, `EulerGamma` -> `euler`, `Catalan` -> `catalan`,
-    standalone `I` -> `j`, and standard WL math functions `Zeta[3]` -> `zeta(3)`,
-    `PolyLog[2, 1/2]` -> `polylog(2, 1/2)`, `Log[x]` -> `log(x)`, `Sqrt[x]` -> `sqrt(x)`.
+    `Glaisher` -> `glaisher`, standalone `I` -> `j`, and whitelisted WL math functions such as
+    `Zeta[3]` -> `zeta(3)`, `Zeta[s, a]` -> `zeta(s, a)`, `PolyLog[2, 1/2]` -> `polylog(2, 1/2)`,
+    `PolyGamma[z]` -> `psi(0, z)`, `PolyGamma[n, z]` -> `psi(n, z)`,
+    `HarmonicNumber[n]` -> `harmonic(n)`, `HarmonicNumber[n, r]` -> `harmonic(n, r)`,
+    `Gamma[z]` -> `gamma(z)`, `LogGamma[z]` -> `loggamma(z)`, `Beta[a, b]` -> `beta(a, b)`,
+    `Log[x]` -> `log(x)`, and `Sqrt[x]` -> `sqrt(x)`.
     """
     s = expr.strip()
     if not s:
         return s
-    # Replace WL function calls Name[...] -> name(...) (handles nested brackets iteratively)
-    func_pattern = re.compile(r"\b(" + "|".join(_WL_FUNC_MAP.keys()) + r")\[")
+    # Replace whitelisted WL function calls Name[...] -> name(...) (handles nested brackets iteratively)
     while True:
-        m = func_pattern.search(s)
+        m = _WL_FUNC_PATTERN.search(s)
         if not m:
             break
         start = m.start()
@@ -137,17 +297,41 @@ def normalize_wolfram_to_mpmath(expr: str) -> str:
                     break
         if close_idx == -1:
             break
-        py_name = _WL_FUNC_MAP[m.group(1)]
+        wl_name = m.group(1)
         inner = s[open_idx + 1 : close_idx]
-        s = s[:start] + f"{py_name}({inner})" + s[close_idx + 1 :]
+        if wl_name == "PolyGamma":
+            args = _split_top_level_args(inner)
+            if len(args) == 1 and args[0]:
+                replacement = f"psi(0, {args[0]})"
+            elif len(args) == 2 and all(args):
+                replacement = f"psi({args[0]}, {args[1]})"
+            else:
+                replacement = f"psi({inner})"
+        elif wl_name == "ArcTan":
+            args = _split_top_level_args(inner)
+            if len(args) == 2 and all(args):
+                replacement = f"atan2({args[1]}, {args[0]})"
+            else:
+                replacement = f"atan({inner})"
+        elif wl_name == "Log":
+            args = _split_top_level_args(inner)
+            if len(args) == 2 and all(args):
+                replacement = f"log({args[1]}, {args[0]})"
+            else:
+                replacement = f"log({inner})"
+        else:
+            py_name = _WL_FUNC_MAP[wl_name]
+            replacement = f"{py_name}({inner})"
+        s = s[:start] + replacement + s[close_idx + 1 :]
 
     # Replace ^ with ** for exponentiation
     s = s.replace("^", "**")
-    # Replace standard WL constants as standalone identifiers
-    s = re.sub(r"\bPi\b", "pi", s)
-    s = re.sub(r"\bEulerGamma\b", "euler", s)
-    s = re.sub(r"\bCatalan\b", "catalan", s)
-    s = re.sub(r"\bI\b", "j", s)
+    # Replace standard WL constants as standalone identifiers (never attribute accesses like obj.Pi)
+    s = re.sub(r"(?<![.\w])Pi\b", "pi", s)
+    s = re.sub(r"(?<![.\w])EulerGamma\b", "euler", s)
+    s = re.sub(r"(?<![.\w])Catalan\b", "catalan", s)
+    s = re.sub(r"(?<![.\w])Glaisher\b", "glaisher", s)
+    s = re.sub(r"(?<![.\w])I\b", "j", s)
     return s
 
 
@@ -204,7 +388,10 @@ def eval_mpmath_expr(
                 op_fn = _UNARY_OPS.get(type(node.op))
                 if op_fn is None:
                     raise ExpressionSecurityError(f"Disallowed unary operator: {type(node.op).__name__}")
-                return op_fn(_eval_node(node.operand))
+                operand = _eval_node(node.operand)
+                if isinstance(operand, str):
+                    raise ExpressionSecurityError("String operands are not allowed in unary operations")
+                return op_fn(operand)
             if isinstance(node, ast.BinOp):
                 op_fn = _BIN_OPS.get(type(node.op))
                 if op_fn is None:
@@ -222,6 +409,10 @@ def eval_mpmath_expr(
                 if node.keywords:
                     raise ExpressionSecurityError("Keyword arguments are not permitted in math expressions")
                 args = [_eval_node(a) for a in node.args]
+                if node.func.id not in {"mpf", "mpc"} and any(isinstance(a, str) for a in args):
+                    raise ExpressionSecurityError(
+                        f"String arguments are only permitted in mpf()/mpc(), not {node.func.id}()"
+                    )
                 return funcs[node.func.id](*args)
             raise ExpressionSecurityError(f"Disallowed AST node: {type(node).__name__}")
 

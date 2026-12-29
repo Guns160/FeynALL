@@ -5,6 +5,7 @@ read-only local SubTropica library index (strictly honoring LICENSE-DATA).
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import itertools
 import json
@@ -1077,6 +1078,74 @@ def canonicalize_family_integrals(
 # ---------------------------------------------------------------------------
 
 
+def _wl_laurent_order(text: str) -> int | None:
+    """仅识别显式 Laurent 多项式；未知表达式不凭标签认定已算到高阶。"""
+    from feynall_mcp.verifier import normalize_wolfram_to_mpmath
+
+    allowed_funcs = {
+        "log", "zeta", "polylog", "gamma", "loggamma", "beta", "sqrt", "exp",
+        "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "atan2",
+        "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+        "abs", "arg", "conj", "re", "im",
+        "psi", "digamma", "polygamma", "harmonic", "harmonicnumber",
+        "factorial", "binomial", "rf",
+        "hlog", "g", "mzv",
+    }
+
+    def degree(node: ast.AST) -> tuple[int, int]:
+        if isinstance(node, ast.Name) and node.id == "eps":
+            return 1, 1
+        if isinstance(node, ast.Name):
+            if node.id in {"Indeterminate", "Infinity", "Null", "ComplexInfinity"}:
+                raise ValueError
+            return 0, 0
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float, complex):
+            return 0, 0
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            if all(degree(el) == (0, 0) for el in node.elts):
+                return 0, 0
+            raise ValueError
+        if isinstance(node, ast.Dict) and not node.keys:
+            return 0, 0
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id.lower() not in allowed_funcs:
+                raise ValueError
+            if all(degree(arg) == (0, 0) for arg in node.args):
+                return 0, 0
+            raise ValueError
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            if node.value.id.lower() not in allowed_funcs:
+                raise ValueError
+            if degree(node.slice) == (0, 0):
+                return 0, 0
+            raise ValueError
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            return degree(node.operand)
+        if not isinstance(node, ast.BinOp):
+            raise ValueError
+        a, b = degree(node.left)
+        if isinstance(node.op, ast.Pow):
+            power = ast.literal_eval(node.right)
+            if type(power) is not int or (power < 0 and a != b):
+                raise ValueError
+            return a * power, b * power
+        c, d = degree(node.right)
+        if isinstance(node.op, (ast.Add, ast.Sub)):
+            return min(a, c), max(b, d)
+        if isinstance(node.op, ast.Mult):
+            return a + c, b + d
+        if isinstance(node.op, ast.Div) and c == d:
+            return a - c, b - d
+        raise ValueError
+
+    try:
+        cleaned = re.sub(r"\b(?:SubTropica|HyperIntica|Global)`", "", text)
+        expr = re.sub(r"(?<=[\w)])\s+(?=eps\b)", "*", normalize_wolfram_to_mpmath(cleaned))
+        return degree(ast.parse(expr, mode="eval").body)[1]
+    except (ValueError, SyntaxError, RecursionError):
+        return None
+
+
 class MICacheStore:
     """O(1) persistent SQLite cache of verified analytic & numeric master integrals keyed by pak_integral_hash."""
 
@@ -1092,10 +1161,11 @@ class MICacheStore:
         return conn
 
     def _init_schema(self) -> None:
+        # 旧表会混合不同阶次的表达式、标签和验证信息。保留它，但不再复用其结果。
         with self._connect() as conn:
             conn.execute(
                 """
-                CREATE TABLE IF NOT EXISTS master_integrals (
+                CREATE TABLE IF NOT EXISTS master_integrals_v2 (
                     pak_integral_hash TEXT PRIMARY KEY,
                     pak_sector_hash TEXT NOT NULL,
                     family_id TEXT,
@@ -1114,27 +1184,55 @@ class MICacheStore:
                 )
                 """
             )
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_mi_sector ON master_integrals(pak_sector_hash)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_mi_sector_v2 ON master_integrals_v2(pak_sector_hash)")
             conn.commit()
 
     def store(self, entry: dict[str, Any]) -> dict[str, Any]:
+        if not any(entry.get(key) for key in ("analytic_wl", "analytic_mpmath", "numeric_points")):
+            raise ValueError("Missing master integral payload")
+        order = entry.get("eps_order", 0)
+        if type(order) is not int:
+            raise ValueError("eps_order must be an integer")
+        wl_actual: int | None = None
+        if entry.get("analytic_wl"):
+            expression = entry["analytic_wl"]
+            if not isinstance(expression, str) or not expression.strip():
+                raise ValueError("Empty analytic_wl")
+            wl_actual = _wl_laurent_order(expression)
+            if wl_actual is None:
+                raise ValueError("Cannot establish explicit Laurent order for analytic_wl")
+        coefficients = entry.get("analytic_mpmath")
+        if coefficients:
+            if not isinstance(coefficients, dict) or any(v is None or not str(v).strip() for v in coefficients.values()):
+                raise ValueError("Expected a nonempty Laurent coefficient mapping")
+            order = min(order, max(map(int, coefficients)))
+        elif wl_actual is not None:
+            order = min(order, wl_actual)
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
-            conn.execute(
+            cursor = conn.execute(
                 """
-                INSERT INTO master_integrals (
+                INSERT INTO master_integrals_v2 (
                     pak_integral_hash, pak_sector_hash, family_id, indices_json, conventions_key,
                     eps_order, analytic_wl, analytic_mpmath_json, numeric_points_json,
                     verified_digits, timing_sec_original, source, provenance_sha256, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(pak_integral_hash) DO UPDATE SET
-                    eps_order = MAX(master_integrals.eps_order, excluded.eps_order),
-                    analytic_wl = COALESCE(excluded.analytic_wl, master_integrals.analytic_wl),
-                    analytic_mpmath_json = COALESCE(excluded.analytic_mpmath_json, master_integrals.analytic_mpmath_json),
-                    numeric_points_json = COALESCE(excluded.numeric_points_json, master_integrals.numeric_points_json),
-                    verified_digits = COALESCE(excluded.verified_digits, master_integrals.verified_digits),
-                    timing_sec_original = COALESCE(excluded.timing_sec_original, master_integrals.timing_sec_original),
-                    provenance_sha256 = COALESCE(excluded.provenance_sha256, master_integrals.provenance_sha256)
+                    pak_sector_hash = excluded.pak_sector_hash,
+                    family_id = excluded.family_id,
+                    indices_json = excluded.indices_json,
+                    conventions_key = excluded.conventions_key,
+                    eps_order = excluded.eps_order,
+                    analytic_wl = excluded.analytic_wl,
+                    analytic_mpmath_json = excluded.analytic_mpmath_json,
+                    numeric_points_json = excluded.numeric_points_json,
+                    verified_digits = excluded.verified_digits,
+                    timing_sec_original = excluded.timing_sec_original,
+                    source = excluded.source,
+                    provenance_sha256 = excluded.provenance_sha256,
+                    created_at = excluded.created_at
+                WHERE excluded.eps_order >= master_integrals_v2.eps_order
+                AND excluded.conventions_key = master_integrals_v2.conventions_key
                 """,
                 (
                     entry["pak_integral_hash"],
@@ -1142,7 +1240,7 @@ class MICacheStore:
                     entry.get("family_id", ""),
                     json.dumps(entry.get("indices", [])),
                     entry.get("conventions_key", "metric=+---|d=4-2*eps|measure=msbar"),
-                    int(entry.get("eps_order", 0)),
+                    order,
                     entry.get("analytic_wl"),
                     json.dumps(entry["analytic_mpmath"]) if entry.get("analytic_mpmath") is not None else None,
                     json.dumps(entry["numeric_points"]) if entry.get("numeric_points") is not None else None,
@@ -1154,7 +1252,7 @@ class MICacheStore:
                 ),
             )
             conn.commit()
-        return {"stored": True, "pak_integral_hash": entry["pak_integral_hash"], "db_path": normalize_posix_path(self.db_path)}
+        return {"stored": cursor.rowcount == 1, "pak_integral_hash": entry["pak_integral_hash"], "db_path": normalize_posix_path(self.db_path)}
 
     def lookup(self, pak_hashes: Sequence[str], *, min_eps_order: int | None = None) -> dict[str, dict[str, Any]]:
         if not pak_hashes:
@@ -1163,7 +1261,7 @@ class MICacheStore:
         with self._connect() as conn:
             placeholders = ",".join("?" for _ in pak_hashes)
             rows = conn.execute(
-                f"SELECT * FROM master_integrals WHERE pak_integral_hash IN ({placeholders})",
+                f"SELECT * FROM master_integrals_v2 WHERE pak_integral_hash IN ({placeholders})",
                 tuple(pak_hashes),
             ).fetchall()
             for r in rows:
@@ -1175,7 +1273,7 @@ class MICacheStore:
                 rec["numeric_points"] = json.loads(rec.pop("numeric_points_json") or "null")
                 hits[rec["pak_integral_hash"]] = rec
                 conn.execute(
-                    "UPDATE master_integrals SET hit_count = hit_count + 1 WHERE pak_integral_hash = ?",
+                    "UPDATE master_integrals_v2 SET hit_count = hit_count + 1 WHERE pak_integral_hash = ?",
                     (rec["pak_integral_hash"],),
                 )
             conn.commit()
@@ -1184,7 +1282,7 @@ class MICacheStore:
     def stats(self) -> dict[str, Any]:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT COUNT(*) AS entries, COALESCE(SUM(hit_count), 0) AS total_hits FROM master_integrals"
+                "SELECT COUNT(*) AS entries, COALESCE(SUM(hit_count), 0) AS total_hits FROM master_integrals_v2"
             ).fetchone()
         return {
             "db_path": normalize_posix_path(self.db_path),

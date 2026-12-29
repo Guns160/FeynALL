@@ -8,46 +8,80 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
+bladeDir = {% if blade_dir_wl | default(None) %}{{ blade_dir_wl }}{% else %}Module[
+  {explicit = SelectFirst[
+     {Environment["FEYNALL_BLADE_DIR"], Environment["BLADE_PATH"], $BladePath},
+     StringQ[#] && StringTrim[#] =!= "" &, ""],
+   candidates},
+  If[explicit =!= "",
+    explicit,
+    candidates = DeleteDuplicates @ Join[
+      {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
+      Switch[$SystemID,
+        "MacOSX-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon"}]
+        },
+        "Linux-x86-64" | "Linux-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        _, {}
+      ],
+      If[$OperatingSystem === "Unix",
+        {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        {}
+      ]
+    ];
+    SelectFirst[
+      candidates,
+      Function[cand, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{cand, #}]] === File &]],
+      ""
+    ]
+  ]
+]{% endif %};
+If[bladeDir === "" || !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladeDir,#}]] === File &] ||
+   CheckAbort[Get[FileNameJoin[{ExpandFileName[bladeDir], "Blade.wl"}]], $Failed] === $Failed,
+   Print["[FeynALL][ERROR] Cannot load compiled Blade installation"]; Exit[1]];
+
+Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
         rules, summaryAssoc},
   tStart = AbsoluteTime[];
   outDir = {{ wl_str(output_dir_wl) }};
   If[!DirectoryQ[outDir], CreateDirectory[outDir, CreateIntermediateDirectories -> True]];
   SetDirectory[outDir];
 
-  bladeDir = Environment["BLADE_PATH"];
-  If[bladeDir === $Failed || !DirectoryQ[bladeDir],
-    bladeDir = If[ValueQ[$BladePath], $BladePath, "."];
-  ];
-  Get[FileNameJoin[{bladeDir, "Blade.wl"}]];
-
-  BLSetReducerOptions[
-    "NThread" -> {{ threads | default(4) }},
-    "IntegralOrdering" -> 1
-  ];
-
+  BLNthreads = {{ threads | default(1) }};
+  targets = Map[BL[{{ family_id }}, #] &, {{ wl_list(targets_wl) }}];
   Print["[FeynALL][Blade] Defining family {{ family_id }}..."];
-  {tSetup, Null} = AbsoluteTiming[
-    BLFamilyDefine[
-      {{ family_id }},
-      d,
+  tSetup = First @ AbsoluteTiming[
+    If[CheckAbort[BLFamilyDefine[
+      {{ family_id }}, d,
       {{ wl_list(propagators_wl) }},
       {{ wl_list(loops_wl) }},
       {{ wl_list(external_momenta_wl) }},
-      {},
+      {{ wl_list(conservation_wl | default([])) }},
       {{ wl_list(kinematics_wl) }},
-      {},
-      {}
-    ];
+      {% if top_sector_wl | default(None) %}{{ wl_list(top_sector_wl) }}{% else %}Map[Boole[Max[#] > 0] &, Transpose[Last /@ targets]]{% endif %},
+      {}{% if cut_wl | default(None) %}, {{ wl_list(cut_wl) }}{% elif blade_prescriptions_wl | default(None) %}, ConstantArray[0, Length[{{ wl_list(propagators_wl) }}]]{% endif %}{% if blade_prescriptions_wl | default(None) %}, {{ wl_list(blade_prescriptions_wl) }}{% endif %}
+    ], $Failed] === $Failed, Exit[1]];
   ];
-
-  targets = Map[BL[{{ family_id }}, #] &, {{ wl_list(targets_wl) }}];
   Print["[FeynALL][Blade] Reducing ", Length[targets], " target integrals..."];
   {tReduce, reduced} = AbsoluteTiming[
-    BLReduce[targets, "BladeMode" -> Automatic, "ReadCacheQ" -> False]
+    CheckAbort[BLReduce[targets, {}, "ReadCacheQ" -> False], $Failed]
   ];
 
-  masters = Quiet[Check[BLFamilyInf[{{ family_id }}]["Masters"], {}]];
+  rules = BLFamilyInf[{{ family_id }}]["MastersRules"];
+  If[!MatchQ[rules, {___Rule}], Print["[FeynALL][ERROR] Missing Blade master rules"]; Exit[1]];
+  masters = BLFamilyInf[{{ family_id }}]["Masters"] /. rules;
+  reduced = reduced /. rules;
+  If[!ListQ[reduced] || Length[reduced] =!= Length[targets] || !ListQ[masters] ||
+     !ContainsAll[masters, DeleteDuplicates[Cases[reduced, _BL, Infinity]]] ||
+     !FreeQ[{reduced, masters}, $Failed | $Aborted | Indeterminate | _DirectedInfinity | _BLReduce],
+    Print["[FeynALL][ERROR] Invalid Blade reduction"]; Exit[1]];
   rules = Thread[targets -> reduced];
 
   Put[rules, FileNameJoin[{outDir, "blade_rules.m"}]];
@@ -57,10 +91,10 @@ Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
     "schema_version" -> "1.0",
     "stage" -> "blade_ibp",
     "family_id" -> "{{ family_id }}",
-    "threads" -> {{ threads | default(4) }},
+    "threads" -> BLNthreads,
     "n_targets" -> Length[targets],
     "n_masters" -> Length[masters],
-    "masters" -> (If[MatchQ[#, BL[_, idx_List]], idx, ToString[#, InputForm]] & /@ masters),
+    "masters" -> (If[MatchQ[#, BL[_, _List]], #[[2]], ToString[#, InputForm]] & /@ masters),
     "rules_file" -> FileNameJoin[{outDir, "blade_rules.m"}],
     "timing_sec" -> N[AbsoluteTime[] - tStart],
     "phase_timings" -> <|
@@ -69,6 +103,6 @@ Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
     |>
   |>;
 
-  Export[FileNameJoin[{outDir, "blade_summary.json"}], summaryAssoc, "JSON"];
+  If[Export[FileNameJoin[{outDir, "blade_summary.json"}], summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][Blade] Reduced to ", Length[masters], " masters in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

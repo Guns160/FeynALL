@@ -14,7 +14,7 @@
     "journal": "Phys. Rev. D 105 (2022) 074003 (arXiv:2201.11636); companion 2-loop HQET eikonal integral from Gardi & Zhu arXiv:2509.18017 Eq. D.11 / SubTropica arXiv:2604.20954 Sec. 4.2",
     "url": "https://arxiv.org/abs/2201.11636",
     "equation_ref": "arXiv:2201.11636v3 Sec. III Eqs. (11) & (26) (1-loop gauge-link linear propagator); arXiv:2509.18017 Eq. D.11 / 组会1228.pdf Slides 21-22 (2-loop eikonal soft AD)",
-    "notes": "Tests linear/eikonal propagators in both AMFlow (Liu-Ma auxiliary quadratic deformation x*l^2 -> 0+) and SubTropica (Form-2 CenterDot eikonal propagators + negative numerator exponent + custom Normalization + explicit Gauge). Target 1 reproduces all 16 published digits of arXiv:2201.11636 Eq. (26) from the exact closed form 4^(1-eps)*exp(i*pi*eps)*Gamma(1-eps)*Gamma(2*eps-1)."
+    "notes": "run_subtropica.wl evaluates the bare one-loop Schwinger parameter integral; run_amflow.wl uses Blade and AMFlow independently. For the two-loop companion, STExpandIntegral supplies the leading residue and STIntegrate attempts the remaining poles at a12=1/2, y=1. A symbolic result at this point is not independent validation of the single pole or a general-kinematics result."
   },
   "physics": {
     "loop_order": 1,
@@ -65,6 +65,8 @@
         "CenterDot[beta, beta] -> 0",
         "CenterDot[v[1], v[2]] -> -(1/2)*(1/a12 + a12)"
       ],
+      "target_max_eps_order": -1,
+      "subtropica_apply_universal_sign": false,
       "subtropica_normalization_wl": "-(4*Exp[EulerGamma])^(2*eps)",
       "subtropica_gauge_wl": "{x5 -> 1}"
     }

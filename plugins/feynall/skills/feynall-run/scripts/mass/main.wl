@@ -1,0 +1,10 @@
+$HistoryLength=0; FR$Parallel=False; $IterationLimit=1000000; $RecursionLimit=1024;
+SetDirectory[DirectoryName[$InputFileName]];
+str[x_]:=ToString[x,InputForm];
+checks=<||>;
+assert[k_,x_]:=If[TrueQ[x],checks[k]=True,Print["FAILED ",k,": ",Short[x]];Exit[1]];
+Get["graphs.wl"];
+Get["reduce.wl"];
+Get["finish.wl"];
+Get["check.wl"];
+Get["export.wl"];

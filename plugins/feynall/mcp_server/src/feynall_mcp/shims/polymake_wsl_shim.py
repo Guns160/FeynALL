@@ -87,16 +87,34 @@ def generate_polymake_wsl_cmd(
     shim_dir.mkdir(parents=True, exist_ok=True)
     cmd_path = shim_dir / "polymake-wsl.cmd"
     py = python_exe or sys.executable
-    shim_script = Path(__file__).resolve()
+    # The interpreter belongs to the installed package. Import with -I so neither
+    # the caller's working directory nor a non-ASCII checkout enters the .cmd.
+    if any(c in str(value) for c in '\r\n"' for value in (py, polymake_bin)):
+        raise ValueError("Invalid executable path")
+    py = str(py).replace("%", "%%")
+    polymake_bin = polymake_bin.replace("%", "%%")
 
     cmd_body = (
         "@echo off\r\n"
-        "setlocal\r\n"
+        "setlocal DisableDelayedExpansion\r\n"
         "set PYTHONUTF8=1\r\n"
-        f'"{py}" "{shim_script}" --distro {distro} --polymake-bin "{polymake_bin}" -- %*\r\n'
+        f'"{py}" -I -m feynall_mcp.shims.polymake_wsl_shim --distro {distro} --polymake-bin "{polymake_bin}" -- %*\r\n'
         "exit /b %ERRORLEVEL%\r\n"
     )
-    cmd_path.write_text(cmd_body, encoding="ascii")
+    # For a non-ASCII interpreter path, let cmd read the UTF-8 path as data
+    # instead of embedding it in the ASCII command itself.
+    if not cmd_body.isascii():
+        paths = shim_dir / "polymake-paths.txt"
+        paths.write_text(f"{python_exe or sys.executable}\n{polymake_bin.replace('%%','%')}\n", encoding="utf-8")
+        cmd_body = (
+            "@echo off\r\nsetlocal DisableDelayedExpansion\r\n"
+            "for /f \"tokens=2 delims=:\" %%P in ('chcp') do set oldcp=%%P\r\n"
+            'chcp 65001 >nul\r\n<"%~dp0polymake-paths.txt" (set /p "py=" & set /p "pm=")\r\n'
+            'chcp %oldcp% >nul\r\nif not defined py exit /b 1\r\nif not defined pm exit /b 1\r\n'
+            '"%py%" -I -m feynall_mcp.shims.polymake_wsl_shim --distro '
+            f'{distro} --polymake-bin "%pm%" -- %*\r\nexit /b %ERRORLEVEL%\r\n'
+        )
+    cmd_path.write_bytes(cmd_body.encode("ascii"))
     posix_cmd = normalize_posix_path(cmd_path)
     wl_snippet = f'ConfigureSubTropica[PolymakePath -> "{posix_cmd}"];'
     return cmd_path, wl_snippet
