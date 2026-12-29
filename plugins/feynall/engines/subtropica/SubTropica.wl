@@ -14132,6 +14132,11 @@ stHFBudgetAdvice[prune_, hasTimeBudgetOpt_:True] := Module[{tb},
         "Set \"ScorePruneFactor\" -> N (a finite integer) to prune the branch-and-bound search, " <> ToLowerCase[StringTake[tb, 1]] <> StringDrop[tb, 1] <> " (default 180 s), or set HF_LR_MAX_OPERAND_TERMS as a fail-fast fuse (an ABORT, not a verdict)."]];
 STFindLROrdersHF::timedout = "HyperFLINT find_lr_orders timed out after `1` s.  That number is the \"TimeConstraint\" option of STFindLROrdersHF (Automatic = no ceiling on the in-process transport; Max[1800, 4 x the engine budget + 300] s on the CLI transport, following \"TimeBudget\" / HF_LR_TIME_BUDGET_S), NOT the engine's own deadline.  The search is discarded; raise \"TimeBudget\" (the ceiling follows it), or pin a known order with IntegrationOrder.";
 
+(* Apple Silicon 1.2.16 的原生 LR 搜索可能使整个内核崩溃，CheckAbort 无法拦截。
+   自动选择改用 WL 搜索；显式 HF 搜索仍须遵守已有的 CLI 许可。 *)
+stIsolateHFLRQ[] := $SystemID === "MacOSX-ARM64" && $SubTropicaVersion === "1.2.16";
+STFindLROrdersHF::isolated = "In-process HyperFLINT LR search is disabled on Apple Silicon 1.2.16. Use HyperIntica for order search or enable the separate CLI transport.";
+
 (* issue #52 round 6: resolve the Mathematica-side ceiling of one HF call.
    Automatic => Infinity on the in-process dylib (uninterruptible: a ceiling
    can only discard a returned result), else Max[1800, 4 x budget + 300] s
@@ -14297,11 +14302,11 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
     (* Lazy load if eager autoload failed (e.g., during Get["SubTropica`"]
        the LibraryFunctionLoad didn't fire cleanly). *)
     stHFLibraryEnsureLoaded[];
-    useLibLink = TrueQ[$STHyperFlintUseLibraryLink] &&
+    useLibLink = !stIsolateHFLRQ[] && TrueQ[$STHyperFlintUseLibraryLink] &&
                  Head[$STHFLibFindLROrders] === LibraryFunction;
     If[!useLibLink && !TrueQ[$STHyperFlintAllowCLI] && !TrueQ[$KernelID > 0],
-        Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion,
-            $STHyperFlintLibraryPath];
+        If[stIsolateHFLRQ[], Message[STFindLROrdersHF::isolated],
+            Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion, $STHyperFlintLibraryPath]];
         Return[$Failed]];
     If[!useLibLink &&
        (!StringQ[hfBin] || hfBin === "" || !FileExistsQ[hfBin]),
@@ -14309,7 +14314,7 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
         Return[$Failed]];
 
     threads = OptionValue["Threads"];
-    If[threads === Automatic, threads = Max[1, $ProcessorCount - 1]];
+    If[threads === Automatic, threads = If[stIsolateHFLRQ[], 1, Max[1, $ProcessorCount - 1]]];
     timeout = stResolveLRTimeConstraint[OptionValue["TimeConstraint"],
         useLibLink, timeBudgetVal];
 
@@ -15158,11 +15163,11 @@ Module[{coeffVars, req, resp, respStr, procResult, threads, timeout,
         fwd, groupPolysA, xvarsA},
     stHFLibraryEnsureLoaded[];
     scanFn = $STHFLibFindLROrdersScan;
-    useLibLink = TrueQ[$STHyperFlintUseLibraryLink] &&
+    useLibLink = !stIsolateHFLRQ[] && TrueQ[$STHyperFlintUseLibraryLink] &&
                  Head[scanFn] === LibraryFunction;
     If[!useLibLink && !TrueQ[$STHyperFlintAllowCLI] && !TrueQ[$KernelID > 0],
-        Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion,
-            $STHyperFlintLibraryPath];
+        If[stIsolateHFLRQ[], Message[STFindLROrdersHF::isolated],
+            Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion, $STHyperFlintLibraryPath]];
         Return[$Failed]];
     If[!useLibLink &&
        (!StringQ[hfBin] || hfBin === "" || !FileExistsQ[hfBin]),
@@ -15175,7 +15180,7 @@ Module[{coeffVars, req, resp, respStr, procResult, threads, timeout,
         Return[$Failed]];
 
     threads = OptionValue["Threads"];
-    If[threads === Automatic, threads = Max[1, $ProcessorCount - 1]];
+    If[threads === Automatic, threads = If[stIsolateHFLRQ[], 1, Max[1, $ProcessorCount - 1]]];
     timeout = stResolveLRTimeConstraint[OptionValue["TimeConstraint"],
         useLibLink, $STTimeBudget];  (* issue #52 round 6 *)
     (* INV-HF-SYMBOL-NAMES: alias, strip, and map back (see STFindLROrdersHF). *)
@@ -21146,6 +21151,7 @@ STfindLinearlyReducibleOrdersBruteForce[id_:"NP", OptionsPattern[]] := Module[
    under "FindRoots" -> True, so the HF default composes with the FindRoots
    cascade without downgrade. *)
 stDefaultSymbolicBackend[] := If[TrueQ[$HyperFLINTAvailable], "HyperFLINT", "HyperIntica"];
+stDefaultLRBackend[] := If[stIsolateHFLRQ[], "HyperIntica", stDefaultSymbolicBackend[]];
 
 (* Enumerate all linearly reducible orders *)
 Clear[STLaunchHyperIntica];
@@ -23742,7 +23748,7 @@ Options[STEvaluateGraph] = Join[
         "AutoRationalize"         -> False,  (* When True, try the M1/M2/M3 rationalization dispatcher (single/double Cheng-Wu, FKV, Kallen, BoxFKV) before falling through to the normal pipeline.  Off by default because the dispatcher may pick a substitution for cases the normal pipeline already handles correctly, producing a DIFFERENTLY-parameterized (FKV-variable) result.  Users who want unlocks should set this True explicitly. *)
         "MethodLR"                -> "Lungo",  (* "Lungo" (default; discriminant/resultant + global dedup) or "Doppio" (Euler-discriminant chi-filtered Lungo-core, genuine order-independent Landau loci; pure Mathematica; needs scripts/doppiofubini/doppio/ in the dev tree -- Task 8 wiring, validated in task8_inkernel_validation.wl).  Any other value aborts via stValidateMethodLR (STIntegrate::badmlr); "AnTropica" was retired 2026-06-09 (see attic/). *)
         "MethodPolysAndPairs"     -> "Fast",   (* "Fast" (default) = extract polys directly from STtoCoeffMonPols; "Standard" = sum renormalized integrands per eps-order and call STpreparePolysAndPairs *)
-        "LROrderBackend"          :> stDefaultSymbolicBackend[],  (* v1.2.2 dynamic default: "HyperFLINT" (C++ HF find_lr_orders via stDispatchFubini2) when available, else "HyperIntica" (in-process Mma STFasterFubini2).  As of Phase 7-vii HF accepts deg-2 polys under "FindRoots" -> True (no downgrade).  Tie-break-equivalent orders to Mma on 22/26 of a real-face sweep (Phase \[Beta].3 validation); 4/26 pick a different valid LR order but all are mathematically equivalent (Fubini guarantees integration-order independence). *)
+        "LROrderBackend"          :> stDefaultLRBackend[],
         "ScoreProgress"           -> False,  (* When True, print per-gauge LR status and wall time as each (sub)kernel finishes *)
         "CheckDivergences"        -> Automatic,  (* DP.2 (2026-06-03): boundary-divergence checking in the integrator backends (HyperIntica / HyperInt / HyperFLINT).  Automatic = False for this diagram form (tropical geometry guarantees face-level finiteness); True/False explicit override.  Raw-integrand forms (STEvaluateEulerIntegral, STIntegrate[integrand, ...]) resolve Automatic -> True instead. *)
         "ExternalLegs"            -> Automatic  (* Propagator-form (Form-2) input only; forwarded to STSymanzik.  Automatic = infer the external-leg count n from the distinct p[i] visible in the propagators (+1 via momentum conservation), raised to the largest M[i] index in "Substitutions" with a message.  Explicit integer declares n outright -- required when legs attach in combinations (e.g. only p[1]+p[2] appears), where inference undercounts n and the on-shell conditions silently collapse (p1+p2)^2 -> 0 (vacuum-period degeneration; bug found 2026-06-05). *)
@@ -25830,7 +25836,7 @@ Options[STEvaluateEulerIntegral] = Join[
            tier, so genus-0 conic faces abort (NOLR) even though graph-form
            STIntegrate used HF.  HF is now the default for the bare-integrand path
            too; STIntegrateHF still forces HF explicitly (survives FilterRules). *)
-        "LROrderBackend"         :> stDefaultSymbolicBackend[],
+        "LROrderBackend"         :> stDefaultLRBackend[],
         "ScorePruneFactor"       -> Automatic,
         "TimeBudget"             -> Automatic, (* issue #52 round 3: per-call LR search time budget in seconds; declared here so FilterRules does not strip it on the STIntegrate[integrand, x..] / STIntegrateHF routes (same trap as "ScorePruneFactor" above); read into the Block-scoped $STTimeBudget by the wrapper + pushed to subkernels. *)
         "MemoryBudget"           -> Automatic, (* issue #52 round 4: per-call integration memory fuse in MB (HF_MEM_BUDGET_MB); declared here for the same FilterRules reason; read into the Block-scoped $STMemoryBudget by the wrapper + pushed to subkernels; injected into the CLI child env by stHyperFlintCore (CLI-only by design). *)
@@ -27645,7 +27651,7 @@ $STOptionValues = <|
     "SetupInParallel"        -> {Automatic, "1 = serial", "integer n > 1 = n parallel batches"},
     "ClearCachesPerIntegrand"-> {True, False},
     "Integrator"             -> {"HyperIntica", "HyperInt", "HyperFLINT", "HyperFORM"},
-    "LROrderBackend"         -> {"Automatic: HyperFLINT when available, else HyperIntica (v1.2.2 default)", "HyperIntica", "HyperFLINT"},
+    "LROrderBackend"         -> {"Automatic: HyperIntica on Apple Silicon 1.2.16, otherwise HyperFLINT when available", "HyperIntica", "HyperFLINT"},
     "ScoreProgress"          -> {True, False},
     "CleanOutput"            -> {True, False},
     "SelectFaces"            -> {All, "integer", "{i1, i2, ...}", "epsOrder -> face", "Except[{...}]"},

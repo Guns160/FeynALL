@@ -70,22 +70,69 @@ reduceEndpoint[expr_] := Expand[expr /. {
     PolyGamma[2, 1] -> -2 Zeta[3]
   } /. {Log[1/4] -> -2 Log[2], Log[3/4] -> -Log[4/3], Log[4] -> 2 Log[2], Log[8] -> 3 Log[2]}];
 
+(* 仅在独立核验入口中数值化。只发送本固定点上实路径的有理字母，
+   不将求解器返回的表达式文本送入 shell，也不执行 ginsh 的输出。 *)
+fixedPointNumbers[values_, e_] := Module[
+    {words, wordQ, input, inputPath, exe, proc, rows, nums, numeric, series, ms, fmt},
+  wordQ[w_] := MatchQ[w, {(_Integer | _Rational)..}] && First[w] =!= 1 &&
+    Last[w] =!= 0 && AllTrue[w, # <= 0 || # >= 1 &];
+  words = DeleteDuplicates@Cases[values,
+    h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && wordQ[w], Infinity];
+  nums = {};
+  If[words =!= {},
+    exe = SubTropica`stResolvePath["ginsh"];
+    If[!StringQ[exe] || FileType[exe] =!= File, Return[$Failed]];
+    input = "Digits=60:\n" <> StringJoin[("evalf(G(" <> wlString[#[[2]]] <> ",1));\n") & /@ words] <> "exit;\n";
+    (* 使用文件模式，避免交互提示符或输入回显进入十进制解析器。 *)
+    inputPath = FileNameJoin[{work, CreateUUID["j9-"] <> ".ginsh"}];
+    If[Export[inputPath, input, "Text", CharacterEncoding -> "ASCII"] === $Failed, Return[$Failed]];
+    proc = Quiet[Check[TimeConstrained[RunProcess[{exe, inputPath}], 25, $TimedOut], $Failed]];
+    If[!AssociationQ[proc] || proc["ExitCode"] =!= 0 || StringTrim[proc["StandardError"]] =!= "", Return[$Failed]];
+    rows = StringTrim /@ StringSplit[proc["StandardOutput"], "\n"];
+    If[Length[rows] =!= Length[words] || !AllTrue[rows,
+        StringMatchQ[#, RegularExpression["-?[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?"]] &], Return[$Failed]];
+    nums = Map[Function[row, Module[{parts, mant, exp, frac},
+      parts = StringSplit[ToLowerCase[row], "e"];
+      mant = First[parts]; exp = If[Length[parts] === 2, Last[parts], "0"];
+      frac = StringLength[Last[StringSplit[mant, "."]]];
+      If[StringStartsQ[mant, "-"], -1, 1] FromDigits[StringDelete[mant, "-" | "."]] *
+        10^(If[StringStartsQ[exp, "-"], -1, 1] FromDigits[StringDelete[exp, "-" | "+"]] - frac)
+    ]], rows]];
+  numeric = values /. Thread[words -> nums];
+  If[!VectorQ[N[numeric, 45], NumberQ], Return[$Failed]];
+  (* 自定义负号已处理 Form 2 的符号。去掉额外的 4^(2 eps)，
+     与 AMFlow 的 MSbar 输出比较；必须先混合各阶，再截到单极点。 *)
+  series = Series[(numeric . e^Range[-4, -1]) / 4^(2 e), {e, 0, -1}];
+  ms = N[Table[SeriesCoefficient[series, {e, 0, j}], {j, -4, -1}], 42];
+  If[!VectorQ[ms, NumberQ] || !AllTrue[ms, TrueQ[Accuracy[#] >= 30] &], Return[$Failed]];
+  fmt[x_] := If[TrueQ[x == 0], "0", ToString[NumberForm[x, 32, ExponentFunction -> (Null &)], OutputForm]];
+  AssociationThread[ToString /@ Range[-4, -1], (<|"re" -> fmt[Re[#]], "im" -> fmt[Im[#]]|> & /@ ms)]
+];
+
 fixedPointPoles[props_, kin_, powers_, gauge_, norm_, e_, leading_] := Module[
-    {raw, values, point = {a12 -> 1/2, y -> 1}},
+    {raw, values, output, numbers, point = {a12 -> 1/2, y -> 1}},
   raw = TimeConstrained[CheckAbort[SubTropica`STIntegrate[props,
     "LoopMomenta" -> {k[1], k[2]}, "Substitutions" -> (kin /. point),
     "Exponents" -> powers, "Gauge" -> {gauge}, "Normalization" -> norm,
+    "Dimension" -> 4 - 2 e, "ContourDeltaResolution" -> None,
     "MethodPolysAndPairs" -> "Standard", "KernelsAvailable" -> 1,
     "Integrator" -> "HyperIntica", "LROrderBackend" -> "HyperIntica", "Order" -> -1], $Failed], 110, $TimedOut];
   If[Head[raw] =!= SeriesData || raw[[1]] =!= e || raw[[2]] =!= 0 ||
       raw[[4]] =!= -4 || raw[[5]] < 0 || raw[[6]] =!= 1, Return[$Failed]];
   values = Table[reduceEndpoint[SeriesCoefficient[raw, j]], {j, -4, -1}];
   If[!FreeQ[values, $Failed | $Aborted | $TimedOut | Indeterminate | _DirectedInfinity |
-        _Missing | _Failure | _Integrate | _SeriesCoefficient | _SeriesData | _String] ||
-      !FreeQ[values, h_Symbol[___] /; MemberQ[{"delta", "HyperInt", "TryReduceZeroOnePeriod", "STIntegrate"}, SymbolName[h]]] ||
+        _Missing | _Failure | _Integrate | _NIntegrate | _SeriesCoefficient | _SeriesData | _String |
+        _ConditionalExpression | Null | e | a12 | y] ||
+      !FreeQ[values, h_Symbol /; MemberQ[{"delta", "HyperInt", "NOLR", "TryReduceZeroOnePeriod", "STIntegrate"}, SymbolName[h]]] ||
       !TrueQ[FullSimplify[First[values] - (leading /. point)] === 0], Return[$Failed]];
-  <|"a12" -> "1/2", "y" -> "1", "independently_verified_orders" -> {-4},
-    "eps_coefficients_symbolic" -> AssociationThread[ToString /@ Range[-4, -1], wlString /@ values]|>
+  output = <|"a12" -> "1/2", "y" -> "1", "indices" -> powers, "master" -> "J9",
+    "independently_verified_orders" -> {-4},
+    "eps_coefficients_symbolic" -> AssociationThread[ToString /@ Range[-4, -1], wlString /@ values]|>;
+  If[FileType[FileNameJoin[{work, "request_j9_numeric"}]] === File,
+    numbers = fixedPointNumbers[values, e];
+    If[!AssociationQ[numbers], Print["J9 numerical evaluation failed"]; Return[$Failed]];
+    output["msbar_coefficients"] = numbers];
+  output
 ];
 
 companion[] := Module[{props, kin, powers, sym, gauge, vars, measure, pref, faces, records,
@@ -133,7 +180,8 @@ companion[] := Module[{props, kin, powers, sym, gauge, vars, measure, pref, face
     "lowest_face_order" -> lowest, "leading_integrands_wl" -> wlString[leading]|>;
   (* In this gauge the quadruple pole has just one one-dimensional face.
      Check the symbolic residue by direct quadrature for two positive y. *)
-  If[lowest =!= -4 || !MatchQ[leading, {{_, {_Symbol}}}], Return[$Failed]];
+  If[lowest =!= -4 || !MatchQ[leading, {{_, {_Symbol}}}] ||
+      Sort[result["face_dimensions"]] =!= {1,2,2,2,2,3,3,3,3,3,3,4,4,4,4,5}, Return[$Failed]];
   x = leading[[1, 2, 1]];
   residue = Integrate[Evaluate[leading[[1, 1]]], Evaluate[{x, 0, Infinity}],
     Assumptions -> y > 0 && a12 > 0];

@@ -1,0 +1,115 @@
+"""仅显式调用：独立作业核对 D.12 的 J9 固定点，不验证整个连通 web。"""
+from __future__ import annotations
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+
+import mpmath as mp
+
+HERE = Path(__file__).resolve().parent
+PLUGIN = HERE.parents[2] / 'plugins/feynall'
+INDICES = [1, 1, 1, 1, 1, 1, -1, 0, 0]
+ORDERS = ('-4', '-3', '-2', '-1')
+POINT = {'a12': '1/2', 'y': '1'}
+DIGITS = 20
+
+
+def compare(analytic, numeric):
+    if analytic.get('benchmark_id') != HERE.name:
+        raise ValueError('不是本基准的输出')
+    companion = analytic['companion_hqet_2loop']
+    point = companion['fixed_point']
+    if (companion['status'] != 'subtracted' or companion['fixed_point_status'] != 'computed_unverified'
+            or companion['target_order'] != -1 or companion['lowest_face_order'] != -4
+            or companion['face_count'] != 16 or sorted(companion['face_dimensions']) != [1]+[2]*4+[3]*6+[4]*4+[5]
+            or not 0 <= companion['leading_quadrature_max_error'] < 1e-25
+            or point['master'] != 'J9' or point['indices'] != INDICES
+            or any(point[k] != v for k, v in POINT.items())
+            or set(point['eps_coefficients_symbolic']) != set(ORDERS)):
+        raise ValueError('解析积分目标、固定点或减除面不符')
+    item, = numeric['integrals']
+    if (numeric['stage'] != 'amflow_numeric' or numeric['family_id'] != 'softad2l'
+            or numeric['loop_order'] != 2 or numeric['D0'] != 4 or numeric['ibp_reducer'] != 'Blade'
+            or numeric['recursion_mode'] != 'AMF' or numeric['precision_digits'] < DIGITS + 5
+            or numeric['amflow_epsorder_used'] < 5 or numeric['target_max_eps_order'] != -1
+            or item['indices'] != INDICES or item['leading_order'] != -4 or item['max_eps_order'] != -1
+            or numeric['msbar_factor_applied'] is not True or item['msbar_factor_applied'] is not True):
+        raise ValueError('AMFlow 目标、约化器、测度或阶数不符')
+    a, b = point['msbar_coefficients'], item['eps_coefficients']
+    if set(a) != set(ORDERS) or set(b) != set(ORDERS):
+        raise ValueError('必须提供从四重极点到单极点的全部系数')
+    errors = {}
+    with mp.workdps(60):
+        for order in ORDERS:
+            x, y = (mp.mpc(c[order]['re'], c[order]['im']) for c in (a, b))
+            if not mp.isfinite(x) or not mp.isfinite(y) or (order in ('-4', '-1') and (not x or not y)):
+                raise ValueError(f'无效系数：{order}')
+            if order == '-4' and abs(x - mp.mpf(companion['leading_at_y1'])) >= mp.mpf('1e-20'):
+                raise ValueError('解析数值化与独立领先项不一致')
+            # 零系数以绝对误差判定，非零大系数以相对误差判定。
+            err = abs(x-y) / max(1, abs(x), abs(y))
+            errors[order] = {'mixed_error': mp.nstr(err, 24), 'passed': bool(err < mp.mpf(10)**-DIGITS)}
+    return {'master': 'J9', 'point': POINT, 'indices': INDICES, 'scope': 'fixed_point_poles_only',
+            'measure': 'MSbar', 'target_digits': DIGITS, 'orders': errors,
+            'target_verified': all(row['passed'] for row in errors.values())}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True, help='新建工作区；拒绝覆盖')
+    parser.add_argument('--blade-dir', type=Path, default=os.environ.get('FEYNALL_BLADE_DIR') or
+                        Path.home()/'.feynall/engines/blade/apple-silicon/blade')
+    args = parser.parse_args()
+    blade = args.blade_dir.expanduser().resolve()
+    if not all((blade / f).is_file() for f in ('Blade.wl', 'install.m')):
+        parser.error('需要已编译的 Blade 和 FiniteFlow')
+    ws = args.output.expanduser().resolve()
+    ws.mkdir(parents=True, exist_ok=False)
+    os.environ['FEYNALL_DATA_DIR'] = str(ws / 'data')
+    sys.path.insert(0, str(PLUGIN/'skills/feynall-run/scripts'))
+    from run import run_job, server, write
+    from masters import validate
+
+    # 两个输入目录分开暂存；AMFlow 不读取解析结果，也不读取基准答案。
+    family = dict(family_id='softad2l', loops=['k1', 'k2'], external_momenta=['v1', 'v2', 'beta'],
+                  propagators_wl=['k1^2', 'k2^2', '(k1+k2)^2', 'v1*k1-1', 'v2*k2-1',
+                                  '-beta*(k1+k2)', 'v2*k1', 'beta*k2', 'v1*k2'],
+                  kinematics_wl=['v1^2 -> 1', 'v2^2 -> 1', 'v1*beta -> -1', 'v2*beta -> -1',
+                                 'beta^2 -> 0', 'v1*v2 -> -(1/(1/2)+1/2)/2'],
+                  feynman_prescriptions=[1, 1], cut_vector=[0]*9)
+    spec = ws/'family.json'
+    write(spec, {'diagram_label': 'J9', 'families': [family]})
+    validate(ws, spec, 'amplitude_family')
+    opts = dict(integrals=[INDICES], target_max_eps_order=-1, precision_digits=30, threads=1,
+                ibp_reducer='Blade', blade_dir=str(blade), amflow_dir=str(PLUGIN/'engines/amflow'),
+                apply_msbar_factor=True, de_solver='MMA', output_json_path='./master_integrals_numeric.json')
+    num_entry = Path(server.generate_script('amflow', str(ws), str(spec), opts)['entry_script_path'])
+    entry = ws/'input/run_subtropica.wl'
+    entry.parent.mkdir(exist_ok=True)
+    shutil.copyfile(HERE/entry.name, entry)
+    (entry.parent/'request_j9_numeric').touch()
+    jobs = []
+    a = run_job(ws, entry, jobs, stage='subtropica')/'out_subtropica.json'
+    analytic = json.loads(a.read_text(encoding='utf-8'))
+    if not analytic['companion_hqet_2loop'].get('fixed_point', {}).get('msbar_coefficients'):
+        raise ValueError('解析固定点未完成，不启动独立数值作业')
+    folder = run_job(ws, num_entry, jobs, stage='amflow')
+    b = folder/'master_integrals_numeric.json'
+    table = folder/'cache/softad2l_amflow/0/results/table'
+    if 'j[softad2l,1,1,1,1,1,1,-1,0,0]->' not in ''.join(table.read_text().split()):
+        raise ValueError('未回收到目标 J9 的 Blade 规则')
+    report = compare(analytic, validate(ws, b, 'master_integrals_numeric'))
+    report['jobs'] = jobs
+    report['sha256'] = {str(p.relative_to(ws)): sha256(p.read_bytes()).hexdigest()
+                        for p in (spec, entry, num_entry, a, b, table)}
+    write(ws/'verification_j9.json', report)
+    return 0 if report['target_verified'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

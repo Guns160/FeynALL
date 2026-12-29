@@ -376,12 +376,21 @@ def run_paper_live(paper_dir: Path, wolframscript: str, timeout_sec: int = 600) 
             "stderr_tail": proc.stderr[-500:] if proc.stderr else "",
         }
 
-    return {
+    report = {
         "id": bench["id"],
         "arxiv": bench["paper"]["arxiv"],
         "timing_sec": round(time.perf_counter() - t0, 4),
         "runs": runs,
     }
+    if bench['id'] == '04_linear_propagator_hqet':
+        # 普通 live 只启动一圈 AMFlow；不能用其退出码认证两圈 J9。
+        data = runs.get('run_subtropica.wl', {}).get('output_json')
+        companion = data.get('companion_hqet_2loop') if isinstance(data, dict) else None
+        status = companion.get('fixed_point_status') if isinstance(companion, dict) else None
+        report['j9'] = {'target_verified': False,
+                        'status': 'computed_unverified' if status == 'computed_unverified' else 'failed',
+                        'reason': '需要单独的 verify_j9.py 双后端固定点报告'}
+    return report
 
 
 def discover_paper_dirs(selected: str | None = None) -> list[Path]:
@@ -446,10 +455,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))
-    # 返回码只表示请求的脚本已产出新文件，不代表物理系数已经独立验证。
+    # 新输出是作业完成的必要条件，不是物理验证。
     completed = all(paper['runs'] and all(run.get('fresh_output') for run in paper['runs'].values())
                     for paper in live_results)
-    return 0 if completed else 1
+    if not completed or any(p.get('j9', {}).get('status') == 'failed' for p in live_results):
+        return 1
+    # 3 表示脚本正常产出，但没有两圈目标的独立证明。
+    return 3 if any(p.get('j9', {}).get('target_verified') is False for p in live_results) else 0
 
 
 if __name__ == "__main__":

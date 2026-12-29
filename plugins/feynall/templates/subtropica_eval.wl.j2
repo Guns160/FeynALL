@@ -62,7 +62,7 @@ invalidResultQ[x_] := !FreeQ[x, $Failed | $Aborted | $TimedOut | Indeterminate |
   !FreeQ[x, h_Symbol[___] /; MemberQ[{"HyperInt", "STIntegrate", "NOLR", "TryReduceZeroOnePeriod", "delta"}, SymbolName[h]]];
 
 Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
-        normExpr, useUniversalSign, resultsList, summaryAssoc, hfAvailable},
+        normExpr, useUniversalSign, resultsList, summaryAssoc, hfAvailable, lrBackend},
   tStart = AbsoluteTime[];
   tIntegTotal = 0.;
   tPostTotal = 0.;
@@ -78,7 +78,11 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
   expList = {{ wl_list(exponents_list) }};
   normExpr = {{ normalization_wl | default("Automatic") }};
   useUniversalSign = {{ "True" if apply_universal_sign | default(true) else "False" }};
-  hfAvailable = {{ "True" if use_hyperflint | default(false) else "False" }} && TrueQ[SubTropica`$HyperFLINTAvailable];
+  hfAvailable = {{ "True" if use_hyperflint | default(false) else "False" }};
+  If[hfAvailable && !TrueQ[SubTropica`$HyperFLINTAvailable],
+    Print["[FeynALL][ERROR] Requested HyperFLINT is unavailable"]; Exit[1]];
+  {# 外部引擎可能没有内置的 LibraryLink 防护，模板也独立限制搜索后端。 #}
+  lrBackend = If[hfAvailable && $SystemID =!= "MacOSX-ARM64", "HyperFLINT", "HyperIntica"];
 
   Print["[FeynALL][SubTropica] Family={{ family_id }}, HyperFLINT=", hfAvailable,
         ", N_integrals=", Length[expList], ", Order=", {{ order | default(0) }}];
@@ -95,7 +99,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
         "MethodPolysAndPairs" -> {{ wl_str(method_polys_and_pairs | default("Standard")) }},
         "KernelsAvailable" -> 1,
         "Integrator" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
-        "LROrderBackend" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
+        "LROrderBackend" -> lrBackend,
         "Normalization" -> normExpr,
         "Rationalize" -> {{ rationalize | default("Automatic") }}
       };
@@ -164,6 +168,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
     "D0" -> {{ d0 | default(4) }},
     "family_id" -> "{{ family_id }}",
     "engine" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
+    "lr_order_backend" -> lrBackend,
     "method_polys_and_pairs" -> {{ wl_str(method_polys_and_pairs | default("Standard")) }},
     "apply_universal_sign" -> useUniversalSign,
     "normalization_wl" -> ToString[normExpr, InputForm],

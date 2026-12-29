@@ -22,6 +22,11 @@ polymake or ship HyperFLINT binaries.
   before `~/.feynall/bin`. The CLI and LibraryLink candidates must have a
   native binary header, not a Git LFS pointer. LibraryLink still requires
   matching version and entry points.
+- Apple Silicon 上的 HyperFLINT 1.2.16 曾在 `find_lr_orders` 中导致内核崩溃。
+  内置引擎默认用 HyperIntica 搜索积分次序，并阻止单次和批量搜索调用该进程内接口。
+  显式要求原生搜索时，只有原有策略允许的 CLI 子进程路径可用，否则返回失败。
+  Stage 5a 模板在 Apple Silicon 上即使显式选择 HyperFLINT 积分也使用 HyperIntica
+  搜索，结果中的 `lr_order_backend` 单独记录该选择。此隔离不修复外部 C++ 库本身。
 
 For a local smoke test, `STNewton[1 + x + y + x y, {x, y}, 30, True]` should
 return four vertices, four facets and `"equations" -> {}`. A one-variable
