@@ -1,6 +1,7 @@
 """验证的是实际结果和交接，不把进程退出码当作物理验证。"""
 import json
 import os
+import platform
 import sqlite3
 import subprocess
 import sys
@@ -14,6 +15,26 @@ from feynall_mcp.accel.parallel_orchestrator import plan_master_integral_executi
 
 PLUGIN = Path(__file__).resolve().parents[1] / 'plugins' / 'feynall'
 FAMILY = dict(family_id='tad', loops=['k'], propagators_wl=['k^2-1'], external_momenta=[])
+
+
+def _is_valid_blade_dir(path: Path) -> bool:
+    return all((path / name).is_file() for name in ('Blade.wl', 'install.m'))
+
+
+def _has_compiled_blade() -> bool:
+    env_blade = (os.getenv('FEYNALL_BLADE_DIR') or '').strip()
+    if env_blade:
+        return _is_valid_blade_dir(Path(env_blade).expanduser().resolve())
+    root = Path.home() / '.feynall' / 'engines' / 'blade'
+    sys_name = platform.system().lower()
+    arch = platform.machine().lower()
+    candidates: list[Path] = []
+    if sys_name == 'darwin' and arch in ('arm64', 'aarch64'):
+        candidates.extend([root / 'apple-silicon' / 'blade', root / 'apple-silicon'])
+    elif sys_name == 'linux':
+        candidates.extend([root / 'linux' / 'blade', root / 'linux'])
+    candidates.append(root)
+    return any(_is_valid_blade_dir(c.expanduser().resolve()) for c in candidates)
 
 
 @pytest.fixture(autouse=True)
@@ -119,8 +140,54 @@ def test_amflow_dimension_and_order(tmp_path):
         generate(dimension='4-eps')
 
 
+@pytest.mark.skipif(os.getenv('FEYNALL_LIVE_HEP')!='1',reason='需本机真实 FeynRules/FeynArts/FeynCalc 工具链')
+def test_live_feyncalc_stage3_gli_and_invalid_amp(tmp_path, monkeypatch):
+    scripts_dir = PLUGIN / 'skills/feynall-run/scripts'
+    monkeypatch.syspath_prepend(str(scripts_dir))
+    import graphs
+    import model_check
+    import run as live_run
+
+    ws = tmp_path / 'vector_stage3'
+    model_check.audit('vector', ws)
+    records = graphs.extract('vector', ws)
+    src = ws / 'input'
+    src.mkdir()
+    families = live_run.vector_amplitudes(ws, records, src, None)
+    assert len(families) == 4
+    for rel_path in families:
+        family = json.loads((ws / rel_path).read_text(encoding='utf-8'))
+        assert family['gli_round_trip'] is True and family['n_gli_terms'] > 0
+        assert family['families'][0]['amplitude_terms'] == family['amplitude_terms']
+        assert all('FCFAConvert' not in term['coeff_wl'] for term in family['amplitude_terms'])
+
+    # Verify invalid FeynAmpList ($Failed) fails cleanly without emitting amplitude_family.json
+    spec = ws / 'xy.json'
+    bad = ws / 'bad.m'
+    bad.write_text('FeynAmpList[Process -> {}][ $Failed ]', encoding='utf-8')
+    entry = server.generate_script(
+        stage='feyncalc',
+        workspace_dir=str(ws),
+        spec_path=str(spec),
+        options={'amp_file': str(bad), 'output_subdir': 'invalid'},
+    )['entry_script_path']
+    response = server.wolfram_eval_quick(
+        workspace_dir=str(ws),
+        profile='local',
+        timeout_sec=50,
+        script_path=entry,
+    )
+    assert response['exit_code'] != 0 and 'Invalid FeynAmpList' in response['stdout']
+    assert not (ws / 'invalid/amplitude_family.json').exists()
+
+
 @pytest.mark.skipif(os.getenv('FEYNALL_LIVE_HEP')!='1',reason='需本机真实 HEP 工具链')
 def test_vector_two_loop_gli(tmp_path):
+    if not _has_compiled_blade():
+        pytest.skip(
+            'run.py vector runs masters.solve which requires compiled Blade '
+            '(Blade.wl and install.m; set FEYNALL_BLADE_DIR or install under ~/.feynall/engines/blade)'
+        )
     out = tmp_path/'fresh'
     runner = PLUGIN/'skills/feynall-run/scripts/run.py'
     subprocess.run([sys.executable, '-IB', str(runner), 'vector', '--output', str(out)], check=True, timeout=420)

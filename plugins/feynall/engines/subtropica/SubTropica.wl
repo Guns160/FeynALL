@@ -38018,7 +38018,8 @@ With[{stnsLedger = {
   (* Private helpers in the FeynALL runtime patch. *)
   "stHyperFlintCallPersistent", "stHyperFlintStopPersistent",
   "stResolvePolymakeCommand", "stTryProjectiveGaugeReuse", "stValidTropicalDataQ",
-  "stHyperFlintUnalias", "stHFUnaliasName"}},
+  "stHyperFlintUnalias", "stHFUnaliasName",
+  "stIsolateHFLRQ", "stDefaultLRBackend"}},
  With[{leaked = Select[
       Names["SubTropica`Private`ST*"] ~Join~ Names["SubTropica`Private`st*"],
       (!MemberQ[stnsLedger, Last[StringSplit[#, "`"]]]

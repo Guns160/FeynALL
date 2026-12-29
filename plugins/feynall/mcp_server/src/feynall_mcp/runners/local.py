@@ -14,7 +14,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from feynall_mcp.doctor import augmented_search_path, discover_wolfram_candidates
+from feynall_mcp.doctor import (
+    _pgid_alive,
+    augmented_search_path,
+    discover_wolfram_candidates,
+    resolve_direct_wolfram_kernel,
+)
 from feynall_mcp.encoding import (
     get_ascii_scratch_root,
     has_non_ascii,
@@ -33,7 +38,7 @@ from feynall_mcp.runners.base import (
 
 # Tiny cross-OS Python supervisor script written inside staged_dir to guarantee atomic status.json
 _SUPERVISOR_PY = '''"""FeynALL detached local job supervisor."""
-import json, os, subprocess, sys, time
+import json, os, platform, signal, subprocess, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,36 +47,188 @@ status_path = Path(cfg["status_file"])
 stdout_path = Path(cfg["stdout_log"])
 stderr_path = Path(cfg["stderr_log"])
 stdout_path.parent.mkdir(parents=True, exist_ok=True)
+is_windows = platform.system().lower() == "windows"
+sup_pid = os.getpid()
+sup_pgid = None if is_windows else os.getpgrp()
 
-def write_status(state, exit_code=None, pid=None):
+active_proc = None
+active_pgid = None
+cancelled = False
+
+
+def write_status(state, exit_code=None, pid=None, pgid=None):
     payload = {
         "job_id": cfg["job_id"],
         "state": state,
-        "pid": pid or os.getpid(),
+        "pid": pid or sup_pid,
+        "pgid": pgid if pgid is not None else sup_pgid,
+        "supervisor_pid": sup_pid,
+        "supervisor_pgid": sup_pgid,
         "started_at": cfg["started_at"],
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "exit_code": exit_code,
     }
-    tmp = status_path.with_suffix(".tmp")
+    tmp = status_path.with_name(f"{status_path.name}.{sup_pid}.tmp")
     tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     tmp.replace(status_path)
+
+
+def _pgid_alive(pgid):
+    if is_windows or not pgid or pgid <= 0:
+        return False
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _terminate_child_tree(proc, pgid, grace_sec=0.5):
+    if is_windows:
+        if proc is not None and proc.poll() is None:
+            try:
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+            except Exception:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+        return
+
+    safe_pgid = pgid if (pgid and pgid > 0 and pgid != sup_pgid) else None
+    if safe_pgid is not None:
+        try:
+            os.killpg(safe_pgid, signal.SIGTERM)
+        except OSError:
+            pass
+    elif proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+    deadline = time.monotonic() + max(0.0, grace_sec)
+    while time.monotonic() < deadline:
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.wait(timeout=0.05)
+            except subprocess.TimeoutExpired:
+                pass
+        else:
+            if safe_pgid is None or not _pgid_alive(safe_pgid):
+                return
+            time.sleep(0.05)
+
+    if safe_pgid is not None:
+        try:
+            os.killpg(safe_pgid, signal.SIGKILL)
+        except OSError:
+            pass
+    elif proc is not None and proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    if proc is not None:
+        try:
+            proc.wait(timeout=2.0)
+        except Exception:
+            pass
+    if safe_pgid is not None:
+        end_wait = time.monotonic() + 0.5
+        while time.monotonic() < end_wait and _pgid_alive(safe_pgid):
+            time.sleep(0.02)
+
+
+def _handle_cancel(signum, _frame):
+    global cancelled
+    cancelled = True
+    _terminate_child_tree(active_proc, active_pgid, grace_sec=0.5)
+    write_status(
+        "CANCELLED",
+        exit_code=-int(signum),
+        pid=active_proc.pid if active_proc is not None else sup_pid,
+        pgid=active_pgid,
+    )
+    sys.exit(128 + int(signum))
+
+
+if not is_windows:
+    signal.signal(signal.SIGTERM, _handle_cancel)
+    signal.signal(signal.SIGINT, _handle_cancel)
+
+
+def _is_segfault(rc):
+    sigsegv = int(getattr(signal, "SIGSEGV", 11))
+    if rc in (128 + sigsegv, -sigsegv):
+        return True
+    if rc != 0:
+        for p in (stderr_path, stdout_path):
+            try:
+                if p.exists():
+                    tail = p.read_text(encoding="utf-8", errors="replace")[-4096:].lower()
+                    if "segmentation fault" in tail:
+                        return True
+            except OSError:
+                pass
+    return False
+
 
 env = dict(os.environ)
 env.update(cfg.get("env", {}))
 env["PYTHONUTF8"] = "1"
 
-with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
-    proc = subprocess.Popen(
-        cfg["argv"],
-        cwd=cfg["cwd"],
-        env=env,
-        stdout=out_f,
-        stderr=err_f,
-    )
-    write_status("RUNNING", pid=proc.pid)
-    rc = proc.wait()
 
-write_status("SUCCEEDED" if rc == 0 else "FAILED", exit_code=rc, pid=proc.pid)
+def _run_once(argv, out_f, err_f):
+    global active_proc, active_pgid
+    popen_kw = {
+        "cwd": cfg["cwd"],
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stdout": out_f,
+        "stderr": err_f,
+    }
+    if is_windows:
+        popen_kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+    else:
+        popen_kw["start_new_session"] = True
+    proc = subprocess.Popen(argv, **popen_kw)
+    active_proc = proc
+    active_pgid = None if is_windows else proc.pid
+    write_status("RUNNING", pid=proc.pid, pgid=active_pgid)
+    rc = proc.wait()
+    if not cancelled and not is_windows and active_pgid and _pgid_alive(active_pgid):
+        _terminate_child_tree(proc, active_pgid, grace_sec=0.5)
+    return proc, active_pgid, rc
+
+
+with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
+    proc, child_pgid, rc = _run_once(cfg["argv"], out_f, err_f)
+    out_f.flush()
+    err_f.flush()
+    fallback_argv = cfg.get("segfault_fallback_argv")
+    if not cancelled and fallback_argv and _is_segfault(rc):
+        out_f.seek(0)
+        out_f.truncate(0)
+        note = (
+            f"[FeynALL] wolframscript exited with SIGSEGV (code {rc}); "
+            f"retrying directly with {fallback_argv[0]} -noinit -noprompt -script.\\n"
+        )
+        err_f.write(note.encode("utf-8"))
+        err_f.flush()
+        proc, child_pgid, rc = _run_once(fallback_argv, out_f, err_f)
+
+if not cancelled:
+    write_status("SUCCEEDED" if rc == 0 else "FAILED", exit_code=rc, pid=proc.pid, pgid=child_pgid)
 sys.exit(rc)
 '''
 
@@ -110,16 +267,41 @@ def build_stage_command_argv(
             ws = "wolframscript"
             kind = "wolframscript"
     else:
-        kind = "math" if Path(ws).name.lower().startswith("math") else "wolframscript"
+        low_name = Path(ws).name.lower()
+        kind = (
+            "kernel"
+            if low_name in ("math", "math.exe", "wolfram", "wolfram.exe", "wolframkernel", "mathkernel")
+            else "wolframscript"
+        )
 
     if kind == "wolframscript":
         return [ws, "-file", str(entry_path)]
-    return [ws, "-noprompt", "-script", str(entry_path)]
+    return [ws, "-noinit", "-noprompt", "-script", str(entry_path)]
 
 
 def _pid_alive(pid: int | None) -> bool:
     if not pid or pid <= 0:
         return False
+    if platform.system().lower() != "windows":
+        try:
+            waited_pid, _ = os.waitpid(pid, os.WNOHANG)
+            if waited_pid == pid:
+                return False
+        except ChildProcessError:
+            pass
+        except OSError:
+            pass
+        stat_path = Path(f"/proc/{pid}/stat")
+        if stat_path.exists():
+            try:
+                raw = stat_path.read_text(encoding="utf-8", errors="ignore")
+                rparen = raw.rfind(")")
+                if rparen != -1:
+                    fields = raw[rparen + 2 :].split()
+                    if fields and fields[0] == "Z":
+                        return False
+            except OSError:
+                pass
     try:
         os.kill(pid, 0)
         return True
@@ -199,6 +381,19 @@ class LocalRunner(ExecutionRunner):
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)
 
+        segfault_fallback_argv: list[str] | None = None
+        if (
+            platform.system().lower() != "windows"
+            and len(argv) >= 3
+            and argv[1] == "-file"
+            and Path(argv[0]).name.lower() not in ("math", "wolfram", "wolframkernel", "mathkernel")
+        ):
+            merged_env = dict(os.environ)
+            merged_env.update(env_extra)
+            kernel_bin = resolve_direct_wolfram_kernel(argv[0], env=merged_env)
+            if kernel_bin:
+                segfault_fallback_argv = [kernel_bin, "-noinit", "-noprompt", "-script", argv[2]]
+
         started_at = datetime.now(timezone.utc).isoformat()
         sup_cfg = {
             "job_id": job_id,
@@ -209,6 +404,7 @@ class LocalRunner(ExecutionRunner):
             "stdout_log": str(logs_dir / "stdout.log"),
             "stderr_log": str(logs_dir / "stderr.log"),
             "started_at": started_at,
+            "segfault_fallback_argv": segfault_fallback_argv,
         }
         sup_cfg_path = staged_dir / "supervisor_config.json"
         sup_py_path = staged_dir / "supervisor.py"
@@ -262,9 +458,10 @@ class LocalRunner(ExecutionRunner):
 
         state = state_data.get("state", job_record.get("state", "RUNNING"))
         pid = state_data.get("pid") or job_record.get("pid")
+        sup_pid = state_data.get("supervisor_pid") or job_record.get("pid")
         exit_code = state_data.get("exit_code")
 
-        if state in ("QUEUED", "RUNNING") and pid and not _pid_alive(pid):
+        if state in ("QUEUED", "RUNNING") and (pid or sup_pid) and not (_pid_alive(pid) or _pid_alive(sup_pid)):
             # Re-read status file in case supervisor just exited
             time.sleep(0.05)
             if status_file.exists():
@@ -400,44 +597,122 @@ class LocalRunner(ExecutionRunner):
     def cancel(self, job_record: dict[str, Any]) -> dict[str, Any]:
         status_file = Path(job_record["status_file"])
         prev_state = job_record.get("state", "UNKNOWN")
-        pid = job_record.get("pid")
-        if status_file.exists():
-            try:
-                data = json.loads(status_file.read_text(encoding="utf-8"))
-                prev_state = data.get("state", prev_state)
-                pid = data.get("pid", pid)
-            except json.JSONDecodeError:
-                pass
 
-        sig_sent = "NONE"
-        if pid and _pid_alive(pid):
-            if platform.system().lower() == "windows":
-                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
-                sig_sent = "taskkill /T /F"
-            else:
+        def _read_status() -> dict[str, Any]:
+            if status_file.exists():
                 try:
-                    os.killpg(os.getpgid(pid), signal.SIGTERM)
-                    sig_sent = "SIGTERM (pgid)"
-                except OSError:
+                    return json.loads(status_file.read_text(encoding="utf-8"))
+                except (json.JSONDecodeError, OSError):
+                    pass
+            return {}
+
+        data = _read_status()
+        prev_state = data.get("state", prev_state)
+        pid = data.get("pid") or job_record.get("pid")
+
+        def _collect_targets(st: dict[str, Any]) -> tuple[list[int], list[int]]:
+            pids: list[int] = []
+            for cand in (st.get("pid"), st.get("supervisor_pid"), job_record.get("pid")):
+                if isinstance(cand, int) and cand > 0 and cand not in pids:
+                    pids.append(cand)
+            if platform.system().lower() == "windows":
+                return [], pids
+            my_pgid = os.getpgrp()
+            pgids: list[int] = []
+            for cand in (st.get("pgid"), st.get("supervisor_pgid"), job_record.get("pgid")):
+                if isinstance(cand, int) and cand > 0 and cand != my_pgid and cand not in pgids:
+                    pgids.append(cand)
+            for p in pids:
+                if _pid_alive(p):
                     try:
-                        os.kill(pid, signal.SIGTERM)
-                        sig_sent = "SIGTERM (pid)"
+                        g = os.getpgid(p)
+                        if g > 0 and g != my_pgid and g not in pgids:
+                            pgids.append(g)
+                    except OSError:
+                        pass
+            return pgids, pids
+
+        pgids, pids = _collect_targets(data)
+        sig_sent = "NONE"
+
+        if platform.system().lower() == "windows":
+            killed_any = False
+            for p in pids:
+                if _pid_alive(p):
+                    subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True, check=False)
+                    killed_any = True
+            if killed_any:
+                sig_sent = "taskkill /T /F"
+        else:
+            sent_term = False
+            for g in pgids:
+                if _pgid_alive(g):
+                    try:
+                        os.killpg(g, signal.SIGTERM)
+                        sent_term = True
+                    except OSError:
+                        pass
+            for p in pids:
+                if _pid_alive(p):
+                    try:
+                        os.kill(p, signal.SIGTERM)
+                        sent_term = True
                     except OSError:
                         pass
 
+            if sent_term:
+                sig_sent = "SIGTERM (pgid)" if pgids else "SIGTERM (pid)"
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline:
+                    # Re-read status.json once supervisor may have recorded child pgid mid-startup
+                    fresh = _read_status()
+                    new_pgids, new_pids = _collect_targets(fresh)
+                    for g in new_pgids:
+                        if g not in pgids:
+                            pgids.append(g)
+                            if _pgid_alive(g):
+                                try:
+                                    os.killpg(g, signal.SIGTERM)
+                                except OSError:
+                                    pass
+                    for p in new_pids:
+                        if p not in pids:
+                            pids.append(p)
+                    if not any(_pid_alive(p) for p in pids) and not any(_pgid_alive(g) for g in pgids):
+                        break
+                    time.sleep(0.05)
+
+                still_pids = [p for p in pids if _pid_alive(p)]
+                still_pgids = [g for g in pgids if _pgid_alive(g)]
+                if still_pgids or still_pids:
+                    for g in still_pgids:
+                        try:
+                            os.killpg(g, signal.SIGKILL)
+                        except OSError:
+                            pass
+                    for p in still_pids:
+                        try:
+                            os.kill(p, signal.SIGKILL)
+                        except OSError:
+                            pass
+                    sig_sent = "SIGTERM+SIGKILL (pgid)" if still_pgids else "SIGTERM+SIGKILL (pid)"
+                    kill_deadline = time.monotonic() + 0.5
+                    while time.monotonic() < kill_deadline:
+                        if not any(_pid_alive(p) for p in pids) and not any(_pgid_alive(g) for g in pgids):
+                            break
+                        time.sleep(0.02)
+
         if status_file.parent.exists():
-            status_file.write_text(
-                json.dumps(
-                    {
-                        "job_id": job_record["job_id"],
-                        "state": "CANCELLED",
-                        "pid": pid,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
+            payload = {
+                "job_id": job_record["job_id"],
+                "state": "CANCELLED",
+                "pid": pid,
+                "pgid": pgids[0] if pgids else job_record.get("pgid"),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            tmp = status_file.with_name(f"{status_file.name}.cancel.{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            tmp.replace(status_file)
         return {
             "job_id": job_record["job_id"],
             "previous_state": prev_state,

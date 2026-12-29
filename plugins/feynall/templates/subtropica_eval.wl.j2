@@ -78,10 +78,17 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
   expList = {{ wl_list(exponents_list) }};
   normExpr = {{ normalization_wl | default("Automatic") }};
   useUniversalSign = {{ "True" if apply_universal_sign | default(true) else "False" }};
-  hfAvailable = {{ "True" if use_hyperflint | default(false) else "False" }};
-  If[hfAvailable && !TrueQ[SubTropica`$HyperFLINTAvailable],
+{% set hf_pref = use_hyperflint | default(none) %}
+{% if hf_pref is none %}
+  hfAvailable = ($SystemID =!= "MacOSX-ARM64") && TrueQ[SubTropica`$HyperFLINTAvailable];
+{% elif hf_pref %}
+  If[!TrueQ[SubTropica`$HyperFLINTAvailable],
     Print["[FeynALL][ERROR] Requested HyperFLINT is unavailable"]; Exit[1]];
-  {# 外部引擎可能没有内置的 LibraryLink 防护，模板也独立限制搜索后端。 #}
+  hfAvailable = True;
+{% else %}
+  hfAvailable = False;
+{% endif %}
+  (* External engines may lack LibraryLink crash isolation; guard MacOSX-ARM64 LR backend here too. *)
   lrBackend = If[hfAvailable && $SystemID =!= "MacOSX-ARM64", "HyperFLINT", "HyperIntica"];
 
   Print["[FeynALL][SubTropica] Family={{ family_id }}, HyperFLINT=", hfAvailable,
@@ -117,28 +124,39 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
       tIntegTotal += tInt;
 
       {tPost, {signFactor, miExpr, coeffAssoc}} = AbsoluteTiming[
-        Module[{sf, cleaned, ser, lo, hi, cMap},
+        Module[{sf, cleanRules, cleaned, ser, lo, hi, cMap, cExpr},
           sf = If[useUniversalSign, (-1)^Total[a], 1];
           (* Endpoint G words in the 0,1 alphabet. G has kernel dt/(t-a),
              so the sign is (-1)^depth. Duality and shuffle/stuffle give
              zeta(3,1)=zeta(4)/4 and zeta(2,2)=3 zeta(4)/4. *)
-          cleaned = sf * raw /. {
+          cleanRules = {
             (h_Symbol[1, {0,1,1}] /; SymbolName[h] === "Hlog") :> Zeta[3],
             (h_Symbol[1, {0,0,1,1}] /; SymbolName[h] === "Hlog") :> Zeta[4]/4,
             (h_Symbol[1, {0,1,0,1}] /; SymbolName[h] === "Hlog") :> 3 Zeta[4]/4,
             (h_Symbol[1, {0,1,1,1}] /; SymbolName[h] === "Hlog") :> -Zeta[4],
-            PolyGamma[n_Integer?Positive,1] :> (-1)^(n+1) n! Zeta[n+1],
-            (h_Symbol[n_Integer] /; SymbolName[h] === "mzv") :> Zeta[n]
+            PolyGamma[1] -> -EulerGamma,
+            PolyGamma[0, 1] -> -EulerGamma,
+            PolyGamma[n_Integer?Positive, 1] :> (-1)^(n + 1) * Factorial[n] * Zeta[n + 1],
+            (h_Symbol[n_Integer] /; SymbolName[h] === "mzv" && n > 1) :> Zeta[n]
           };
-          ser = Series[Normal[cleaned], {eps, 0, {{ order | default(0) }}}];
-          lo = If[Head[ser] === SeriesData, ser[[4]], -2*Length[loops]];
+          cleaned = sf * raw /. cleanRules;
           hi = {{ order | default(0) }};
-          cMap = Association @ Table[ToString[k] -> Simplify[SeriesCoefficient[ser, {eps, 0, k}]], {k, lo, hi}];
-          If[lo > hi || invalidResultQ[Values[cMap]] || !FreeQ[Values[cMap], eps | _SeriesData] ||
-             AllTrue[Values[cMap], TrueQ[PossibleZeroQ[#]] &],
-             Print["[FeynALL][ERROR] Missing or unevaluated Laurent coefficients"]; Exit[1]];
+          ser = Series[Normal[cleaned], {eps, 0, hi}];
+          lo = Which[
+            Head[ser] === SeriesData && ser[[4]] <= hi, ser[[4]],
+            True, Min[-2*Length[loops], hi]
+          ];
+          cMap = Association @ Table[
+            ToString[k] -> (Simplify[SeriesCoefficient[ser, {eps, 0, k}] /. cleanRules] /. cleanRules),
+            {k, lo, hi}
+          ];
+          If[lo > hi || invalidResultQ[Values[cMap]] || !FreeQ[Values[cMap], eps | _SeriesData],
+            Print["[FeynALL][ERROR] Missing or unevaluated Laurent coefficients"]; Exit[1]];
+          If[AllTrue[Values[cMap], TrueQ[PossibleZeroQ[#]] &],
+            Print["[FeynALL][SubTropica][INFO] Target integral #", idx, " vanished up to O(eps^", hi, ") (scaleless or leading order > ", hi, ")."]];
+          cExpr = Simplify[Total[KeyValueMap[#2 * eps^ToExpression[#1] &, cMap]] /. cleanRules] /. cleanRules;
           cMap = Map[ToString[#, InputForm] &, cMap];
-          {sf, Simplify[Normal[ser]], cMap}
+          {sf, cExpr, cMap}
         ]
       ];
       tPostTotal += tPost;

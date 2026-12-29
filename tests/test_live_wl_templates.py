@@ -1,0 +1,646 @@
+"""Regression tests for WL templates (H2, H3, H4, M2, M3, M4) including live Wolfram 14.x checks."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+
+import pytest
+
+from feynall_mcp.templates import generate_stage_scripts, render_template
+
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "feynall"
+BUNDLED_AMFLOW = PLUGIN / "engines" / "amflow"
+BUNDLED_SUBTROPICA = PLUGIN / "engines" / "subtropica"
+
+
+def _find_wolfram_kernel() -> str | None:
+    for name in ("WolframKernel", "wolfram", "math"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for candidate in (
+        Path.home() / ".local" / "bin" / "WolframKernel",
+        Path("/Applications/Mathematica.app/Contents/MacOS/WolframKernel"),
+        Path("/Applications/Wolfram.app/Contents/MacOS/WolframKernel"),
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+WOLFRAM_KERNEL = _find_wolfram_kernel()
+
+
+@pytest.fixture(autouse=True)
+def isolate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FEYNALL_PLUGIN_ROOT", str(PLUGIN))
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+
+
+def _write_tadpole_spec(ws: Path, family_id: str = "tad1m") -> Path:
+    spec = ws / "family.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "family_id": family_id,
+                "loops": ["k1"],
+                "external_momenta": [],
+                "kinematics_wl": [],
+                "propagators_wl": ["k1^2 - m2"],
+                "mass_dimensions": {"m2": 2},
+                "target_max_eps_order": 2,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return spec
+
+
+def _run_wl(script: Path, cwd: Path, *, env_updates: dict[str, str | None] | None = None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    assert WOLFRAM_KERNEL is not None
+    env = os.environ.copy()
+    env.setdefault("OMP_NUM_THREADS", "1")
+    for key, value in (env_updates or {}).items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    return subprocess.run(
+        [WOLFRAM_KERNEL, "-noinit", "-noprompt", "-script", str(script)],
+        cwd=cwd,
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=timeout,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Fast offline template rendering & contract tests
+# ---------------------------------------------------------------------------
+
+
+def test_amflow_template_strict_reducer_gates_blade_fallback_and_ascii(tmp_path: Path) -> None:
+    spec = _write_tadpole_spec(tmp_path)
+
+    res_default = generate_stage_scripts(
+        stage="amflow",
+        workspace_dir=tmp_path,
+        spec_path=spec,
+        options={"amflow_dir": str(BUNDLED_AMFLOW), "threads": 1},
+    )
+    wl_default = Path(res_default["entry_script_path"]).read_text(encoding="utf-8")
+    assert wl_default.isascii()
+    assert '"SkipReduction" -> True' not in wl_default
+    assert 'If[!TrueQ[AMFlow`Private`$SkipReduction],' in wl_default
+    assert 'FileType[FileNameJoin[{d, f}]] === File' in wl_default
+    assert 'FileType[p] === File' in wl_default
+    assert 'Missing FiniteFlow+LiteRed dependencies' in wl_default
+    assert 'Missing FIRE+LiteRed dependencies' in wl_default
+    assert 'Missing Kira dependencies' in wl_default
+    assert 'kiraMode =!= "FireFly"' in wl_default
+    assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]' in wl_default
+    assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}]' in wl_default
+    assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]' in wl_default
+
+    res_skip = generate_stage_scripts(
+        stage="amflow",
+        workspace_dir=tmp_path,
+        spec_path=spec,
+        options={"amflow_dir": str(BUNDLED_AMFLOW), "skip_reduction": True, "threads": 1},
+    )
+    wl_skip = Path(res_skip["entry_script_path"]).read_text(encoding="utf-8")
+    assert 'SetAMFOptions["SkipReduction" -> True];' in wl_skip
+
+    res_non_ascii_blade = generate_stage_scripts(
+        stage="amflow",
+        workspace_dir=tmp_path,
+        spec_path=spec,
+        options={"amflow_dir": str(BUNDLED_AMFLOW), "blade_dir": "/opt/模型/Blade", "threads": 1},
+    )
+    assert res_non_ascii_blade["ascii_safe_encoded"] is True
+    wl_blade = Path(res_non_ascii_blade["entry_script_path"]).read_text(encoding="utf-8")
+    assert wl_blade.isascii()
+    assert r'\:6a21\:578b' in wl_blade
+
+
+def test_feynrules_template_wolfram14_unprotect_and_parallel_guard(tmp_path: Path) -> None:
+    spec = tmp_path / "model.json"
+    spec.write_text(
+        json.dumps({"model_name": "Demo", "source_fr": str(tmp_path / "Demo.fr"), "lagrangian_symbol": "LTotal"}),
+        encoding="utf-8",
+    )
+    res = generate_stage_scripts(stage="feynrules", workspace_dir=tmp_path, spec_path=spec)
+    src = Path(res["entry_script_path"]).read_text(encoding="utf-8")
+    assert src.isascii()
+    unprotect_idx = src.index("Quiet[Unprotect[System`Commutator, System`MatrixSymbol]];")
+    parallel_idx = src.index("If[!ValueQ[FR$Parallel], FR$Parallel = False];")
+    needs_idx = src.index('Needs["FeynRules`"]')
+    assert unprotect_idx < needs_idx
+    assert parallel_idx < needs_idx
+
+
+def test_feynarts_template_headless_unix_paint_skip_and_override(tmp_path: Path) -> None:
+    spec = tmp_path / "model.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "model_name": "Demo",
+                "feynarts_model_prefix": "SM",
+                "process": {"incoming": ["S[1]"], "outgoing": ["S[1]"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_default = generate_stage_scripts(stage="feynarts", workspace_dir=tmp_path, spec_path=spec)
+    src_default = Path(res_default["entry_script_path"]).read_text(encoding="utf-8")
+    assert src_default.isascii()
+    assert "forcePaintPdf = False;" in src_default
+    assert '$OperatingSystem === "Unix" && $FrontEnd === Null && !forcePaintPdf' in src_default
+    assert "tPaint = 0.;" in src_default
+    assert "TimeConstrained[" in src_default
+
+    res_forced = generate_stage_scripts(
+        stage="feynarts", workspace_dir=tmp_path, spec_path=spec, options={"paint_pdf": True}
+    )
+    src_forced = Path(res_forced["entry_script_path"]).read_text(encoding="utf-8")
+    assert "forcePaintPdf = True;" in src_forced
+
+
+def test_subtropica_template_tristate_hyperflint_and_postprocess_rules(tmp_path: Path) -> None:
+    spec = _write_tadpole_spec(tmp_path)
+
+    wl_auto = Path(
+        generate_stage_scripts(stage="subtropica", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]
+    ).read_text(encoding="utf-8")
+    assert wl_auto.isascii()
+    assert 'hfAvailable = ($SystemID =!= "MacOSX-ARM64") && TrueQ[SubTropica`$HyperFLINTAvailable];' in wl_auto
+    assert 'lrBackend = If[hfAvailable && $SystemID =!= "MacOSX-ARM64", "HyperFLINT", "HyperIntica"];' in wl_auto
+    assert "PolyGamma[1] -> -EulerGamma" in wl_auto
+    assert "PolyGamma[0, 1] -> -EulerGamma" in wl_auto
+    assert "PolyGamma[n_Integer?Positive, 1] :> (-1)^(n + 1) * Factorial[n] * Zeta[n + 1]" in wl_auto
+    assert 'SymbolName[h] === "mzv" && n > 1' in wl_auto
+    assert "AllTrue[Values[cMap], TrueQ[PossibleZeroQ[#]] &]" in wl_auto
+    assert "[FeynALL][SubTropica][INFO]" in wl_auto
+    # Scaleless / UV-finite zeros must NOT be rejected inside the error gate.
+    err_gate = wl_auto.split("[FeynALL][ERROR] Missing or unevaluated Laurent coefficients")[0].splitlines()[-1]
+    assert "PossibleZeroQ" not in err_gate
+
+    wl_true = Path(
+        generate_stage_scripts(
+            stage="subtropica", workspace_dir=tmp_path, spec_path=spec, options={"use_hyperflint": True}
+        )["entry_script_path"]
+    ).read_text(encoding="utf-8")
+    assert "If[!TrueQ[SubTropica`$HyperFLINTAvailable]," in wl_true
+    assert "hfAvailable = True;" in wl_true
+
+    wl_false = Path(
+        generate_stage_scripts(
+            stage="subtropica", workspace_dir=tmp_path, spec_path=spec, options={"use_hyperflint": False}
+        )["entry_script_path"]
+    ).read_text(encoding="utf-8")
+    assert "hfAvailable = False;" in wl_false
+    assert "Requested HyperFLINT is unavailable" not in wl_false
+
+
+def test_blade_template_fallback_cut_slot_threads_and_ascii(tmp_path: Path) -> None:
+    spec = tmp_path / "family.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "family_id": "fam2",
+                "loops": ["k1"],
+                "external_momenta": ["p1"],
+                "kinematics_wl": ["p1^2 -> s"],
+                "propagators_wl": ["k1^2 - m^2", "(k1 + p1)^2"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    res = generate_stage_scripts(
+        stage="ibp_blade",
+        workspace_dir=tmp_path,
+        spec_path=spec,
+        options={"blade_dir": "/opt/刀片/Blade", "threads": 2},
+    )
+    assert res["ascii_safe_encoded"] is True
+    src = Path(res["entry_script_path"]).read_text(encoding="utf-8")
+    assert src.isascii()
+    assert "BLNthreads = 2;" in src
+    assert '"threads" -> BLNthreads,' in src
+    assert r'\:5200\:7247' in src
+
+    # Direct template render without cut_wl or threads: prescriptions must not shift into cut slot,
+    # and threads default must stay consistent between BLNthreads and JSON summary.
+    direct = render_template(
+        "blade_run.wl.j2",
+        {
+            "header_comment": "direct",
+            "family_id": "fam2",
+            "loops_wl": ["k1"],
+            "external_momenta_wl": ["p1"],
+            "kinematics_wl": ["p1^2 -> s"],
+            "propagators_wl": ["k1^2 - m^2", "(k1 + p1)^2"],
+            "targets_wl": ["{1, 1}"],
+            "blade_prescriptions_wl": ["1", "-1"],
+            "output_dir_wl": '"04_ibp"',
+        },
+    )
+    assert direct.isascii()
+    assert "BLNthreads = 1;" in direct
+    assert '"threads" -> BLNthreads,' in direct
+    assert "{}, ConstantArray[0, Length[{k1^2 - m^2, (k1 + p1)^2}]], {1, -1}" in direct
+    assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}]' in direct
+    assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]' in direct
+
+
+# ---------------------------------------------------------------------------
+# Live Wolfram Engine execution tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")
+def test_live_amflow_missing_reducers_fail_and_skip_reduction_works(tmp_path: Path) -> None:
+    # 1. Default FiniteFlow+LiteRed missing -> must exit non-zero (no silent 0!)
+    ws1 = tmp_path / "ff_missing"
+    ws1.mkdir()
+    spec1 = _write_tadpole_spec(ws1)
+    entry1 = Path(
+        generate_stage_scripts(
+            stage="amflow",
+            workspace_dir=ws1,
+            spec_path=spec1,
+            options={"amflow_dir": str(BUNDLED_AMFLOW), "threads": 1, "precision_digits": 20},
+        )["entry_script_path"]
+    )
+    proc1 = _run_wl(
+        entry1,
+        ws1,
+        env_updates={
+            "FEYNALL_BLADE_DIR": None,
+            "FEYNALL_FFLOW_DIR": None,
+            "FEYNALL_FFLOW_LIBRARY_DIR": None,
+            "FEYNALL_LITEIBP_DIR": None,
+            "FEYNALL_LITERED_DIR": None,
+        },
+    )
+    assert proc1.returncode != 0, proc1.stdout + proc1.stderr
+    assert "[FeynALL][ERROR] Missing FiniteFlow+LiteRed dependencies" in proc1.stdout
+    assert not (ws1 / "05_numeric" / "master_integrals_numeric.json").exists()
+
+    # 2. Directory-spoofing FiniteFlow.m -> FileType === File must reject directories!
+    spoof = tmp_path / "spoof_ff"
+    for name in ("FiniteFlow.m", "fflowmlink.so", "LiteIBP.m", "LiteRed.m"):
+        (spoof / name).mkdir(parents=True)
+    proc_spoof = _run_wl(
+        entry1,
+        ws1,
+        env_updates={
+            "FEYNALL_BLADE_DIR": None,
+            "FEYNALL_FFLOW_DIR": str(spoof),
+            "FEYNALL_FFLOW_LIBRARY_DIR": str(spoof),
+            "FEYNALL_LITEIBP_DIR": str(spoof),
+            "FEYNALL_LITERED_DIR": str(spoof),
+        },
+    )
+    assert proc_spoof.returncode != 0, proc_spoof.stdout + proc_spoof.stderr
+    assert "[FeynALL][ERROR] Missing FiniteFlow+LiteRed dependencies" in proc_spoof.stdout
+
+    # 3. FIRE+LiteRed missing -> must exit non-zero (no silent 0!)
+    ws2 = tmp_path / "fire_missing"
+    ws2.mkdir()
+    spec2 = _write_tadpole_spec(ws2)
+    entry2 = Path(
+        generate_stage_scripts(
+            stage="amflow",
+            workspace_dir=ws2,
+            spec_path=spec2,
+            options={
+                "amflow_dir": str(BUNDLED_AMFLOW),
+                "ibp_reducer": "FIRE+LiteRed",
+                "threads": 1,
+                "precision_digits": 20,
+            },
+        )["entry_script_path"]
+    )
+    proc2 = _run_wl(entry2, ws2, env_updates={"FIRE_PATH": None})
+    assert proc2.returncode != 0, proc2.stdout + proc2.stderr
+    assert "[FeynALL][ERROR] Missing FIRE+LiteRed dependencies" in proc2.stdout
+    assert not (ws2 / "05_numeric" / "master_integrals_numeric.json").exists()
+
+    # 4. Kira with fake Kira 3.0 binary (passes KiraVersion[]) but missing FERMATPATH -> must fail gate!
+    ws3 = tmp_path / "kira_no_fermat"
+    ws3.mkdir()
+    fake_kira = ws3 / "fake_kira"
+    fake_kira.write_text("#!/bin/sh\necho 'Kira version: 3.0'\n", encoding="utf-8")
+    fake_kira.chmod(fake_kira.stat().st_mode | stat.S_IXUSR)
+    spec3 = _write_tadpole_spec(ws3)
+    entry3 = Path(
+        generate_stage_scripts(
+            stage="amflow",
+            workspace_dir=ws3,
+            spec_path=spec3,
+            options={
+                "amflow_dir": str(BUNDLED_AMFLOW),
+                "ibp_reducer": "Kira",
+                "threads": 1,
+                "precision_digits": 20,
+            },
+        )["entry_script_path"]
+    )
+    proc3 = _run_wl(
+        entry3,
+        ws3,
+        env_updates={"FEYNALL_KIRA_EXECUTABLE": str(fake_kira), "FERMATPATH": None},
+    )
+    assert proc3.returncode != 0, proc3.stdout + proc3.stderr
+    assert "[FeynALL][ERROR] Missing Kira dependencies (Fermat executable)" in proc3.stdout
+    assert not (ws3 / "05_numeric" / "master_integrals_numeric.json").exists()
+
+    # 5. Explicit skip_reduction=True on unit-mass vacuum tadpole (k1^2 - 1) -> AMFlow SingleMass
+    # ending scheme solves accurately without any IBP reducer!
+    ws4 = tmp_path / "skip_reduction_tadpole"
+    ws4.mkdir()
+    spec4 = ws4 / "family.json"
+    spec4.write_text(
+        json.dumps(
+            {
+                "family_id": "tad1u",
+                "loops": ["k1"],
+                "external_momenta": [],
+                "kinematics_wl": [],
+                "propagators_wl": ["k1^2 - 1"],
+                "target_max_eps_order": 2,
+            }
+        ),
+        encoding="utf-8",
+    )
+    entry4 = Path(
+        generate_stage_scripts(
+            stage="amflow",
+            workspace_dir=ws4,
+            spec_path=spec4,
+            options={
+                "amflow_dir": str(BUNDLED_AMFLOW),
+                "skip_reduction": True,
+                "threads": 1,
+                "precision_digits": 20,
+                "target_max_eps_order": 2,
+            },
+        )["entry_script_path"]
+    )
+    proc4 = _run_wl(entry4, ws4, env_updates={"FEYNALL_BLADE_DIR": None}, timeout=90)
+    assert proc4.returncode == 0, proc4.stdout + proc4.stderr
+    out4 = json.loads((ws4 / "05_numeric" / "master_integrals_numeric.json").read_text(encoding="utf-8"))
+    coeffs = out4["integrals"][0]["eps_coefficients"]
+    # Exact MSbar 1-loop unit-mass tadpole: Exp[EulerGamma*eps] * (-Gamma[-1 + eps])
+    expected = {
+        "-1": Decimal("1"),
+        "0": Decimal("1"),
+        "1": Decimal("1.82246703342411321823620758"),
+        "2": Decimal("1.42178139903758178976962820"),
+    }
+    for k, exp_val in expected.items():
+        actual = Decimal(coeffs[k]["re"])
+        assert abs(actual - exp_val) < Decimal("1e-17"), (k, actual, exp_val)
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")
+def test_live_amflow_valid_scaleless_zero_preserved_when_reducer_present(tmp_path: Path) -> None:
+    mock_amf = tmp_path / "mock_amflow"
+    mock_amf.mkdir()
+    fake_ff = tmp_path / "fake_ff"
+    fake_ff.mkdir()
+    for fname in ("FiniteFlow.m", "fflowmlink.so", "LiteIBP.m", "LiteRed.m"):
+        (fake_ff / fname).write_text("(* mock *)\n", encoding="utf-8")
+    (mock_amf / "AMFlow.m").write_text(
+        f"""
+        AMFlow`Private`$IBPReducer = "FiniteFlow+LiteRed";
+        AMFlow`Private`$SkipReduction = False;
+        FiniteFlow`$FFPath = "{fake_ff.as_posix()}";
+        FiniteFlow`$FFLibraryPath = "{fake_ff.as_posix()}";
+        FiniteFlow`$LiteIBPPath = "{fake_ff.as_posix()}";
+        FiniteFlow`$LiteRedPath = "{fake_ff.as_posix()}";
+        SetAMFOptions[___] := Null;
+        SetReductionOptions[___] := Null;
+        SolveIntegrals[targets_List, _, _] := Thread[targets -> ConstantArray[0, Length[targets]]];
+        """,
+        encoding="utf-8",
+    )
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    spec = _write_tadpole_spec(ws, family_id="scaleless1l")
+    entry = Path(
+        generate_stage_scripts(
+            stage="amflow",
+            workspace_dir=ws,
+            spec_path=spec,
+            options={"amflow_dir": str(mock_amf), "threads": 1, "target_max_eps_order": 1},
+        )["entry_script_path"]
+    )
+    proc = _run_wl(entry, ws, env_updates={"FEYNALL_BLADE_DIR": None})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "evaluated to exact 0 (scaleless/vanishing)." in proc.stdout
+    data = json.loads((ws / "05_numeric" / "master_integrals_numeric.json").read_text(encoding="utf-8"))
+    coeffs = data["integrals"][0]["eps_coefficients"]
+    assert set(coeffs.keys()) == {"-2", "-1", "0", "1"}
+    assert all(Decimal(v["re"]) == 0 and Decimal(v["im"]) == 0 for v in coeffs.values())
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")
+def test_live_feynrules_and_feynarts_headless_wolfram14(tmp_path: Path) -> None:
+    fr_pkg = Path.home() / ".WolframEngine" / "Applications" / "FeynRules" / "FeynRules.m"
+    if not fr_pkg.is_file():
+        pytest.skip("requires local FeynRules installation")
+
+    fr = tmp_path / "LoopScalar.fr"
+    fr.write_text(
+        'M$ModelName = "LoopScalar";\n'
+        'M$ClassesDescription = {S[1] == {ClassName -> ph, SelfConjugate -> True, '
+        'Mass -> {mp, 1}, Width -> 0, PDG -> 9000001, PropagatorLabel -> "s", '
+        'PropagatorType -> ScalarDash, PropagatorArrow -> None}};\n'
+        'M$Parameters = {lam == {ParameterType -> External, Value -> 1, '
+        'ComplexParameter -> False, BlockName -> SCALAR, OrderBlock -> 1}};\n'
+        'LTotal := del[ph, mu] del[ph, mu]/2 - mp^2 ph^2/2 - lam ph^4/24;\n',
+        encoding="utf-8",
+    )
+    spec = tmp_path / "model.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "model_name": "LoopScalar",
+                "source_fr": str(fr),
+                "lagrangian_symbol": "LTotal",
+                "process": {"incoming": ["S[1]", "S[1]"], "outgoing": ["S[1]", "S[1]"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    fr_entry = Path(
+        generate_stage_scripts(stage="feynrules", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]
+    )
+    proc_fr = _run_wl(fr_entry, tmp_path, timeout=45)
+    assert proc_fr.returncode == 0, proc_fr.stdout + proc_fr.stderr
+    assert "Protected" not in proc_fr.stdout and "Protected" not in proc_fr.stderr
+    fr_summary = json.loads((tmp_path / "01_model" / "feynrules_summary.json").read_text(encoding="utf-8"))
+    assert fr_summary["hermiticity"] == "passed"
+    prefix = tmp_path / "01_model" / "LoopScalar" / "LoopScalar"
+    assert all(prefix.with_suffix(ext).is_file() for ext in (".mod", ".gen", ".pars"))
+
+    fa_entry = Path(
+        generate_stage_scripts(
+            stage="feynarts",
+            workspace_dir=tmp_path,
+            spec_path=spec,
+            options={"loop_order": 1, "exclude_list_wl": ["Reducible"]},
+        )["entry_script_path"]
+    )
+    proc_fa = _run_wl(fa_entry, tmp_path, timeout=45)
+    assert proc_fa.returncode == 0, proc_fa.stdout + proc_fa.stderr
+    assert "Qt issued a fatal error" not in (proc_fa.stdout + proc_fa.stderr)
+    manifest = json.loads((tmp_path / "02_diagrams" / "diagrams_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["total_diagrams"] == 3
+    assert manifest["phase_timings"]["paint_export_sec"] == 0.0
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")
+def test_live_subtropica_polygamma_scaleless_and_uv_finite_postprocess(tmp_path: Path) -> None:
+    # Fast mock SubTropica kernel that returns controlled SeriesData / 0 / Gamma expressions
+    # to test subtropica_eval.wl.j2 post-processing end-to-end on real WolframKernel.
+    fake_polymake = tmp_path / "fake_polymake"
+    fake_polymake.write_text("#!/bin/sh\n", encoding="utf-8")
+    pm_str = fake_polymake.as_posix()
+    mock_st = tmp_path / "mock_st"
+    (mock_st / "Kernel").mkdir(parents=True)
+    (mock_st / "Kernel" / "init.m").write_text(
+        f"""
+        BeginPackage["HyperIntica`"];
+        EndPackage[];
+        BeginPackage["SubTropica`"];
+        eps::usage = "eps";
+        mzv::usage = "mzv";
+        $PolymakeCommand = "{pm_str}";
+        $HyperFLINTAvailable = False;
+        $STDependencies = <|"polymake" -> <|"status" -> "ok", "resolvedPath" -> "{pm_str}"|>|>;
+        stTestOneDependency["polymake"] := "ok";
+        stResolvePath[p_] := p;
+        STNewton[___] := <|"vertices" -> {{1,2,3,4}}, "facets" -> {{1,2,3,4}}, "rays" -> {{1,2,3,4}}|>;
+        STIntegrate[props_, opts___] := Module[{{exps = "Exponents" /. {{opts}}}},
+          Switch[exps,
+            {{1}}, -Exp[EulerGamma * eps] * Gamma[-1 + eps] + 0*PolyGamma[1] + 0*PolyGamma[0, 1],
+            {{2}}, 0,
+            {{3}}, SeriesData[eps, 0, {{1, 2}}, 0, 2, 1],
+            {{4}}, SeriesData[eps, 0, {{mzv[3] + mzv[1], 0, 0}}, 0, 3, 1],
+            _, 0
+          ]
+        ];
+        EndPackage[];
+        """,
+        encoding="utf-8",
+    )
+
+    # Case A: PolyGamma[2, 1] generated by Series[Gamma[-1 + eps]] + scaleless 0 + mzv[1] guard
+    ws_a = tmp_path / "ws_a"
+    ws_a.mkdir()
+    spec_a = _write_tadpole_spec(ws_a)
+    entry_a = Path(
+        generate_stage_scripts(
+            stage="subtropica",
+            workspace_dir=ws_a,
+            spec_path=spec_a,
+            options={
+                "subtropica_dir": str(mock_st),
+                "polymake_path": pm_str,
+                "integrals": [[1], [2], [4]],
+                "order": 2,
+                "apply_universal_sign": False,
+            },
+        )["entry_script_path"]
+    )
+    proc_a = _run_wl(entry_a, ws_a)
+    assert proc_a.returncode == 0, proc_a.stdout + proc_a.stderr
+    out_a = json.loads((ws_a / "05_analytic" / "master_integrals_analytic.json").read_text(encoding="utf-8"))
+    # Integral 1: -Exp[EulerGamma*eps]*Gamma[-1+eps] -> O(eps^2) must simplify PolyGamma[2,1] -> -2*Zeta[3]
+    c1 = out_a["integrals"][0]["eps_coefficients_symbolic"]
+    assert "PolyGamma" not in c1["2"] and "Zeta[3]" in c1["2"]
+    assert "PolyGamma" not in out_a["integrals"][0]["expression_wl"]
+    # Integral 2: scaleless 0 -> succeeds with explicit zeros
+    c2 = out_a["integrals"][1]["eps_coefficients_symbolic"]
+    assert set(c2.keys()) == {"-2", "-1", "0", "1", "2"}
+    assert all(v == "0" for v in c2.values())
+    assert "[FeynALL][SubTropica][INFO]" in proc_a.stdout
+    # Integral 3 (exponents {4}): mzv[3] -> Zeta[3], mzv[1] is NOT turned into ComplexInfinity
+    c4 = out_a["integrals"][2]["eps_coefficients_symbolic"]
+    assert "Zeta[3]" in c4["0"] and "ComplexInfinity" not in c4["0"] and "mzv[1]" in c4["0"]
+
+    # Case B: UV-finite SeriesData (leading order 0) evaluated at order = -1 (lo > hi)
+    ws_b = tmp_path / "ws_b"
+    ws_b.mkdir()
+    spec_b = _write_tadpole_spec(ws_b)
+    entry_b = Path(
+        generate_stage_scripts(
+            stage="subtropica",
+            workspace_dir=ws_b,
+            spec_path=spec_b,
+            options={
+                "subtropica_dir": str(mock_st),
+                "polymake_path": pm_str,
+                "integrals": [[3]],
+                "order": -1,
+                "apply_universal_sign": False,
+            },
+        )["entry_script_path"]
+    )
+    proc_b = _run_wl(entry_b, ws_b)
+    assert proc_b.returncode == 0, proc_b.stdout + proc_b.stderr
+    out_b = json.loads((ws_b / "05_analytic" / "master_integrals_analytic.json").read_text(encoding="utf-8"))
+    c3 = out_b["integrals"][0]["eps_coefficients_symbolic"]
+    assert c3 == {"-2": "0", "-1": "0"}
+    assert out_b["integrals"][0]["expression_wl"] == "0"
+
+
+@pytest.mark.skipif(
+    WOLFRAM_KERNEL is None or shutil.which("polymake") is None,
+    reason="requires local WolframKernel and polymake",
+)
+def test_live_bundled_subtropica_tadpole_eliminates_polygamma(tmp_path: Path) -> None:
+    spec = tmp_path / "family.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "family_id": "tad1",
+                "loops": ["k1"],
+                "external_momenta": [],
+                "kinematics_wl": [],
+                "propagators_wl": ["k1^2 - 1"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    entry = Path(
+        generate_stage_scripts(
+            stage="subtropica",
+            workspace_dir=tmp_path,
+            spec_path=spec,
+            options={
+                "subtropica_dir": str(BUNDLED_SUBTROPICA),
+                "integrals": [[1]],
+                "order": 2,
+            },
+        )["entry_script_path"]
+    )
+    proc = _run_wl(entry, tmp_path, timeout=90)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    out = json.loads((tmp_path / "05_analytic" / "master_integrals_analytic.json").read_text(encoding="utf-8"))
+    row = out["integrals"][0]
+    assert "PolyGamma" not in row["expression_wl"]
+    assert "PolyGamma" not in row["eps_coefficients_symbolic"]["2"]
+    assert "Zeta[3]" in row["eps_coefficients_symbolic"]["2"]

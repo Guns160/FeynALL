@@ -80,24 +80,33 @@ fixedPointNumbers[values_, e_] := Module[
     h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && wordQ[w], Infinity];
   nums = {};
   If[words =!= {},
-    exe = SubTropica`stResolvePath["ginsh"];
+    exe = None;
+    Do[
+      If[StringQ[cand] && cand =!= "",
+        With[{resolved = SubTropica`stResolvePath[cand]},
+          If[StringQ[resolved] && FileType[resolved] === File, exe = resolved; Break[]]]],
+      {cand, DeleteDuplicates[{SubTropica`$GinshCommand, "ginsh"}]}];
     If[!StringQ[exe] || FileType[exe] =!= File, Return[$Failed]];
     input = "Digits=60:\n" <> StringJoin[("evalf(G(" <> wlString[#[[2]]] <> ",1));\n") & /@ words] <> "exit;\n";
     (* 使用文件模式，避免交互提示符或输入回显进入十进制解析器。 *)
     inputPath = FileNameJoin[{work, CreateUUID["j9-"] <> ".ginsh"}];
-    If[Export[inputPath, input, "Text", CharacterEncoding -> "ASCII"] === $Failed, Return[$Failed]];
-    proc = Quiet[Check[TimeConstrained[RunProcess[{exe, inputPath}], 25, $TimedOut], $Failed]];
+    proc = WithCleanup[
+      If[Export[inputPath, input, "Text", CharacterEncoding -> "ASCII"] === $Failed,
+        $Failed,
+        Quiet[Check[TimeConstrained[RunProcess[{exe, inputPath}], 25, $TimedOut], $Failed]]],
+      If[FileExistsQ[inputPath], Quiet[DeleteFile[inputPath]]]
+    ];
     If[!AssociationQ[proc] || proc["ExitCode"] =!= 0 || StringTrim[proc["StandardError"]] =!= "", Return[$Failed]];
     rows = StringTrim /@ StringSplit[proc["StandardOutput"], "\n"];
     If[Length[rows] =!= Length[words] || !AllTrue[rows,
-        StringMatchQ[#, RegularExpression["-?[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?"]] &], Return[$Failed]];
-    nums = Map[Function[row, Module[{parts, mant, exp, frac},
+        StringMatchQ[#, RegularExpression["(?:-?0(?:[.]0+)?|-?[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?)"]] &], Return[$Failed]];
+    nums = Map[Function[row, If[StringMatchQ[row, RegularExpression["-?0(?:[.]0+)?"]], 0, Module[{parts, mant, exp, frac},
       parts = StringSplit[ToLowerCase[row], "e"];
       mant = First[parts]; exp = If[Length[parts] === 2, Last[parts], "0"];
       frac = StringLength[Last[StringSplit[mant, "."]]];
       If[StringStartsQ[mant, "-"], -1, 1] FromDigits[StringDelete[mant, "-" | "."]] *
         10^(If[StringStartsQ[exp, "-"], -1, 1] FromDigits[StringDelete[exp, "-" | "+"]] - frac)
-    ]], rows]];
+    ]]], rows]];
   numeric = values /. Thread[words -> nums];
   If[!VectorQ[N[numeric, 45], NumberQ], Return[$Failed]];
   (* 自定义负号已处理 Form 2 的符号。去掉额外的 4^(2 eps)，
@@ -110,13 +119,21 @@ fixedPointNumbers[values_, e_] := Module[
 ];
 
 fixedPointPoles[props_, kin_, powers_, gauge_, norm_, e_, leading_] := Module[
-    {raw, values, output, numbers, point = {a12 -> 1/2, y -> 1}},
-  raw = TimeConstrained[CheckAbort[SubTropica`STIntegrate[props,
-    "LoopMomenta" -> {k[1], k[2]}, "Substitutions" -> (kin /. point),
-    "Exponents" -> powers, "Gauge" -> {gauge}, "Normalization" -> norm,
-    "Dimension" -> 4 - 2 e, "ContourDeltaResolution" -> None,
-    "MethodPolysAndPairs" -> "Standard", "KernelsAvailable" -> 1,
-    "Integrator" -> "HyperIntica", "LROrderBackend" -> "HyperIntica", "Order" -> -1], $Failed], 110, $TimedOut];
+    {raw, values, output, numbers, point = {a12 -> 1/2, y -> 1}, prevDir, scratchDir},
+  prevDir = Directory[];
+  scratchDir = Quiet[Check[CreateDirectory[], $Failed]];
+  If[!StringQ[scratchDir], Return[$Failed]];
+  raw = WithCleanup[
+    SetDirectory[scratchDir];
+    TimeConstrained[CheckAbort[SubTropica`STIntegrate[props,
+      "LoopMomenta" -> {k[1], k[2]}, "Substitutions" -> (kin /. point),
+      "Exponents" -> powers, "Gauge" -> {gauge}, "Normalization" -> norm,
+      "Dimension" -> 4 - 2 e, "ContourDeltaResolution" -> None,
+      "MethodPolysAndPairs" -> "Standard", "KernelsAvailable" -> 1,
+      "Integrator" -> "HyperIntica", "LROrderBackend" -> "HyperIntica", "Order" -> -1], $Failed], 110, $TimedOut],
+    Quiet[SetDirectory[prevDir]];
+    If[DirectoryQ[scratchDir], Quiet[DeleteDirectory[scratchDir, DeleteContents -> True]]]
+  ];
   If[Head[raw] =!= SeriesData || raw[[1]] =!= e || raw[[2]] =!= 0 ||
       raw[[4]] =!= -4 || raw[[5]] < 0 || raw[[6]] =!= 1, Return[$Failed]];
   values = Table[reduceEndpoint[SeriesCoefficient[raw, j]], {j, -4, -1}];
@@ -166,8 +183,14 @@ companion[] := Module[{props, kin, powers, sym, gauge, vars, measure, pref, face
   Put[{pref, faces}, FileNameJoin[{work, "hqet_subtractions.wl"}]];
   records = Flatten[Table[{pref group[[1]] Total[face[[1]]], face[[2]]},
     {group, faces}, {face, group[[2]]}], 1];
-  orders = Map[Function[r, With[{ser = Series[r[[1]], {e, 0, -1}]},
-    If[Head[ser] === SeriesData, ser[[4]]/ser[[6]], 0]]], records];
+  orders = Flatten[Table[
+    With[{pg = Series[pref group[[1]], {e, 0, 10}]},
+      With[{pOrd = If[Head[pg] === SeriesData, pg[[4]]/pg[[6]], 0]},
+        Table[
+          With[{ser = pg Total[Series[#, {e, 0, -1 - pOrd}] & /@ face[[1]]]},
+            If[Head[ser] === SeriesData, ser[[4]]/ser[[6]], 0]],
+          {face, group[[2]]}]]],
+    {group, faces}], 1];
   lowest = Min[orders];
   If[!IntegerQ[lowest] || lowest >= 0, Return[$Failed]];
   leading = Pick[records, orders, lowest];

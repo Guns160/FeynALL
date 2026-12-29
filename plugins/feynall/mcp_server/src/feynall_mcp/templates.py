@@ -192,6 +192,7 @@ def generate_stage_scripts(
                 "selected_indices",
                 [d["index"] for d in spec.get("selected_diagrams", [])],
             ),
+            "paint_pdf": bool(opts.get("paint_pdf", False)),
         }
         rendered = render_template("feynarts_gen.wl.j2", ctx, templates_dir=templates_dir)
         entry_script = out_dir / "run_feynarts.wl"
@@ -326,7 +327,7 @@ def generate_stage_scripts(
             raise ValueError("Blade needs one integer index per propagator")
         top = [int(any(t[i] > 0 for t in targets)) for i in range(size)]
         cuts = fam.get("cut_vector") or [0] * size
-        # 此处是逐传播子处方，不能直接复用 AMFlow 的逐圈处方。
+        # Blade prescriptions are per-propagator, so AMFlow's per-loop prescriptions cannot be reused directly.
         pres = opts.get("blade_prescriptions")
         if len(cuts) != size or any(c not in (0, 1) for c in cuts):
             raise ValueError("Invalid Blade cut vector")
@@ -334,9 +335,11 @@ def generate_stage_scripts(
             raise ValueError("Invalid Blade propagator prescriptions")
         if pres is None and any(v != 1 for v in (fam.get('feynman_prescriptions') or [])):
             raise ValueError("Specify blade_prescriptions for nonstandard loop prescriptions")
+        blade_dir = opts.get("blade_dir")
+        ascii_escaped = ascii_escaped or has_non_ascii(str(blade_dir or ""))
         ctx = {
             "header_comment": header,
-            "blade_dir_wl": encode_wl_path(opts["blade_dir"]) if opts.get("blade_dir") else None,
+            "blade_dir_wl": encode_wl_path(blade_dir, quote=True) if blade_dir else None,
             "conservation_wl": fam.get("conservation", []),
             "top_sector_wl": list(map(str, top)),
             "cut_wl": list(map(str, cuts)),
@@ -397,7 +400,7 @@ def generate_stage_scripts(
                 opts.get("apply_universal_sign", conv.get("subtropica_apply_universal_sign", True))
             ),
             "rationalize": opts.get("rationalize", "Automatic"),
-            "use_hyperflint": opts.get("use_hyperflint") is True,
+            "use_hyperflint": None if opts.get("use_hyperflint") is None else bool(opts["use_hyperflint"]),
             "output_json_wl": encode_wl_path(out_json_target, quote=True),
         }
         rendered = render_template("subtropica_eval.wl.j2", ctx, templates_dir=templates_dir)
@@ -441,6 +444,7 @@ def generate_stage_scripts(
         prescriptions = fam.get("feynman_prescriptions") or [1] * n_loops
         cuts = fam.get("cut_vector") or [0] * len(props)
         blade_dir = opts.get("blade_dir")
+        ascii_escaped = ascii_escaped or has_non_ascii(str(blade_dir or ""))
         reducer = opts.get("ibp_reducer") or ("Blade" if blade_dir else "")
         if reducer not in {"", "Blade", "FiniteFlow+LiteRed", "FIRE+LiteRed", "Kira"}:
             raise ValueError("Unsupported AMFlow ibp_reducer")
@@ -478,6 +482,7 @@ def generate_stage_scripts(
             "recursion_mode": rec_mode,
             "de_solver": de_solver,
             "ibp_reducer": reducer,
+            "skip_reduction": bool(opts.get("skip_reduction", False)),
             "blade_dir_wl": encode_wl_path(blade_dir, quote=True) if blade_dir else "",
             "threads": int(opts.get("threads", 4)),
             "apply_msbar_factor": bool(opts.get("apply_msbar_factor", True)),

@@ -6,7 +6,27 @@ $CharacterEncoding = "UTF-8";
 
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 
-If[Quiet[Needs["FeynRules`"]] === $Failed,
+(* Wolfram 14.1+ made System`Commutator and System`MatrixSymbol Protected, breaking FeynRules 2.3.x *)
+Quiet[Unprotect[System`Commutator, System`MatrixSymbol]];
+(* Avoid spawning subkernels that deadlock on 2-kernel Free Wolfram Engine unless explicitly requested *)
+If[!ValueQ[FR$Parallel], FR$Parallel = False];
+If[!ValueQ[$FeynRulesPath],
+  Module[{frCand = SelectFirst[
+      {
+        FileNameJoin[{$UserBaseDirectory, "Applications", "FeynRules"}],
+        FileNameJoin[{$BaseDirectory, "Applications", "FeynRules"}]
+      },
+      Function[dir, DirectoryQ[dir] && FileExistsQ[FileNameJoin[{dir, "FeynRules.m"}]]],
+      None
+    ]},
+    If[StringQ[frCand], $FeynRulesPath = frCand];
+  ];
+];
+If[ValueQ[$FeynRulesPath] && StringQ[$FeynRulesPath] && DirectoryQ[$FeynRulesPath],
+  PrependTo[$Path, $FeynRulesPath];
+];
+
+If[Quiet[Needs["FeynRules`"], {Get::noopen, Needs::nocont}] === $Failed,
   If[ValueQ[$FeynRulesPath], AppendTo[$Path, $FeynRulesPath]];
   If[Needs["FeynRules`"] === $Failed,
     Print["[FeynALL][ERROR] FeynRules` package not found on $Path."];

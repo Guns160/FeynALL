@@ -14,7 +14,7 @@ If[Quiet[Needs["FeynArts`"]] === $Failed,
 ];
 
 Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
-        topos, diags, amps, nDiags, selIdx, manifest, process, legs, entry},
+        topos, diags, amps, nDiags, selIdx, manifest, process, legs, entry, forcePaintPdf},
   tStart = AbsoluteTime[];
   process = {{ process_wl }};
   If[!MatchQ[process, _ -> _],
@@ -75,16 +75,25 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
   nDiags = Length[amps];
   Print["[FeynALL][Stage 2] Generated ", nDiags, " diagrams."];
 
-  (* Headless Paint export (safe without GUI FrontEnd) *)
-  tPaint = First @ AbsoluteTiming[
-    Quiet[
-      Check[
-        Export[
-          FileNameJoin[{outDir, "diagrams_all.pdf"}],
-          Paint[diags, ColumnsXRows -> {3, 3}, Numbering -> Simple, AutoEdit -> False, DisplayFunction -> Identity]
-        ],
-        Null
-      ]
+  (* Skip Paint PDF export on Unix batch kernels ($FrontEnd === Null) where Qt FrontEnd aborts/hangs *)
+  forcePaintPdf = {{ "True" if paint_pdf | default(false) else "False" }};
+  If[$OperatingSystem === "Unix" && $FrontEnd === Null && !forcePaintPdf,
+    Print["[FeynALL][Stage 2] Unix batch kernel ($FrontEnd === Null); skipping diagrams_all.pdf Paint export."];
+    tPaint = 0.;,
+    tPaint = First @ AbsoluteTiming[
+      Quiet[
+        Check[
+          TimeConstrained[
+            Export[
+              FileNameJoin[{outDir, "diagrams_all.pdf"}],
+              Paint[diags, ColumnsXRows -> {3, 3}, Numbering -> Simple, AutoEdit -> False, DisplayFunction -> Identity]
+            ],
+            20,
+            $Failed
+          ],
+          $Failed
+        ]
+      ];
     ];
   ];
 

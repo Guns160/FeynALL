@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 
 from model_check import PLUGIN, server
@@ -21,6 +22,37 @@ FAMILIES = {
 
 def families_for(case):
     return ('faMass', 'faOS' if case in ('mass','magnetic') else 'faVac')
+
+
+def _blade_candidates(home=None, system=None, machine=None):
+    root = (Path(home) if home is not None else Path.home()) / '.feynall' / 'engines' / 'blade'
+    sys_name = (system if system is not None else platform.system()).lower()
+    arch = (machine if machine is not None else platform.machine()).lower()
+    candidates = []
+    if sys_name == 'darwin' and arch in ('arm64', 'aarch64'):
+        candidates.extend([root / 'apple-silicon' / 'blade', root / 'apple-silicon'])
+    elif sys_name == 'linux':
+        candidates.extend([root / 'linux' / 'blade', root / 'linux'])
+    candidates.append(root)
+    return candidates
+
+
+def _is_valid_blade_dir(path):
+    return all((Path(path) / name).is_file() for name in ('Blade.wl', 'install.m'))
+
+
+def resolve_blade_dir(blade_dir=None, *, home=None, system=None, machine=None):
+    if blade_dir is not None and str(blade_dir).strip():
+        return Path(blade_dir).expanduser().resolve()
+    env_blade = (os.getenv('FEYNALL_BLADE_DIR') or '').strip()
+    if env_blade:
+        return Path(env_blade).expanduser().resolve()
+    candidates = _blade_candidates(home=home, system=system, machine=machine)
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        if _is_valid_blade_dir(resolved):
+            return resolved
+    return candidates[0].expanduser().resolve()
 
 
 def dump(path, data):
@@ -70,9 +102,8 @@ def verify_pair(ws, key, analytic, numeric):
 def solve(ws, key, run_job, blade_dir=None):
     ws.mkdir(parents=True)
     os.environ['FEYNALL_DATA_DIR'] = str(ws/'data')
-    blade = Path(blade_dir or os.getenv('FEYNALL_BLADE_DIR') or
-                 Path.home()/'.feynall/engines/blade/apple-silicon/blade').expanduser().resolve()
-    if not all((blade/name).is_file() for name in ('Blade.wl', 'install.m')):
+    blade = resolve_blade_dir(blade_dir)
+    if not _is_valid_blade_dir(blade):
         raise FileNotFoundError(f'需要已编译的 Blade 和 FiniteFlow，请指定 --blade-dir：{blade}')
     base, targets, order = FAMILIES[key]
     family = dict(base, family_id=key, feynman_prescriptions=[1]*len(base['loops']),

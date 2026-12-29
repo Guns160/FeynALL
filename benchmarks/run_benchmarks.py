@@ -402,6 +402,13 @@ def discover_paper_dirs(selected: str | None = None) -> list[Path]:
     return dirs
 
 
+def _paper_live_completed(paper: dict[str, Any]) -> bool:
+    """Return True iff at least one script executed and every non-skipped run produced fresh output."""
+    runs = paper.get("runs") or {}
+    executed = [run for run in runs.values() if not run.get("skipped")]
+    return bool(executed) and all(bool(run.get("fresh_output")) for run in executed)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="FeynALL Published-Paper Benchmark Runner")
     parser.add_argument("--mode", choices=("offline", "live"), default="offline")
@@ -456,8 +463,7 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.json_out).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))
     # 新输出是作业完成的必要条件，不是物理验证。
-    completed = all(paper['runs'] and all(run.get('fresh_output') for run in paper['runs'].values())
-                    for paper in live_results)
+    completed = bool(live_results) and all(_paper_live_completed(paper) for paper in live_results)
     if not completed or any(p.get('j9', {}).get('status') == 'failed' for p in live_results):
         return 1
     # 3 表示脚本正常产出，但没有两圈目标的独立证明。

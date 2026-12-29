@@ -8,10 +8,41 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-bladeDir = {% if blade_dir_wl | default(None) %}{{ blade_dir_wl }}{% else %}SelectFirst[
-  {Environment["FEYNALL_BLADE_DIR"], Environment["BLADE_PATH"], $BladePath,
-   FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]},
-  StringQ[#] && # =!= "" &, ""]{% endif %};
+bladeDir = {% if blade_dir_wl | default(None) %}{{ blade_dir_wl }}{% else %}Module[
+  {explicit = SelectFirst[
+     {Environment["FEYNALL_BLADE_DIR"], Environment["BLADE_PATH"], $BladePath},
+     StringQ[#] && StringTrim[#] =!= "" &, ""],
+   candidates},
+  If[explicit =!= "",
+    explicit,
+    candidates = DeleteDuplicates @ Join[
+      {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
+      Switch[$SystemID,
+        "MacOSX-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon"}]
+        },
+        "Linux-x86-64" | "Linux-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        _, {}
+      ],
+      If[$OperatingSystem === "Unix",
+        {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        {}
+      ]
+    ];
+    SelectFirst[
+      candidates,
+      Function[cand, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{cand, #}]] === File &]],
+      ""
+    ]
+  ]
+]{% endif %};
 If[bladeDir === "" || !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladeDir,#}]] === File &] ||
    CheckAbort[Get[FileNameJoin[{ExpandFileName[bladeDir], "Blade.wl"}]], $Failed] === $Failed,
    Print["[FeynALL][ERROR] Cannot load compiled Blade installation"]; Exit[1]];
@@ -35,7 +66,7 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
       {{ wl_list(conservation_wl | default([])) }},
       {{ wl_list(kinematics_wl) }},
       {% if top_sector_wl | default(None) %}{{ wl_list(top_sector_wl) }}{% else %}Map[Boole[Max[#] > 0] &, Transpose[Last /@ targets]]{% endif %},
-      {}{% if cut_wl | default(None) %}, {{ wl_list(cut_wl) }}{% endif %}{% if blade_prescriptions_wl | default(None) %}, {{ wl_list(blade_prescriptions_wl) }}{% endif %}
+      {}{% if cut_wl | default(None) %}, {{ wl_list(cut_wl) }}{% elif blade_prescriptions_wl | default(None) %}, ConstantArray[0, Length[{{ wl_list(propagators_wl) }}]]{% endif %}{% if blade_prescriptions_wl | default(None) %}, {{ wl_list(blade_prescriptions_wl) }}{% endif %}
     ], $Failed] === $Failed, Exit[1]];
   ];
   Print["[FeynALL][Blade] Reducing ", Length[targets], " target integrals..."];
@@ -60,7 +91,7 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
     "schema_version" -> "1.0",
     "stage" -> "blade_ibp",
     "family_id" -> "{{ family_id }}",
-    "threads" -> {{ threads | default(4) }},
+    "threads" -> BLNthreads,
     "n_targets" -> Length[targets],
     "n_masters" -> Length[masters],
     "masters" -> (If[MatchQ[#, BL[_, _List]], #[[2]], ToString[#, InputForm]] & /@ masters),

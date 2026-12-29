@@ -15,8 +15,26 @@ If[!StringQ[plugin] || plugin === "", plugin = FileNameJoin[{DirectoryName[work,
 amflowDir = Environment["AMFLOW_PATH"];
 If[!StringQ[amflowDir] || amflowDir === "", amflowDir = FileNameJoin[{plugin, "engines", "amflow"}]];
 bladeDir = Environment["FEYNALL_BLADE_DIR"];
-If[!StringQ[bladeDir] || bladeDir === "", bladeDir = FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]];
-If[!AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladeDir, #}]] === File &],
+If[!StringQ[bladeDir] || bladeDir === "",
+  With[{bladeRoot = FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
+    bladeDir = SelectFirst[
+      Join[
+        Which[
+          $SystemID === "MacOSX-ARM64",
+            {FileNameJoin[{bladeRoot, "apple-silicon", "blade"}], FileNameJoin[{bladeRoot, "apple-silicon"}]},
+          StringStartsQ[$SystemID, "Linux"],
+            {FileNameJoin[{bladeRoot, "linux", "blade"}], FileNameJoin[{bladeRoot, "linux"}]},
+          True, {}
+        ],
+        {bladeRoot}
+      ],
+      Function[dir, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{dir, #}]] === File &]],
+      ""
+    ]
+  ]
+];
+If[!StringQ[bladeDir] || bladeDir === "" ||
+   !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladeDir, #}]] === File &],
   Print["[Benchmark 04] Missing Blade installation"]; Exit[1]];
 If[CheckAbort[Get[FileNameJoin[{amflowDir, "AMFlow.m"}]], $Failed] === $Failed, Exit[1]];
 Blade`$BladePath = ExpandFileName[bladeDir];

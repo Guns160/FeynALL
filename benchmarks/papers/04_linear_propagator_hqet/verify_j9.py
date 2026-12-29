@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import sys
 
@@ -17,6 +18,47 @@ INDICES = [1, 1, 1, 1, 1, 1, -1, 0, 0]
 ORDERS = ('-4', '-3', '-2', '-1')
 POINT = {'a12': '1/2', 'y': '1'}
 DIGITS = 20
+
+
+def _blade_candidates(
+    home: Path | None = None,
+    system: str | None = None,
+    machine: str | None = None,
+) -> list[Path]:
+    root = (Path(home) if home is not None else Path.home()) / '.feynall' / 'engines' / 'blade'
+    sys_name = (system if system is not None else platform.system()).lower()
+    arch = (machine if machine is not None else platform.machine()).lower()
+    candidates: list[Path] = []
+    if sys_name == 'darwin' and arch in ('arm64', 'aarch64'):
+        candidates.extend([root / 'apple-silicon' / 'blade', root / 'apple-silicon'])
+    elif sys_name == 'linux':
+        candidates.extend([root / 'linux' / 'blade', root / 'linux'])
+    candidates.append(root)
+    return candidates
+
+
+def _is_valid_blade_dir(path: Path) -> bool:
+    return all((Path(path) / f).is_file() for f in ('Blade.wl', 'install.m'))
+
+
+def resolve_blade_dir(
+    blade_dir: Path | str | None = None,
+    *,
+    home: Path | None = None,
+    system: str | None = None,
+    machine: str | None = None,
+) -> Path:
+    if blade_dir is not None and str(blade_dir).strip():
+        return Path(blade_dir).expanduser().resolve()
+    env_blade = (os.environ.get('FEYNALL_BLADE_DIR') or '').strip()
+    if env_blade:
+        return Path(env_blade).expanduser().resolve()
+    candidates = _blade_candidates(home=home, system=system, machine=machine)
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        if _is_valid_blade_dir(resolved):
+            return resolved
+    return candidates[0].expanduser().resolve()
 
 
 def compare(analytic, numeric):
@@ -62,12 +104,12 @@ def compare(analytic, numeric):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='新建工作区；拒绝覆盖')
-    parser.add_argument('--blade-dir', type=Path, default=os.environ.get('FEYNALL_BLADE_DIR') or
-                        Path.home()/'.feynall/engines/blade/apple-silicon/blade')
+    parser.add_argument('--blade-dir', type=Path, default=None,
+                        help='Built Blade directory containing Blade.wl and install.m')
     args = parser.parse_args()
-    blade = args.blade_dir.expanduser().resolve()
-    if not all((blade / f).is_file() for f in ('Blade.wl', 'install.m')):
-        parser.error('需要已编译的 Blade 和 FiniteFlow')
+    blade = resolve_blade_dir(args.blade_dir)
+    if not _is_valid_blade_dir(blade):
+        parser.error(f'需要已编译的 Blade 和 FiniteFlow：{blade}')
     ws = args.output.expanduser().resolve()
     ws.mkdir(parents=True, exist_ok=False)
     os.environ['FEYNALL_DATA_DIR'] = str(ws / 'data')

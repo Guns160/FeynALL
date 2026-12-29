@@ -8,6 +8,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -20,6 +21,7 @@ from feynall_mcp.encoding import (
     has_non_ascii,
     normalize_posix_path,
     resolve_data_dir,
+    resolve_plugin_root,
     validate_identifier,
 )
 from feynall_mcp.profiles import load_profiles, test_profile_connectivity
@@ -137,6 +139,260 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
     return candidates
 
 
+def is_wolframscript_segfault(returncode: int | None, stdout: str = "", stderr: str = "") -> bool:
+    """Return True if a wolframscript exit status/output indicates a SIGSEGV crash."""
+    sigsegv = int(getattr(signal, "SIGSEGV", 11))
+    if returncode in (128 + sigsegv, -sigsegv):
+        return True
+    if returncode is not None and returncode != 0:
+        if "segmentation fault" in f"{stderr}\n{stdout}".lower():
+            return True
+    return False
+
+
+def resolve_direct_wolfram_kernel(
+    ws_bin: str | None = None,
+    env: dict[str, str] | None = None,
+) -> str | None:
+    """Resolve a direct POSIX Wolfram kernel binary (WolframKernel/wolfram/math) for SIGSEGV fallback.
+
+    Returns None on Windows where GUI kernels hang stdio and MathLink segfault fallback is not applicable.
+    """
+    if platform.system().lower() == "windows":
+        return None
+
+    search_env = env if env is not None else os.environ
+    search_path = search_env.get("PATH") or augmented_search_path()
+
+    ws_path: Path | None = None
+    ws_resolved: Path | None = None
+    if ws_bin:
+        cand_ws = ws_bin
+        if os.sep not in cand_ws and "/" not in cand_ws:
+            cand_ws = shutil.which(cand_ws, path=search_path) or cand_ws
+        ws_path = Path(cand_ws).expanduser()
+        try:
+            ws_resolved = ws_path.resolve()
+        except OSError:
+            ws_resolved = None
+
+    def _usable(cand: str | Path | None) -> str | None:
+        if not cand:
+            return None
+        p = Path(cand).expanduser()
+        if not p.is_file() or not os.access(p, os.X_OK):
+            return None
+        if ws_resolved is not None:
+            try:
+                if p.resolve() == ws_resolved:
+                    return None
+            except OSError:
+                pass
+        return str(p)
+
+    # 1. Explicit WOLFRAMSCRIPT_KERNELPATH env var
+    env_kernel = search_env.get("WOLFRAMSCRIPT_KERNELPATH", "").strip()
+    if env_kernel:
+        hit = _usable(env_kernel)
+        if hit:
+            return hit
+
+    # 2. Sibling executables next to ws_bin (both literal parent and symlink-resolved parent)
+    kernel_names = ("WolframKernel", "wolfram", "math")
+    if ws_path is not None:
+        parent_dirs: list[Path] = []
+        if ws_path.parent.is_dir():
+            parent_dirs.append(ws_path.parent)
+        if ws_resolved is not None and ws_resolved.parent.is_dir() and ws_resolved.parent not in parent_dirs:
+            parent_dirs.append(ws_resolved.parent)
+        for pdir in parent_dirs:
+            for name in kernel_names:
+                hit = _usable(pdir / name)
+                if hit:
+                    return hit
+
+    # 3. Search PATH / augmented PATH for WolframKernel, wolfram, math
+    path_candidates = [search_path]
+    if env is None or "PATH" not in env:
+        aug = augmented_search_path()
+        if aug != search_path:
+            path_candidates.append(aug)
+    for path_str in path_candidates:
+        for name in kernel_names:
+            found = shutil.which(name, path=path_str)
+            hit = _usable(found)
+            if hit:
+                return hit
+
+    # 4. Non-wolframscript candidates from discover_wolfram_candidates()
+    for cand in discover_wolfram_candidates():
+        if cand.get("kind") != "wolframscript":
+            hit = _usable(cand.get("path"))
+            if hit:
+                return hit
+
+    return None
+
+
+def _pgid_alive(pgid: int | None) -> bool:
+    """Return True if any process in POSIX process group `pgid` is still alive."""
+    if platform.system().lower() == "windows" or not pgid or pgid <= 0:
+        return False
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _decode_partial_output(data: str | bytes | None) -> str:
+    if data is None:
+        return ""
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data
+
+
+def terminate_process_group(
+    proc: subprocess.Popen[Any],
+    *,
+    pgid: int | None = None,
+    grace_sec: float = 1.0,
+) -> None:
+    """Terminate a Popen subprocess and its entire process group/tree (SIGTERM -> grace -> SIGKILL)."""
+    pid = proc.pid
+    if platform.system().lower() == "windows":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                capture_output=True,
+                timeout=5,
+                check=False,
+            )
+        except Exception:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+        return
+
+    my_pgid = os.getpgrp()
+    target_pgid = pgid
+    if target_pgid is None:
+        try:
+            target_pgid = os.getpgid(pid)
+        except OSError:
+            target_pgid = pid
+    if target_pgid == my_pgid:
+        target_pgid = None
+
+    def _signal_target(sig: int) -> None:
+        if target_pgid is not None and target_pgid > 0:
+            try:
+                os.killpg(target_pgid, sig)
+                return
+            except OSError:
+                pass
+        try:
+            proc.send_signal(sig)
+        except OSError:
+            pass
+
+    _signal_target(signal.SIGTERM)
+    deadline = time.monotonic() + max(0.0, grace_sec)
+    while time.monotonic() < deadline:
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=0.05)
+            except subprocess.TimeoutExpired:
+                pass
+        else:
+            if target_pgid is None or not _pgid_alive(target_pgid):
+                return
+            time.sleep(0.05)
+
+    _signal_target(signal.SIGKILL)
+    try:
+        proc.wait(timeout=2.0)
+    except subprocess.TimeoutExpired:
+        pass
+    if target_pgid is not None:
+        end_wait = time.monotonic() + 1.0
+        while time.monotonic() < end_wait and _pgid_alive(target_pgid):
+            time.sleep(0.02)
+
+
+def _run_isolated_subprocess(
+    argv: list[str],
+    *,
+    timeout_sec: float,
+    cwd: str | Path | None = None,
+    env: dict[str, str] | None = None,
+) -> tuple[int, str, str, bool]:
+    """Run a bounded command in its own process group, killing all descendants on timeout."""
+    is_windows = platform.system().lower() == "windows"
+    popen_kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    if cwd is not None:
+        popen_kwargs["cwd"] = str(cwd)
+    if env is not None:
+        popen_kwargs["env"] = env
+    if is_windows:
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(argv, **popen_kwargs)
+    pgid: int | None = None
+    if not is_windows:
+        try:
+            pgid = os.getpgid(proc.pid)
+        except OSError:
+            pgid = proc.pid
+
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_sec)
+        rc = proc.returncode
+        # If the launcher exited abnormally (e.g. wolframscript SIGSEGV), ensure no stray child kernel lingers
+        if not is_windows and rc != 0 and pgid and pgid != os.getpgrp() and _pgid_alive(pgid):
+            terminate_process_group(proc, pgid=pgid, grace_sec=0.5)
+        return rc, stdout or "", stderr or "", False
+    except subprocess.TimeoutExpired as exc:
+        terminate_process_group(proc, pgid=pgid, grace_sec=1.0)
+        try:
+            stdout, stderr = proc.communicate(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            stdout = _decode_partial_output(exc.stdout)
+            stderr = _decode_partial_output(exc.stderr)
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+        except Exception:
+            stdout = _decode_partial_output(exc.stdout)
+            stderr = _decode_partial_output(exc.stderr)
+        return 124, stdout or "", stderr or "", True
+    except BaseException:
+        terminate_process_group(proc, pgid=pgid, grace_sec=0.5)
+        raise
+
+
 def probe_wolfram_candidate(candidate: dict[str, str], timeout_sec: int = 15) -> dict[str, Any]:
     """Run a fast license & version probe (`1+1`) against a Wolfram CLI candidate.
 
@@ -144,28 +400,35 @@ def probe_wolfram_candidate(candidate: dict[str, str], timeout_sec: int = 15) ->
     """
     exe = candidate["path"]
     kind = candidate["kind"]
-    code = 'Print["FEYNALL_OK|" <> ToString[$VersionNumber] <> "|" <> $UserBaseDirectory <> "|" <> $UserBasePacletsDirectory]'
+    code = (
+        'WriteString["stdout", "FEYNALL_OK|" <> ToString[$VersionNumber] <> "|" '
+        '<> $UserBaseDirectory <> "|" <> $UserBasePacletsDirectory <> "\\n"]'
+    )
     if kind == "wolframscript":
         argv = [exe, "-code", code]
     else:
-        argv = [exe, "-noprompt", "-run", f"{code}; Exit[]"]
+        argv = [exe, "-noinit", "-noprompt", "-run", f"{code}; Exit[]"]
 
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_sec, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        rc, stdout, stderr, timed_out = _run_isolated_subprocess(argv, timeout_sec=timeout_sec)
+    except OSError as exc:
         return {"ok": False, "path": exe, "reason": str(exc)}
 
-    if proc.returncode == 69 or "No valid password found" in (proc.stdout + proc.stderr):
+    if timed_out:
+        return {"ok": False, "path": exe, "exit_code": 124, "reason": f"Timed out after {timeout_sec}s"}
+
+    if rc == 69 or "No valid password found" in (stdout + stderr):
         return {
             "ok": False,
             "path": exe,
-            "exit_code": proc.returncode,
+            "exit_code": rc,
             "reason": "Unlicensed Wolfram Engine (exit code 69); skipped automatically.",
         }
 
-    for line in proc.stdout.splitlines():
-        if line.startswith("FEYNALL_OK|"):
-            parts = line.split("|")
+    for line in stdout.splitlines():
+        clean = line.strip()
+        if clean.startswith("FEYNALL_OK|"):
+            parts = clean.split("|")
             return {
                 "ok": True,
                 "path": exe,
@@ -178,8 +441,8 @@ def probe_wolfram_candidate(candidate: dict[str, str], timeout_sec: int = 15) ->
     return {
         "ok": False,
         "path": exe,
-        "exit_code": proc.returncode,
-        "reason": (proc.stderr or proc.stdout).strip()[:300] or f"exit {proc.returncode}",
+        "exit_code": rc,
+        "reason": (stderr or stdout).strip()[:300] or f"exit {rc}",
     }
 
 
@@ -434,19 +697,81 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
         '"SubTropica" -> (PacletFind["SubTropica"] =!= {}),'
         '"HyperFLINT" -> (PacletFind["HyperFLINT"] =!= {}),'
         '"AMFlow" -> Quiet[Length[FileNames["AMFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
-        '"Blade" -> Quiet[Length[FileNames["Blade.wl", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]'
+        '"Blade" -> Quiet[Length[FileNames["Blade.wl", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
+        '"FiniteFlow" -> (PacletFind["FiniteFlow"] =!= {} || Quiet[Length[FileNames["FiniteFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]),'
+        '"LiteRed" -> Quiet[Length[FileNames[{"LiteRed.m", "LiteRed2.m"}, {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]'
         '|>; '
-        'Print["FEYNALL_PKGS|" <> ExportString[pkgs, "RawJSON", "Compact" -> True]]'
+        'WriteString["stdout", "FEYNALL_PKGS|" <> ExportString[pkgs, "RawJSON", "Compact" -> True] <> "\\n"]'
     )
-    argv = [exe, "-code", wl_code] if kind == "wolframscript" else [exe, "-noprompt", "-run", f"{wl_code}; Exit[]"]
+    argv = (
+        [exe, "-code", wl_code]
+        if kind == "wolframscript"
+        else [exe, "-noinit", "-noprompt", "-run", f"{wl_code}; Exit[]"]
+    )
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=20, check=False)
-        for line in proc.stdout.splitlines():
-            if line.startswith("FEYNALL_PKGS|"):
-                return json.loads(line.split("|", 1)[1])
+        rc, stdout, stderr, timed_out = _run_isolated_subprocess(argv, timeout_sec=20)
+        if (
+            not timed_out
+            and kind == "wolframscript"
+            and platform.system().lower() != "windows"
+            and is_wolframscript_segfault(rc, stdout, stderr)
+        ):
+            kernel = resolve_direct_wolfram_kernel(exe)
+            if kernel:
+                rc, stdout, stderr, timed_out = _run_isolated_subprocess(
+                    [kernel, "-noinit", "-noprompt", "-run", f"{wl_code}; Exit[]"],
+                    timeout_sec=20,
+                )
+        for line in stdout.splitlines():
+            clean = line.strip()
+            if clean.startswith("FEYNALL_PKGS|"):
+                return json.loads(clean.split("|", 1)[1])
     except Exception:
         pass
     return {}
+
+
+def _resolve_bundled_and_configured_engines(
+    workspace_dir: str | Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Discover bundled plugin engines and configured external fork checkouts for SubTropica & AMFlow."""
+    # Lazy import avoids circular import since feynall_mcp.accel imports doctor path helpers.
+    from feynall_mcp.accel.upstream_forks import resolve_engine_paths
+
+    plugin_root = resolve_plugin_root()
+    bundled_st_dir = plugin_root / "engines" / "subtropica"
+    bundled_st_ok = (
+        (bundled_st_dir / "SubTropica.wl").is_file()
+        and (bundled_st_dir / "Kernel" / "init.m").is_file()
+    )
+    bundled_amf_dir = plugin_root / "engines" / "amflow"
+    bundled_amf_ok = (bundled_amf_dir / "AMFlow.m").is_file()
+
+    configured: dict[str, Any] = {}
+    try:
+        configured = resolve_engine_paths(workspace_dir)
+    except Exception:
+        configured = {}
+
+    result: dict[str, dict[str, Any]] = {}
+    for eng, bundled_dir, bundled_ok, marker in (
+        ("subtropica", bundled_st_dir, bundled_st_ok, "SubTropica.wl"),
+        ("amflow", bundled_amf_dir, bundled_amf_ok, "AMFlow.m"),
+    ):
+        cfg_rec = configured.get(eng) or {}
+        cfg_path_raw = cfg_rec.get("path") if cfg_rec.get("installed") else None
+        cfg_path_ok = bool(cfg_path_raw and (Path(cfg_path_raw) / marker).is_file())
+        entry: dict[str, Any] = {
+            "bundled_available": bundled_ok,
+            "bundled_path": normalize_posix_path(bundled_dir) if bundled_ok else None,
+            "configured_available": cfg_path_ok,
+            "configured_path": normalize_posix_path(cfg_path_raw) if cfg_path_ok else None,
+            "configured_channel": cfg_rec.get("channel") if cfg_path_ok else None,
+        }
+        if eng == "amflow" and cfg_path_ok and cfg_rec.get("desolver_bin"):
+            entry["desolver_bin"] = cfg_rec.get("desolver_bin")
+        result[eng] = entry
+    return result
 
 
 def run_polymake_geometry_probe(polymake_bin: str) -> dict[str, Any]:
@@ -579,6 +904,48 @@ def run_doctor(
                 "backend": "wolfram_native",
             }
 
+    # 2b. Bundled plugin engines & configured fork checkouts (SubTropica & AMFlow)
+    engine_info = _resolve_bundled_and_configured_engines(workspace_dir)
+    for eng in ("subtropica", "amflow"):
+        einfo = engine_info[eng]
+        existing = tools.get(eng)
+        if existing and existing.get("status") == "ok":
+            existing["bundled_available"] = einfo["bundled_available"]
+            if einfo["bundled_path"]:
+                existing["bundled_path"] = einfo["bundled_path"]
+            if einfo["configured_available"]:
+                existing["configured_path"] = einfo["configured_path"]
+                existing["configured_channel"] = einfo["configured_channel"]
+        elif einfo["configured_available"]:
+            entry_dict: dict[str, Any] = {
+                "status": "ok",
+                "backend": "configured_fork",
+                "channel": einfo["configured_channel"],
+                "path": einfo["configured_path"],
+                "bundled_available": einfo["bundled_available"],
+            }
+            if einfo["bundled_path"]:
+                entry_dict["bundled_path"] = einfo["bundled_path"]
+            if einfo.get("desolver_bin"):
+                entry_dict["desolver_bin"] = einfo["desolver_bin"]
+            tools[eng] = entry_dict
+        elif einfo["bundled_available"]:
+            tools[eng] = {
+                "status": "ok",
+                "backend": "bundled",
+                "path": einfo["bundled_path"],
+                "bundled_available": True,
+            }
+        elif existing is not None:
+            existing["bundled_available"] = False
+        else:
+            tools[eng] = {
+                "status": "missing",
+                "path": None,
+                "backend": "none",
+                "bundled_available": False,
+            }
+
     # 3. Native CLI tools (polymake, mpsolve, kira, fer64, FIRE7, docker, ssh, rsync, uv)
     for key, bin_names in (
         ("polymake", ("polymake",)),
@@ -678,6 +1045,31 @@ def run_doctor(
                 "require WSL2 Ubuntu or a remote Linux SSH/Slurm profile."
             )
             fix_commands.append("Install WSL2 Ubuntu (`wsl --install -d Ubuntu`) or configure an SSH/Slurm profile.")
+
+    # 5b. AMFlow IBP reducer readiness check
+    if tools.get("amflow", {}).get("status") == "ok":
+        has_kira_fermat = (
+            tools.get("kira", {}).get("status") == "ok"
+            and tools.get("fermat", {}).get("status") == "ok"
+        )
+        has_fire = tools.get("fire7", {}).get("status") == "ok"
+        has_blade = tools.get("blade", {}).get("status") == "ok"
+        has_ff_litered = (
+            tools.get("finiteflow", {}).get("status") == "ok"
+            and tools.get("litered", {}).get("status") == "ok"
+        )
+        if not (has_kira_fermat or has_fire or has_blade or has_ff_litered):
+            if mode == "verify" or not active_wl:
+                warnings.append(
+                    "AMFlow is available, but no IBP reducer (FiniteFlow+LiteRed, Kira+Fermat, FIRE, or Blade) "
+                    "was detected. AMFlow requires an IBP reducer for SolveIntegrals."
+                )
+            else:
+                warnings.append(
+                    "AMFlow is available, but no CLI IBP reducer (Kira+Fermat or FIRE) was detected "
+                    "(Wolfram packages FiniteFlow+LiteRed and Blade are checked in mode='verify'). "
+                    "AMFlow requires an IBP reducer (FiniteFlow+LiteRed, Kira+Fermat, FIRE, or Blade) for SolveIntegrals."
+                )
 
     # 6. Configured remote SSH / Slurm profiles
     cfg = load_profiles(workspace_dir)

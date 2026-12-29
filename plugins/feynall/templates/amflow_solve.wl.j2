@@ -20,28 +20,42 @@ If[CheckAbort[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]], $Fa
 (* Get must finish before the following expression is parsed: AMFlow exports
    its own symbols, and its initializer loads the default IBP adapter. *)
 Module[{reducer = {{ wl_str(ibp_reducer | default('', true)) }},
-        bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %}},
-  If[MemberQ[{"", "Blade"}, reducer] && (!StringQ[bladeDir] || bladeDir === ""),
-    With[{local = FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]},
-      If[AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{local, #}]] === File &], bladeDir = local]]];
+        bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %},
+        bladeCandidates},
+  If[MemberQ[{"", "Blade"}, reducer] && (!StringQ[bladeDir] || StringTrim[bladeDir] === ""),
+    bladeCandidates = DeleteDuplicates @ Join[
+      {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
+      Switch[$SystemID,
+        "MacOSX-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon"}]
+        },
+        "Linux-x86-64" | "Linux-ARM64", {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        _, {}
+      ],
+      If[$OperatingSystem === "Unix",
+        {
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
+          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
+        },
+        {}
+      ]
+    ];
+    bladeDir = SelectFirst[
+      bladeCandidates,
+      Function[cand, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{cand, #}]] === File &]],
+      ""
+    ];
+  ];
   If[reducer === "" && StringQ[bladeDir] && bladeDir =!= "", reducer = "Blade"];
   If[reducer === "Blade" && StringQ[bladeDir] && bladeDir =!= "",
     Blade`$BladePath = ExpandFileName[bladeDir]];
   If[reducer =!= "" && (CheckAbort[SetReductionOptions["IBPReducer" -> reducer], $Failed] === $Failed ||
       AMFlow`Private`$IBPReducer =!= reducer),
     Print["[FeynALL][ERROR] Cannot load AMFlow IBP adapter: ", reducer]; Exit[1]];
-  If[reducer === "Blade" && (!StringQ[Blade`$BladePath] || Blade`$BladePath === "" ||
-      !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{Blade`$BladePath, #}]] === File &]),
-    Print["[FeynALL][ERROR] Set blade_dir or FEYNALL_BLADE_DIR to a built Blade directory (Blade.wl and install.m)"]; Exit[1]];
-  (* The bundled default adapter is loaded even when switching to Blade.
-     Check it only if actually selected, before spawning any reduction kernels. *)
-  If[AMFlow`Private`$IBPReducer === "FiniteFlow+LiteRed" && !And[
-      FileExistsQ[FileNameJoin[{FiniteFlow`$FFPath, "FiniteFlow.m"}]],
-      AnyTrue[{"fflowmlink.dylib", "fflowmlink.so", "fflowmlink.dll"},
-        FileExistsQ[FileNameJoin[{FiniteFlow`$FFLibraryPath, #}]] &],
-      FileExistsQ[FileNameJoin[{FiniteFlow`$LiteIBPPath, "LiteIBP.m"}]],
-      FileExistsQ[FileNameJoin[{FiniteFlow`$LiteRedPath, "LiteRed.m"}]]],
-    Print["[FeynALL][ERROR] Missing FiniteFlow+LiteRed dependencies. Configure the adapter or set blade_dir for Blade."]; Exit[1]];
   Print["[FeynALL][AMFlow] IBPReducer=", AMFlow`Private`$IBPReducer];
 ];
 
@@ -59,6 +73,9 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     SetAMFOptions["D0" -> {{ d0 | default(4) }}];
     Quiet[SetAMFOptions["RecursionMode" -> {{ wl_str(recursion_mode | default("AMF")) }}]];
     Quiet[SetAMFOptions["DESolver" -> {{ wl_str(de_solver | default("MMA")) }}]];
+    {% if skip_reduction | default(false) %}
+    SetAMFOptions["SkipReduction" -> True];
+    {% endif %}
 
     AMFlowInfo["Family"]       = {{ family_id }};
     AMFlowInfo["Loop"]         = {{ wl_list(loops_wl) }};
@@ -77,6 +94,75 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     (* Cut has length = Length[Propagator], entries in {0, 1} *)
     AMFlowInfo["Cut"] = {{ wl_list(cut_wl) }};
     {% endif %}
+  ];
+
+  (* Strict pre-SolveIntegrals IBP reducer dependency gate (bypassed only if SkipReduction is True) *)
+  If[!TrueQ[AMFlow`Private`$SkipReduction],
+    Module[{activeReducer, nonEmptyStrQ, isFileQ, isFileInDirQ, depMap, missingDeps,
+            bladePath, fireDir, fireVer, kiraExec, fermatExec, kiraMode},
+      nonEmptyStrQ[s_] := StringQ[s] && StringTrim[s] =!= "";
+      isFileQ[p_] := nonEmptyStrQ[p] && FileType[p] === File;
+      isFileInDirQ[d_, f_] := nonEmptyStrQ[d] && FileType[FileNameJoin[{d, f}]] === File;
+      activeReducer = AMFlow`Private`$IBPReducer;
+      Which[
+        activeReducer === "Blade",
+        bladePath = Quiet[ToExpression["Blade`$BladePath"]];
+        If[!nonEmptyStrQ[bladePath] ||
+           !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladePath, #}]] === File &],
+          Print["[FeynALL][ERROR] Set blade_dir or FEYNALL_BLADE_DIR to a built Blade directory (Blade.wl and install.m)"];
+          Exit[1]],
+
+        activeReducer === "FiniteFlow+LiteRed",
+        depMap = <|
+          "FiniteFlow.m" -> isFileInDirQ[Quiet[ToExpression["FiniteFlow`$FFPath"]], "FiniteFlow.m"],
+          "fflowmlink" -> AnyTrue[{"fflowmlink.dylib", "fflowmlink.so", "fflowmlink.dll"},
+            isFileInDirQ[Quiet[ToExpression["FiniteFlow`$FFLibraryPath"]], #] &],
+          "LiteIBP.m" -> isFileInDirQ[Quiet[ToExpression["FiniteFlow`$LiteIBPPath"]], "LiteIBP.m"],
+          "LiteRed.m" -> isFileInDirQ[Quiet[ToExpression["FiniteFlow`$LiteRedPath"]], "LiteRed.m"]
+        |>;
+        missingDeps = Keys[Select[depMap, !TrueQ[#] &]];
+        If[Length[missingDeps] > 0,
+          Print["[FeynALL][ERROR] Missing FiniteFlow+LiteRed dependencies (" <>
+                StringRiffle[missingDeps, ", "] <>
+                "). Configure the adapter or set blade_dir for Blade."];
+          Exit[1]],
+
+        activeReducer === "FIRE+LiteRed",
+        fireDir = Quiet[ToExpression["FIRE`$FIREInstallationDirectory"]];
+        fireVer = Quiet[ToExpression["FIRE`$FIREVersion"]];
+        depMap = <|
+          "FIRE" <> ToString[fireVer] <> ".m" -> (nonEmptyStrQ[fireDir] && isFileQ[Quiet[ToExpression["FIRE`Private`$FIREPath"]]]),
+          "FIRE" <> ToString[fireVer] <> " executable" -> (nonEmptyStrQ[fireDir] && isFileQ[Quiet[ToExpression["FIRE`Private`$FIREExecutable"]]]),
+          "LiteRed.m" -> (nonEmptyStrQ[fireDir] && isFileInDirQ[Quiet[ToExpression["FIRE`Private`$LiteRedPath"]], "LiteRed.m"])
+        |>;
+        missingDeps = Keys[Select[depMap, !TrueQ[#] &]];
+        If[Length[missingDeps] > 0,
+          Print["[FeynALL][ERROR] Missing FIRE+LiteRed dependencies (" <>
+                StringRiffle[missingDeps, ", "] <>
+                "). Configure FIRE_PATH or FIRE+LiteRed/install.m."];
+          Exit[1]],
+
+        activeReducer === "Kira",
+        kiraExec = Quiet[ToExpression["Kira`$KiraExecutable"]];
+        fermatExec = Quiet[ToExpression["Kira`$FermatExecutable"]];
+        kiraMode = Quiet[ToExpression["Kira`Private`$ReductionMode"]];
+        depMap = <|
+          "Kira executable" -> isFileQ[kiraExec]
+        |>;
+        If[kiraMode =!= "FireFly",
+          depMap["Fermat executable"] = isFileQ[fermatExec]];
+        missingDeps = Keys[Select[depMap, !TrueQ[#] &]];
+        If[Length[missingDeps] > 0,
+          Print["[FeynALL][ERROR] Missing Kira dependencies (" <>
+                StringRiffle[missingDeps, ", "] <>
+                "). Configure FEYNALL_KIRA_EXECUTABLE and FERMATPATH (or Kira/install.m)."];
+          Exit[1]],
+
+        True,
+        Print["[FeynALL][ERROR] Unverified AMFlow IBPReducer: " <> ToString[activeReducer, InputForm]];
+        Exit[1]
+      ];
+    ];
   ];
 
   nLoops          = Length[AMFlowInfo["Loop"]];

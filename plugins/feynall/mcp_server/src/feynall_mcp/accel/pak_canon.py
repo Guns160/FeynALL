@@ -1083,8 +1083,13 @@ def _wl_laurent_order(text: str) -> int | None:
     from feynall_mcp.verifier import normalize_wolfram_to_mpmath
 
     allowed_funcs = {
-        "log", "zeta", "polylog", "gamma", "sqrt", "exp", "sin", "cos", "tan",
-        "polygamma", "harmonicnumber", "hlog", "g", "mzv",
+        "log", "zeta", "polylog", "gamma", "loggamma", "beta", "sqrt", "exp",
+        "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "atan2",
+        "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+        "abs", "arg", "conj", "re", "im",
+        "psi", "digamma", "polygamma", "harmonic", "harmonicnumber",
+        "factorial", "binomial", "rf",
+        "hlog", "g", "mzv",
     }
 
     def degree(node: ast.AST) -> tuple[int, int]:
