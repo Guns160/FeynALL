@@ -472,7 +472,12 @@ def _format_wl_numeric_val(v: Any) -> str:
         return str(v)
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
-    return str(v)
+    text = str(v).strip()
+    if text.lower() in {"nan", "inf", "-inf", "+inf"}:
+        raise ValueError("Non-finite kinematic point")
+    if re.fullmatch(r"[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)[eE][+-]?[0-9]+", text):
+        return str(Fraction(text))
+    return text
 
 
 def translate_family_to_amflow(

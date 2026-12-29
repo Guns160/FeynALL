@@ -14,7 +14,7 @@ If[Quiet[Needs["FeynArts`"]] === $Failed,
 ];
 
 Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
-        topos, diags, amps, nDiags, selIdx, manifest, process, legs},
+        topos, diags, amps, nDiags, selIdx, manifest, process, legs, entry},
   tStart = AbsoluteTime[];
   process = {{ process_wl }};
   If[!MatchQ[process, _ -> _],
@@ -53,12 +53,14 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
       topos,
       process,
       InsertionLevel -> {Classes},
+      {% if exclude_particles_wl | default([]) %}ExcludeParticles -> {{ wl_list(exclude_particles_wl) }},{% endif %}
       Model -> modelPrefix,
       GenericModel -> genericModel
     ]
   ];
 
-  If[!MatchQ[diags, _TopologyList],
+  (* InsertFields returns a compound head TopologyList[Process -> ..., ...][...]. *)
+  If[!MatchQ[diags, TopologyList[___][___] | _TopologyList],
     Print["[FeynALL][ERROR] InsertFields failed"]; Exit[1]];
   {tAmp, amps} = AbsoluteTiming[
     CreateFeynAmp[
@@ -68,6 +70,8 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
     ]
   ];
 
+  If[!MatchQ[amps, FeynAmpList[___][___FeynAmp]] || !FreeQ[amps, $Failed | $Aborted],
+    Print["[FeynALL][ERROR] Invalid FeynAmpList"]; Exit[1]];
   nDiags = Length[amps];
   Print["[FeynALL][Stage 2] Generated ", nDiags, " diagrams."];
 
@@ -77,31 +81,54 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
       Check[
         Export[
           FileNameJoin[{outDir, "diagrams_all.pdf"}],
-          Paint[diags, ColumnsXRows -> {3, 3}, Numbering -> Simple, DisplayFunction -> Identity]
+          Paint[diags, ColumnsXRows -> {3, 3}, Numbering -> Simple, AutoEdit -> False, DisplayFunction -> Identity]
         ],
         Null
       ]
     ];
   ];
 
-  Put[amps, FileNameJoin[{outDir, "all_amplitudes.m"}]];
+  If[Put[amps, FileNameJoin[{outDir, "all_amplitudes.m"}]] === $Failed, Exit[1]];
 
   selIdx = {{ wl_list(selected_indices | default("{}")) }};
-  If[Length[selIdx] == 0, selIdx = Range[nDiags]];
+  If[selIdx === {}, selIdx = Range[nDiags]];
+  If[!ListQ[selIdx] || !DuplicateFreeQ[selIdx] || !AllTrue[selIdx, IntegerQ[#] && 1 <= # <= nDiags &],
+    Print["[FeynALL][ERROR] Invalid selected diagram indices"]; Exit[1]];
   Do[
-    If[1 <= idx <= nDiags,
-      Put[amps[[idx]], FileNameJoin[{outDir, "amp_N" <> ToString[idx] <> ".m"}]];
-    ],
+    If[Put[Take[amps, {idx}], FileNameJoin[{outDir, "amp_N" <> ToString[idx] <> ".m"}]] === $Failed,
+      Print["[FeynALL][ERROR] Cannot save selected amplitude"]; Exit[1]],
     {idx, selIdx}
   ];
 
+  (* Read the actual class insertion, including directions and symmetry divisor. *)
+  entry[ii_] := Module[{one, graph, rules, edges, internal, field, particle},
+    one = DiagramExtract[diags, ii];
+    graph = Cases[one, FeynmanGraph[_, Classes == _][__], Infinity];
+    If[Length[graph] =!= 1, Print["[FeynALL][ERROR] Ambiguous Classes insertion"]; Exit[1]];
+    rules = List @@ First[graph];
+    particle[f_] := f /. {a_[n_Integer, _List] :> a[n]};
+    edges = Cases[one[[1,1]], Propagator[tp_][a_, b_, field_] :>
+      {tp, Last[a], Last[b], particle[field /. rules]}];
+    internal = Select[edges, FreeQ[First[#], Incoming|Outgoing|External]&];
+    <|"index" -> ii, "label" -> ToString[amps[[ii, 1]], InputForm],
+      "amp_file" -> FileNameJoin[{outDir, "amp_N" <> ToString[ii] <> ".m"}],
+      "internal_fields" -> (ToString[Last[#], InputForm]& /@ internal),
+      "edges" -> ({ToString[First[#], InputForm], #[[2]], #[[3]], ToString[Last[#], InputForm]}& /@ edges),
+      "symmetry_factor" -> ToString[1/Head[First[graph]][[1]], InputForm],
+      "fermion_loops" -> Count[amps[[ii]], _MatrixTrace, Infinity]|>
+  ];
   manifest = <|
     "schema_version" -> "1.0",
     "stage" -> "feynarts_gen",
     "model_prefix" -> modelPrefix,
     "generic_model" -> genericModel,
     "loop_order" -> {{ loop_order }},
+    "process" -> <|"incoming" -> (ToString[#, InputForm] & /@ Flatten[{First[process]}]),
+                   "outgoing" -> (ToString[#, InputForm] & /@ Flatten[{Last[process]}])|>,
+    "exclude_topologies" -> (ToString[#, InputForm] & /@ {{ wl_list(exclude_list_wl | default("{Tadpoles, WFCorrections}")) }}),
+    "prefactor_option" -> ToString[{{ prefactor_wl | default("1") }}, InputForm],
     "total_diagrams" -> nDiags,
+    "selected_diagrams" -> (entry /@ selIdx),
     "selected_indices" -> selIdx,
     "all_amplitudes_file" -> FileNameJoin[{outDir, "all_amplitudes.m"}],
     "timing_sec" -> N[AbsoluteTime[] - tStart],
@@ -113,6 +140,6 @@ Module[{tStart, tTopo, tIns, tAmp, tPaint, modelPrefix, genericModel, outDir,
     |>
   |>;
 
-  Export[FileNameJoin[{outDir, "diagrams_manifest.json"}], manifest, "JSON"];
+  If[Export[FileNameJoin[{outDir, "diagrams_manifest.json"}], manifest, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][Stage 2] Done in ", NumberForm[manifest["timing_sec"], {6, 3}], " s."];
 ];

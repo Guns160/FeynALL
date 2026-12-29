@@ -1,0 +1,14 @@
+{
+  "upstream_version": "1.2.16",
+  "bundle": "feynall-subtropica-runtime",
+  "functional_gate": "polytope+fan VERTICES/FACETS/MAXIMAL_CONES",
+  "source_license": "MIT",
+  "data_license": "CC BY-NC-SA 4.0 (No ML; library-bundled excluded)",
+  "runtime_files": [
+    "SubTropica.wl",
+    "HyperIntica.wl",
+    "mzv.wl",
+    "PolynomialQuotientFF.wl",
+    "Kernel/init.m"
+  ]
+}

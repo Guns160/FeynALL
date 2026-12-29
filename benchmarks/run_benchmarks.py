@@ -218,7 +218,7 @@ def _render_benchmark_scripts(bench: dict[str, Any]) -> dict[str, Any]:
 
     checks = {
         "subtropica_utf8_header": '$CharacterEncoding = "UTF-8";' in sub_rendered,
-        "subtropica_eps_context_bound": "eps = SubTropica`eps;" in sub_rendered,
+        "subtropica_eps_context_bound": "Global`eps = SubTropica`eps;" in sub_rendered,
         "subtropica_timing_instrumented": "AbsoluteTiming[" in sub_rendered,
         "amflow_utf8_header": '$CharacterEncoding = "UTF-8";' in amf_rendered,
         "amflow_epsorder_headroom_enforced": f"Max[{amflow_epsorder}," in amf_rendered,

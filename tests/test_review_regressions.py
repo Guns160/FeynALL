@@ -18,13 +18,16 @@ from feynall_mcp.accel.pak_canon import (
     parse_scalar_expr,
 )
 from feynall_mcp.accel.polymake_daemon import (
+    validate_polymake_geometry_output,
     PolymakeWorkerPool,
     TropicalFanCache,
     _find_polymake_bin,
     manage_daemon,
+    normalize_polymake_script_for_cache,
 )
 from feynall_mcp.conventions import choose_amflow_recursion_mode, detect_kinematic_region
-from feynall_mcp.doctor import _valid_kira_tadpoles
+from feynall_mcp.doctor import _valid_kira_tadpoles, run_doctor
+from feynall_mcp.runners.local import LocalRunner
 from feynall_mcp.templates import generate_stage_scripts
 from feynall_mcp.verifier import compare_numeric_files, export_calculation_report
 
@@ -317,6 +320,60 @@ def test_wl_template_fixes_render_clean_ascii(tmp_path):
     fr_src = fr_path.read_text(encoding="utf-8")
     assert fr_src.isascii()
     assert "[FeynALL][ERROR] FeynRules` package not found on $Path." in fr_src
+
+
+def test_polymake_geometry_output_gate():
+    assert validate_polymake_geometry_output('{"0 1 0","1 0 0","{0 1}",""}')
+    assert not validate_polymake_geometry_output("VERTICES\n1\nFACETS\n1\nMAXIMAL_CONES\n1")
+    assert not validate_polymake_geometry_output('{"facets","vertices","cones"}')
+    assert not validate_polymake_geometry_output('{"facets","","cones","affine"}')
+    assert not validate_polymake_geometry_output('{"facets","vertices","cones","affine"}')
+
+
+def test_polymake_cache_rejects_invalid_geometry_and_reruns(tmp_path):
+    script = tmp_path / "geometry.pl"
+    output = tmp_path / "geometry.out"
+    script.write_text(
+        'use application "polytope"; use application "fan";\n'
+        'declare $fn = normal_fan($p); declare $fs = $p-> FACETS; declare $v = $p->VERTICES;\n'
+        'declare $c = $fn->MAXIMAL_CONES; declare $a = $p->AFFINE_HULL;\n'
+        f'open(FH, \">\", "{output}"); print FH "{{\\"bad\\",\\"bad\\",\\"bad\\",\\"bad\\"}}"; close(FH);\n',
+        encoding="ascii",
+    )
+    pool = PolymakeWorkerPool(backend="perl_mock", workers=1, cache_db=tmp_path / "cache.sqlite", runtime_dir=tmp_path / "run")
+    key, _ = normalize_polymake_script_for_cache(script.read_text())
+    pool.cache.put(key, '{"bad","bad","bad","bad"}', 0)
+    try:
+        result = pool.eval_script(script)
+        assert result["cache_hit"] is False
+        assert pool.stats_counters["worker_runs"] == 1
+    finally:
+        pool.close()
+
+
+def test_doctor_quick_does_not_claim_polymake_verified(monkeypatch, tmp_path):
+    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda name: "/tmp/polymake" if name == "polymake" else None)
+    monkeypatch.setattr("feynall_mcp.doctor.discover_wolfram_candidates", lambda: [])
+    report = run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert report["tools"]["polymake"]["functional_probe"]["verified"] is False
+    assert report["tools"]["polymake"]["functional_probe"]["status"] == "not_run"
+
+
+def test_local_profile_polymake_path_reaches_environment(tmp_path, monkeypatch):
+    captured = {}
+    real_popen = subprocess.Popen
+
+    def fake_popen(argv, **kwargs):
+        cfg = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+        captured["env"] = cfg["env"]
+        return type("P", (), {"pid": 1})()
+
+    monkeypatch.setattr("feynall_mcp.runners.local.subprocess.Popen", fake_popen)
+    runner = LocalRunner({"type": "local", "tools": {"polymake": "/custom/polymake"}})
+    entry = tmp_path / "script.py"
+    entry.write_text("pass")
+    runner.submit(job_id="envtest", stage="custom", entry_path=entry, workspace_dir=tmp_path, stage_input_dir=tmp_path)
+    assert captured["env"]["FEYNALL_POLYMAKE_PATH"] == "/custom/polymake"
 
 
 def test_polymake_discovery_uses_augmented_path(tmp_path, monkeypatch):

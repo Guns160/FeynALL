@@ -379,8 +379,9 @@ def generate_script(
       - target_workspace_root (str): Override embedded output paths for cross-OS script generation (escaped via Wolfram \\:XXXX).
       - output_filename (str): Custom generated .wl filename inside the stage folder.
       - integrals (list[list[int]]): Override target integral index vectors.
-      - subtropica: order (int), subtropica_dir (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool).
-      - amflow: numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("CPP"|"MMA"), amflow_dir (str), threads (int), apply_msbar_factor (bool).
+      - subtropica: order (int), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool).
+      - feyncalc: amp_file, incoming_momenta, outgoing_momenta, fa_rules_wl, projector_wl. Supply a complete ordered propagator basis.
+      - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("CPP"|"MMA"), amflow_dir (str), threads (int), apply_msbar_factor (bool).
       - ibp_kira: r (int), s (int), threads (int), symbol_to_replace_by_one (str).
     """
     return generate_stage_scripts(
@@ -608,9 +609,11 @@ def mi_cache_lookup(
         for cni in cni_keys or []:
             hit = lib_idx.lookup_cni(cni, load_compressed_results=True)
             if hit is not None:
-                lib_hits[cni] = hit
                 if hit.get("early_route_to_amflow"):
                     elliptic_routes.append(cni)
+                order = hit.get("max_eps_order")
+                if min_eps_order is None or (hit.get("has_results") and order is not None and order >= min_eps_order):
+                    lib_hits[cni] = hit
         return {
             "mi_cache_hits": mi_hits,
             "library_hits": lib_hits,

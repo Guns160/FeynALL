@@ -28,7 +28,7 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
 
   tSetup = First @ AbsoluteTiming[
     (* Configure AMFlow 2.0 / 1.x options safely *)
-    SetAMFOptions["D0" -> 4];
+    SetAMFOptions["D0" -> {{ d0 | default(4) }}];
     Quiet[SetAMFOptions["RecursionMode" -> {{ wl_str(recursion_mode | default("AMF")) }}]];
     Quiet[SetAMFOptions["DESolver" -> {{ wl_str(de_solver | default("CPP")) }}]];
 
@@ -63,7 +63,8 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
         ", amflowEpsOrder=", safeEpsOrder, ", recursionMode={{ recursion_mode | default('AMF') }}"];
 
   {tSolve, sol} = AbsoluteTiming[
-    CheckAbort[SolveIntegrals[targets, precisionDigits, safeEpsOrder], $Failed]
+    CheckAbort[Check[SolveIntegrals[targets, precisionDigits, safeEpsOrder], $Failed,
+      {Get::noopen, Needs::nocont, Part::partw, Part::pkspec1, Set::shape, Solve::naqs}], $Failed]
   ];
   If[!MatchQ[sol, {__Rule}] || !DuplicateFreeQ[First /@ sol] ||
      !ContainsAll[First /@ sol, targets] || !FreeQ[targets /. sol, _j | $Failed | Indeterminate | _DirectedInfinity],
@@ -82,7 +83,12 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
           ]
         ];
         rawVal = tInt /. sol;
+        If[Head[rawVal] === SeriesData && (rawVal[[1]] =!= Global`eps || rawVal[[6]] =!= 1 || rawVal[[5]] <= targetMaxOrd),
+          Print["[FeynALL][ERROR] Insufficient AMFlow series coverage"]; Exit[1]];
         paddedExpr = If[Head[rawVal] === SeriesData, Normal[rawVal], rawVal];
+        If[!FreeQ[paddedExpr, _SeriesData] || TrueQ[PossibleZeroQ[paddedExpr]] ||
+           (Head[rawVal] =!= SeriesData && Exponent[paddedExpr,Global`eps] < targetMaxOrd),
+          Print["[FeynALL][ERROR] Zero or truncated AMFlow result requires independent verification"]; Exit[1]];
         normFactor = If[applyMsbar, Exp[nLoops * Global`eps * EulerGamma], 1];
         (* Multiply padded series by MS-bar factor BEFORE truncating to targetMaxOrd *)
         fullSeries = Series[paddedExpr * normFactor, {Global`eps, 0, targetMaxOrd + 2}];
@@ -117,6 +123,7 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     "stage" -> "amflow_numeric",
     "family_id" -> "{{ family_id }}",
     "loop_order" -> nLoops,
+    "D0" -> {{ d0 | default(4) }},
     "precision_digits" -> precisionDigits,
     "target_max_eps_order" -> targetMaxOrd,
     "amflow_epsorder_used" -> safeEpsOrder,
@@ -132,6 +139,6 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     |>
   |>;
 
-  If[Export[outJson, summaryAssoc, "JSON"] === $Failed, Exit[1]];
+  If[Export[outJson, summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][AMFlow] Done in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

@@ -8,18 +8,17 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
+If[Module[{dir = Environment["BLADE_PATH"]},
+  If[!StringQ[dir] || !DirectoryQ[dir], dir = If[ValueQ[$BladePath], $BladePath, "."]];
+  Get[FileNameJoin[{dir, "Blade.wl"}]]
+] === $Failed, Print["[FeynALL][ERROR] Cannot load Blade"]; Exit[1]];
+
+Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
         rules, summaryAssoc},
   tStart = AbsoluteTime[];
   outDir = {{ wl_str(output_dir_wl) }};
   If[!DirectoryQ[outDir], CreateDirectory[outDir, CreateIntermediateDirectories -> True]];
   SetDirectory[outDir];
-
-  bladeDir = Environment["BLADE_PATH"];
-  If[bladeDir === $Failed || !DirectoryQ[bladeDir],
-    bladeDir = If[ValueQ[$BladePath], $BladePath, "."];
-  ];
-  Get[FileNameJoin[{bladeDir, "Blade.wl"}]];
 
   BLSetReducerOptions[
     "NThread" -> {{ threads | default(4) }},
@@ -27,7 +26,7 @@ Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
   ];
 
   Print["[FeynALL][Blade] Defining family {{ family_id }}..."];
-  {tSetup, Null} = AbsoluteTiming[
+  tSetup = First @ AbsoluteTiming[
     BLFamilyDefine[
       {{ family_id }},
       d,
@@ -47,7 +46,10 @@ Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
     BLReduce[targets, "BladeMode" -> Automatic, "ReadCacheQ" -> False]
   ];
 
-  masters = Quiet[Check[BLFamilyInf[{{ family_id }}]["Masters"], {}]];
+  masters = BLFamilyInf[{{ family_id }}]["Masters"];
+  If[!ListQ[reduced] || Length[reduced] =!= Length[targets] || !ListQ[masters] ||
+     !FreeQ[{reduced, masters}, $Failed | $Aborted | Indeterminate | _DirectedInfinity | _BLReduce],
+    Print["[FeynALL][ERROR] Invalid Blade reduction"]; Exit[1]];
   rules = Thread[targets -> reduced];
 
   Put[rules, FileNameJoin[{outDir, "blade_rules.m"}]];
@@ -60,7 +62,7 @@ Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
     "threads" -> {{ threads | default(4) }},
     "n_targets" -> Length[targets],
     "n_masters" -> Length[masters],
-    "masters" -> (If[MatchQ[#, BL[_, idx_List]], idx, ToString[#, InputForm]] & /@ masters),
+    "masters" -> (If[MatchQ[#, BL[_, _List]], #[[2]], ToString[#, InputForm]] & /@ masters),
     "rules_file" -> FileNameJoin[{outDir, "blade_rules.m"}],
     "timing_sec" -> N[AbsoluteTime[] - tStart],
     "phase_timings" -> <|
@@ -69,6 +71,6 @@ Module[{tStart, tSetup, tReduce, outDir, bladeDir, targets, reduced, masters,
     |>
   |>;
 
-  Export[FileNameJoin[{outDir, "blade_summary.json"}], summaryAssoc, "JSON"];
+  If[Export[FileNameJoin[{outDir, "blade_summary.json"}], summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
   Print["[FeynALL][Blade] Reduced to ", Length[masters], " masters in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

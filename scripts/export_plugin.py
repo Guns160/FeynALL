@@ -30,8 +30,13 @@ IGNORE_DIR_NAMES = {
     ".feynall",
     ".git",
 }
-IGNORE_FILE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+IGNORE_FILE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini", "desolver", "link"}
 IGNORE_SUFFIXES = {".pyc", ".pyo"}
+
+# AMFlow's C++/WSTP executables are platform- and toolchain-specific.  The
+# default bundle must remain source-only; users can build them outside exports.
+ENGINE_BINARY_NAMES = {"desolver", "link"}
+PRIVATE_PATH_MARKERS = ("/Users/", "/home/", "/private/", "\\\\wsl.localhost\\")
 
 SHARED_ITEMS = [
     "README.md",
@@ -40,6 +45,7 @@ SHARED_ITEMS = [
     "skills",
     "mcp_server",
     "templates",
+    "engines",
 ]
 
 TARGET_SPECIFIC_ITEMS: dict[str, list[str]] = {
@@ -99,6 +105,20 @@ def _ignore_filter(_src: str, names: list[str]) -> set[str]:
         elif any(name.endswith(suf) for suf in IGNORE_SUFFIXES):
             ignored.add(name)
     return ignored
+
+
+def _contains_private_path(path: Path) -> bool:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    if b"/Users/" in data or b"/data/home/" in data or b"xiao-liu/" in data or b"xiao6@" in data or b"\\\\wsl.localhost\\" in data:
+        return True
+    return False
+
+
+def _bundle_files(plugin_dir: Path) -> list[Path]:
+    return sorted(p for p in plugin_dir.rglob("*") if p.is_file())
 
 
 def _copy_entry(src: Path, dst: Path) -> None:
@@ -192,6 +212,37 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
         "codex": ["plugin.json", "mcp.json", ".codex-plugin/plugin.json", ".mcp.json"],
         "claude": [".claude-plugin/plugin.json", ".mcp.json", "agents/convention-auditor.md"],
     }
+
+    # Every target must carry the same source-only AMFlow inventory, with no
+    # optional binary and no machine-specific path leaked from local installs.
+    engine_root = plugin_dir / "engines" / "amflow"
+    expected_engine_files = {
+        "AMFlow.m",
+        "diffeq_solver/DESolver.m",
+        "LICENSE.md",
+        "PATCH_VERSION.json",
+        "README.md",
+        "README-upstream.md",
+        "ibp_interface/Blade/install.m",
+        "ibp_interface/Blade/interface.m",
+        "ibp_interface/FIRE+LiteRed/install.m",
+        "ibp_interface/FIRE+LiteRed/interface.m",
+        "ibp_interface/FiniteFlow+LiteRed/install.m",
+        "ibp_interface/FiniteFlow+LiteRed/interface.m",
+        "ibp_interface/FiniteFlow+LiteRed/sup.m",
+        "ibp_interface/Kira/install.m",
+        "ibp_interface/Kira/interface.m",
+    }
+    actual_engine_files = {p.relative_to(engine_root).as_posix() for p in _bundle_files(engine_root)} if engine_root.exists() else set()
+    for rel in sorted(expected_engine_files - actual_engine_files):
+        errors.append(f"[{target}] Missing engine path: engines/{rel}")
+    for rel in sorted(actual_engine_files - expected_engine_files):
+        errors.append(f"[{target}] Unexpected engine path: engines/{rel}")
+    for path in _bundle_files(engine_root) if engine_root.exists() else []:
+        if path.name in ENGINE_BINARY_NAMES:
+            errors.append(f"[{target}] Engine binary must not be exported: {path.relative_to(plugin_dir)}")
+        if _contains_private_path(path):
+            errors.append(f"[{target}] Private path marker in engine file: {path.relative_to(plugin_dir)}")
 
     for rel in required_common + required_by_target[target]:
         if not (plugin_dir / rel).exists():

@@ -147,7 +147,11 @@ class LocalRunner(ExecutionRunner):
     ) -> JobSubmissionResult:
         validate_identifier(job_id, "job_id")
         scratch_root = get_ascii_scratch_root(self.profile.get("ascii_scratch_root"))
-        needs_ascii_stage = has_non_ascii(str(stage_input_dir)) or stage in ("ibp_kira", "ibp_fire", "ibp_blade")
+        needs_ascii_stage = (
+            (resources or {}).get("stage_inputs") is True
+            or has_non_ascii(str(stage_input_dir))
+            or stage in ("ibp_kira", "ibp_fire", "ibp_blade")
+        )
 
         if needs_ascii_stage:
             staged_dir = scratch_root / job_id
@@ -187,9 +191,13 @@ class LocalRunner(ExecutionRunner):
             cwd = entry_path.parent
 
         env_extra: dict[str, str] = {"PATH": augmented_search_path()}
-        fermat_bin = (self.profile.get("tools") or {}).get("fermat")
+        tools = self.profile.get("tools") or {}
+        fermat_bin = tools.get("fermat")
         if fermat_bin:
             env_extra["FERMATPATH"] = str(fermat_bin)
+        polymake_bin = tools.get("polymake")
+        if polymake_bin:
+            env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)
 
         started_at = datetime.now(timezone.utc).isoformat()
         sup_cfg = {

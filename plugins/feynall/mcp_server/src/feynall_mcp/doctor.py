@@ -15,7 +15,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from feynall_mcp.accel.pak_canon import parse_scalar_expr
 from feynall_mcp.encoding import (
     get_ascii_scratch_root,
     has_non_ascii,
@@ -241,6 +240,9 @@ def check_macos_hyperflint_quarantine(paclets_dir: str | None = None) -> list[st
 
 
 def _valid_kira_tadpoles(content: str) -> bool:
+    # accel 初始化时也会调用 doctor 的路径发现函数，延迟加载避免循环导入。
+    from feynall_mcp.accel.pak_canon import parse_scalar_expr
+
     # 只解析探针的两条多项式替换规则，不执行 Kira 输出的代码。
     expected = {"2": "(d-2)/2*tad1[1]", "3": "(d-2)*(d-4)/8*tad1[1]"}
     body = re.fullmatch(r"\s*\{([^{}]*)\}\s*;?\s*", content)
@@ -447,6 +449,64 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
     return {}
 
 
+def run_polymake_geometry_probe(polymake_bin: str) -> dict[str, Any]:
+    """Run SubTropica's real polytope+fan probe and validate its four output payloads."""
+    from feynall_mcp.accel.polymake_daemon import validate_polymake_geometry_output
+
+    with tempfile.TemporaryDirectory(prefix="feynall_polymake_check_") as tmp:
+        work = Path(tmp)
+        output = work / "output.pl"
+        script = work / "probe.pl"
+        script.write_text(
+            'use application "polytope";\n'
+            'use application "fan";\n'
+            'local_var_names<Polynomial>(qw(x_0 x_1));\n'
+            "declare $p = newton(new Polynomial('1+x_0+x_1+x_0*x_1'));\n"
+            "declare $fn = normal_fan($p);\n"
+            "declare $fs = $p-> FACETS;\n"
+            f"open(FH, '>', \"{output}\");\n"
+            "print FH '{';\n"
+            "print FH '\"';\n"
+            "print FH $fs;\n"
+            "print FH '\",';\n"
+            "print FH '\"';\n"
+            "print FH $p->VERTICES;\n"
+            "print FH '\",\"';\n"
+            "print FH $fn -> MAXIMAL_CONES;\n"
+            "print FH '\",\"';\n"
+            "print FH $p->AFFINE_HULL;\n"
+            "print FH '\"';\n"
+            "print FH '}';\n"
+            "close(FH);\n",
+            encoding="ascii",
+        )
+        env = dict(os.environ)
+        env["PATH"] = augmented_search_path()
+        try:
+            proc = subprocess.run(
+                [polymake_bin, "--script", str(script)],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"verified": False, "status": "degraded", "exit_code": None, "detail": f"polymake probe failed to execute: {exc}"}
+        payload = output.read_text(encoding="utf-8", errors="replace") if output.is_file() else ""
+        ok = proc.returncode == 0 and validate_polymake_geometry_output(payload)
+        return {
+            "verified": ok,
+            "status": "ok" if ok else "unsafe",
+            "exit_code": proc.returncode,
+            "output_bytes": len(payload.encode("utf-8")),
+            "detail": "SubTropica polytope+fan four-payload probe passed."
+            if ok
+            else f"SubTropica polytope+fan probe failed validation or exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:300]}",
+        }
+
+
 def run_doctor(
     *,
     mode: Literal["quick", "verify"] = "quick",
@@ -541,6 +601,19 @@ def run_doctor(
             "path": found,
             "backend": "native" if found else "none",
         }
+        if key == "polymake":
+            if mode == "verify" and found:
+                probe = run_polymake_geometry_probe(found)
+                tools[key]["functional_probe"] = probe
+                if probe["status"] != "ok":
+                    tools[key]["status"] = probe["status"]
+                    unsafe_alerts.append(probe["detail"])
+            else:
+                tools[key]["functional_probe"] = {
+                    "verified": False,
+                    "status": "not_run",
+                    "detail": "Quick mode only discovered the executable; no geometry verification was run.",
+                }
 
     # 4. macOS specific checks (Apple Silicon Kira 3.1 long-double bug, Fermat arch, polymake on macOS 26+/27)
     if sys_lower == "darwin":
