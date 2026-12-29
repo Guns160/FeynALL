@@ -17,7 +17,7 @@ summary=<|"subject"->"QCD pole condition at p^2=M^2, one massive flavour",
  "renormalization"-><|"Z_A,Z_c,Z_ccA residues"->str[{zA,zc,zcc}],"beta0"->str[b0],"Zalpha1"->str[-b0/e],"iteration_OS2"->str[iteration],"coupling_OS2"->str[coupling],"ZOS1"->str[z1],"ZOS2"->str[z2],"ZMS1"->str[ct1],"ZMS2"->str[ct2],"gamma_m"->str[gammaM]|>,
  "reduction"-><|"method"->"WL symbolic total derivatives, triangular Laporta", "rows"->nrows,"pivots"->Length[red],"targets"->Length[targets],"relations"->rels,"rechecked_rows"->Length[resids],"leaf_identification"->str[mapMI],"downshift"->str[shift]|>,
  "masters"-><|"no_scale"->True,"tad_through_e3"->str[tval],"sun0_through_e2"->str[s0],"sun3_through_e2"->str[s3],"D2_moments"->str[exactMom],"D2_quadrature"->str[nums2],"D2_abs_error"->str[Abs[nums2-N[mom,110]]]|>,
- "checks"->checks,"limitations"->{"Handwritten QCD vertex enumeration and exact WL IBP, FeynArts graph matching, no external IBP solvers", "FeynCalc independent crossed-graph test only; quadrature not AMFlow", "No off-shell residue/wave function computed; only mass pole requested"},
+ "checks"->checks,"limitations"->{"Handwritten QCD vertex enumeration and exact WL IBP, FeynArts graph matching, Blade for AMFlow masters", "FeynCalc independent crossed-graph test only; independent quadrature and AMFlow", "No off-shell residue/wave function computed; only mass pole requested"},
  "versions"->str[{$Version,$FeynCalcVersion}],"peak_kernel_bytes"->MaxMemoryUsed[]|>;
 Export["physics.json",summary,"RawJSON"];
 Print[points];

@@ -8,7 +8,9 @@ description: Orchestrate an end-to-end multi-loop Feynman diagram calculation ac
 Coordinate the complete, reproducible multi-loop workflow while enforcing deterministic convention translation and non-blocking async execution.
 
 ## 四道固定两圈基准
-从插件根目录用 `uv run --locked --project mcp_server python -IB skills/feynall-run/scripts/run.py all` 运行，或将 `all` 换为 `mass`、`higgs`、`magnetic`、`vector`。`--output` 必须指向未创建的目录。默认使用当前插件和 Wolfram 的包搜索路径；可用 `--engine-root` 指定含 FeynRules、FeynArts、FeynCalc 的 Applications 目录。需要本机已配置可用的 Wolfram 内核。导出包仅包含纯 MIT 许可的 SubTropica/AMFlow Wolfram 运行时与纯 WL 微分方程求解器 `DESolver.m`（不含预编译 C++ `desolver`/`link` 二进制，不含 CC BY-NC-SA 4.0 `library-bundled/` 数据，也不含 Blade 引擎本体，Blade 目录只是 AMFlow 接口）。四题专用入口的 `backend_scope` 会明确标记是否真正调用 SubTropica 或 AMFlow。
+从插件根目录使用 `uv run --locked --project mcp_server python -IB skills/feynall-run/scripts/run.py all`，可将 `all` 换为 `mass`、`higgs`、`magnetic` 或 `vector`。`--output` 必须是新目录。需要 Wolfram、FeynRules、FeynArts、FeynCalc、polymake 和编译好的 Blade/FiniteFlow。`--engine-root` 指向含前三个 HEP 包的 Applications 目录；`--blade-dir` 指向含 `Blade.wl` 和 `install.m` 的目录，优先于 `FEYNALL_BLADE_DIR`。两者均未指定时，四题入口查找 `~/.feynall/engines/blade/apple-silicon/blade`。插件包含 MIT 许可的 SubTropica、HyperIntica、AMFlow 及 `diffeq_solver/DESolver.m` 源码，不含 Blade 本体、预编译的 `desolver`/`link` 或 CC BY-NC-SA 4.0 的 `library-bundled/` 数据。
+
+同一次运行中，每个积分族只提交一对 Stage 5a/5b 作业。四题都使用 `faMass`；质量和磁矩还使用 `faOS` 的两种在壳 sunrise，矢量流和 Higgs 使用 `faVac` 的连通两圈真空积分。SubTropica 提供解析组合输入，AMFlow 调用 Blade 做独立数值核验。逐阶比较不通过、回收文件不完整或组合内核的哈希不匹配时停止，不得用参考值补齐。查看 `masters/<族名>/evidence.json` 和每题 `summary.json` 中的 `master_inputs`。Blade 的参与范围是主积分求解，不代表全图振幅改由 Blade 约化。
 
 这些固定模型使用 Stage 1–2 真实模板。矢量流还将四张振幅经 Stage 3 转成 GLI，再做专用真空约化。其余三题按图的有向边调用专用 WL 投影、约化和求积程序。不能用它们替代新模型的振幅或宣称 Stage 3–6 通用后端已通过。详见输出目录的 `summary.json`、每题的 `jobs.json`、`input/insertions.json` 和 `result.json`。
 

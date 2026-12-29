@@ -58,8 +58,18 @@ Print["sunset ",{j0,j1,jnum,N[j1,34]}];
 check["lower-dimensional integral",Abs[jnum-j1]<10^-31];
 ratB=-g[0,ep] g[1,-ep]^2/g[2,-2 ep] g[-1,2 ep] g[3,-4 ep]/g[3,-3 ep];
 logG[r_]:=Sum[(-r)^i Zeta[i]/i,{i,2,4}];
-miRules={tt->g[-1,ep]^2,bb->series[ratB Exp[2 logG[-ep]+logG[2 ep]-logG[-2 ep]+logG[-4 ep]-logG[-3 ep]-logG[ep]],2],
- sun->series[std[sol]/.{tt->g[-1,ep]^2,low->-(j0+ep j1)},2]};
+Get["masters.wl"];
+(* 先按本题约定除掉每圈的 Gamma，再由 IBP 递推保留精确有理分母。 *)
+normalizedT=FullSimplify[FunctionExpand[series[First[loadMasters[ep,"faMass"]] Exp[-EulerGamma ep]/Gamma[1+ep],3]]];
+resT=series[ep (1-ep) normalizedT,4];
+vacPair=Factor[(resT/(ep (1-ep)))^2];
+check["SubTropica + AMFlow vacuum",Together[vacPair-g[-1,ep]^2]===0];
+independentMI={tt->vacPair,bb->series[ratB Exp[2 logG[-ep]+logG[2 ep]-logG[-2 ep]+logG[-4 ep]-logG[-3 ep]-logG[ep]],2],
+ sun->series[std[sol]/.{tt->vacPair,low->-(j0+ep j1)},2]};
+(* 两圈在壳主积分按同一约定逐圈转换，保留至 ep^2。 *)
+{osBubble,osSun}=FullSimplify[FunctionExpand[series[# Exp[-2 EulerGamma ep]/Gamma[1+ep]^2,2]]]&/@loadMasters[ep,"faOS"];
+check["SubTropica + AMFlow two-loop",Expand[{osBubble,osSun}-({bb,sun}/.independentMI)]==={0,0}];
+miRules={tt->vacPair,bb->osBubble,sun->osSun};
 val[e_]:=series[std[e]/.miRules];
 raw=val/@Total[reduced];
 ct=series/@{z2 f11+dm dmf1,z2 f21+dm dmf2};

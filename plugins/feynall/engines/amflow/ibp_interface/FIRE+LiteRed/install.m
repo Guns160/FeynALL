@@ -1,7 +1,7 @@
 (* ::Package:: *)
 
-(* Optional external dependency: FIRE installation directory.  Configure
-   this file locally, or define $FIREInstallationDirectory before loading
-   the FIRE interface. *)
-$FIREInstallationDirectory = "";
-$FIREVersion = 7;
+(* FIRE installation directory, including its bundled LiteRed. *)
+If[!ValueQ[$FIREInstallationDirectory],
+  $FIREInstallationDirectory = Replace[Environment["FIRE_PATH"], Except[_String] -> ""]
+];
+If[!ValueQ[$FIREVersion], $FIREVersion = 7];

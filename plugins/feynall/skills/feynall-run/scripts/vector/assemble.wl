@@ -32,7 +32,12 @@ master=FullSimplify[-radial/Gamma[dhalf],Assumptions->0<dhalf<1];
 check["radial integral",FullSimplify[master==-Gamma[1-dhalf],Assumptions->0<dhalf<1]];
 masterMS=Exp[(EulerGamma-ll) ep] (master/.dhalf->2-ep);
 series[f_,n_:0] := Expand[Normal@Series[f,{ep,0,n}]];
-t1=series[masterMS,2]; t2=series[t1^2];
+Get["masters.wl"];
+t1=series[Exp[-ll ep] First[loadMasters[ep,"faMass"]],2];
+(* 复原真空约化中提取的 T^2，由连通主积分 J111 反解。 *)
+t2=series[Exp[-2 ll ep] First[loadMasters[ep,"faVac"]]/(jvac[1,1,1]/.dd->4-2 ep)];
+check["SubTropica + AMFlow two-loop",zeroQ[t2-series[t1^2]]];
+check["SubTropica + AMFlow vacuum",zeroQ[t1-series[masterMS,2]]];
 check["master depth",zeroQ[t2-series[masterMS^2]]];
 Print["masters ",str[{t1,t2}]];
 (* Disentangle orders; odd powers vanish by parity. *)
@@ -110,6 +115,6 @@ results=<|"C1"->str[D[subtracted,zz]],"LO"->str[series[moment[[1]]]],"NLO"->str[
  "Pi0_before_additive_subtraction"->AssociationThread[columns,str/@constant],"moment"->AssociationThread[columns,str/@moment],"subtracted"->str[subtracted],
  "cut"-><|"G"->str[cutG],"L"->str[cutL],"rho=ImPi/Pi"->str[rho],"C1"->str[cutSlope]|>,
  "checks"->checks,"tools"-><|"Wolfram"->$Version,"FeynCalc"->ToString[$FeynCalcVersion],"peakKernelBytes"->MaxMemoryUsed[],
- "substitutes"->"FeynArts and FeynCalc GLIs checked against independent Wick projections; dedicated WL total derivatives, Gamma integration and quadrature; no external IBP or AMFlow."|>,"unfinished"->{}|>;
+ "substitutes"->"FeynArts and FeynCalc GLIs checked against independent Wick projections; dedicated WL total derivatives, SubTropica master, AMFlow cross-check and quadrature; Blade for the AMFlow vacuum families."|>,"unfinished"->{}|>;
 Export["physics.json",results,"RawJSON"];
 Print["checks: ",Length[checks]," / ",And@@Values[checks]];

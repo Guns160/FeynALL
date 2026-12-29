@@ -379,9 +379,10 @@ def generate_script(
       - target_workspace_root (str): Override embedded output paths for cross-OS script generation (escaped via Wolfram \\:XXXX).
       - output_filename (str): Custom generated .wl filename inside the stage folder.
       - integrals (list[list[int]]): Override target integral index vectors.
-      - subtropica: order (int), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool).
+      - subtropica: order (int), dimension (D0 - 2*eps), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool), use_hyperflint (bool, default false).
       - feyncalc: amp_file, incoming_momenta, outgoing_momenta, fa_rules_wl, projector_wl. Supply a complete ordered propagator basis.
-      - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("CPP"|"MMA"), amflow_dir (str), threads (int), apply_msbar_factor (bool).
+      - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("MMA" for source-only or remote installs, "CPP" auto-selected for local solver binaries; explicit override supported), amflow_dir (str), threads (int), apply_msbar_factor (bool), ibp_reducer ("Blade"|"Kira"|"FiniteFlow+LiteRed"|"FIRE+LiteRed"), blade_dir (worker directory containing Blade.wl and install.m).
+      - ibp_blade: blade_dir (worker path), threads (int), blade_prescriptions (one integer per propagator, distinct from AMFlow loop prescriptions).
       - ibp_kira: r (int), s (int), threads (int), symbol_to_replace_by_one (str).
     """
     return generate_stage_scripts(

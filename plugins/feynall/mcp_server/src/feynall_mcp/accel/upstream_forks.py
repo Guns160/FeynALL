@@ -1,6 +1,6 @@
 """Clean, license-isolated upstream vs FeynALL-fast fork manager (~/.feynall/engines/).
 
-Strictly preserves MIT purity of Guns160/FeynALL:
+The plugin ships portable MIT runtimes; this manager handles optional external installations:
 - Never bundles CC BY-NC-SA 4.0 library-bundled data or platform-specific C++/WSTP binaries into FeynALL
   (only portable MIT Wolfram runtimes live under plugins/feynall/engines/).
 - Manages full side-by-side 'upstream' (1.0x baseline) and 'feynall-fast' (Guns160/SubTropica & Guns160/AMFlow

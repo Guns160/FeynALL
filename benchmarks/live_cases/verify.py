@@ -17,10 +17,58 @@ def require(ok, message):
         raise ValueError(message)
 
 
+FAMILIES = {
+    'faMass': ([[1], [2]], 1, 3),
+    'faVac': ([[1, 1, 1]], 2, 0),
+    'faOS': ([[1, 1, 0, 0, 1], [0, 0, 1, 1, 1]], 2, 2),
+}
+
+
+def verify_masters(root, key):
+    targets, loops, order = FAMILIES[key]
+    base = root/'masters'/key
+    info = read(base/'evidence.json')
+    jobs = read(base/'jobs.json')
+    require(jobs == info['jobs'] and [j['stage'] for j in jobs] == ['subtropica','amflow'] and
+            all(j['state']=='SUCCEEDED' and j['checksums_ok'] is True for j in jobs), '双后端作业')
+    report = read(base/info['verification'])
+    require(info['targets'] == targets and info['order'] == order and info['family']['family_id'] == key, key+' 契约')
+    require(report['passed'] is True and report['target_digits'] >= 20 and
+            len(report['integrals']) == len(targets) and info['min_digits'] >= 20, '双后端精度')
+    table = base/info['blade_table']
+    rules = ''.join(table.read_text().split())
+    require(sha256(table.read_bytes()).hexdigest() == info['blade_sha256'] and
+            f'j[{key},' in rules and '->' in rules, 'Blade 约化表')
+    if key == 'faMass':
+        require('j[faMass,2]->(1-eps)*j[faMass,1]' in rules, 'Blade 约化关系')
+    for job, kind in zip(jobs, ('analytic', 'numeric')):
+        name = f'master_integrals_{kind}.json'
+        item = info['files'][name]
+        path = base/job['path']/name
+        require(path == base/item['path'] and path.parent.name == job['id'] and
+                sha256(path.read_bytes()).hexdigest() == item['sha256'] == report['provenance'][kind+'_sha256'], name)
+        result = read(path)
+        require(result['family_id']==key and result['D0']==4 and
+                [r['indices'] for r in result['integrals']]==targets, key+' 积分族')
+        if kind == 'numeric':
+            require(result['ibp_reducer']=='Blade' and result['msbar_factor_applied'] is True and
+                    result['recursion_mode']=='AMF' and result['loop_order']==loops and
+                    result['target_max_eps_order']==order and result['amflow_epsorder_used']>=order+2*loops+2,
+                    'AMFlow 约定')
+        else:
+            require(result['normalization_wl']=='Automatic' and result['order']==order and
+                    [i['sign_factor_applied'] for i in result['integrals']]==[(-1)**sum(t) for t in targets], '解析约定')
+    for item in report['integrals']:
+        require(item['passed'] and [o['eps_power'] for o in item['orders'] if o['passed'] and o['eps_power']>=-loops]
+                == list(range(-loops,order+1)), '缺少逐阶比较')
+    return info
+
+
 def verify(root):
     counts = {'mass': (1, 8), 'vector': (1, 3), 'higgs': (2, 12), 'magnetic': (1, 12)}
     rows = read(root/'summary.json')
     require(len(rows) == len(counts) and {r['case'] for r in rows} == set(counts), '题目不完整')
+    shared = {key:verify_masters(root, key) for key in FAMILIES}
     outputs = {}
     for row in rows:
         case = row['case']
@@ -41,7 +89,25 @@ def verify(root):
                 all(j['state'] == 'SUCCEEDED' and j['checksums_ok'] is True for j in jobs), case+' 作业')
         result = read(ws/'result.json')
         require(result == read(ws/jobs[-1]['path']/'physics.json'), case+' 内核结果不一致')
+        families = {'faMass', 'faOS' if case in ('mass','magnetic') else 'faVac'}
+        require(set(row['master_inputs']) == families and
+                all(row['backend_scope'][k] is True for k in ('SubTropica','AMFlow','Kira_FIRE_Blade')), case+' 双后端')
+        dest = ws/jobs[-1]['path']
+        for key in families:
+            targets, loops, order = FAMILIES[key]
+            item = row['master_inputs'][key]
+            require(item['jobs']==[j['id'] for j in shared[key]['jobs']] and
+                    item['min_digits']==shared[key]['min_digits'] and
+                    item['evidence']==f'masters/{key}/evidence.json', case+' 主积分来源')
+            proof = read(dest/f'{key}_master_check.json')
+            require(proof['orders']==list(range(-loops,order+1)) and proof['targets']==targets, case+' 主积分覆盖')
+            for kind in ('analytic','numeric'):
+                name = f'master_integrals_{kind}.json'
+                digest = shared[key]['files'][name]['sha256']
+                require(proof[kind+'_sha256']==digest and all(sha256((d/(key+'_'+name)).read_bytes()).hexdigest()==digest
+                        for d in (ws/'input',dest)), case+' 后端数据不一致')
         checks = result['checks']
+        require(all(checks.get('SubTropica + AMFlow '+part) is True for part in ('vacuum','two-loop')), case+' 组合检查')
         require(len(checks) == row['checks'] > 0 and all(v is True for v in checks.values()), case+' 检查失败')
         outputs[case] = result
         print(case, len(records), '张图，', len(checks), '项检查')
@@ -72,7 +138,7 @@ def verify(root):
         family = read(root/'vector/03_amplitude'/key/'amplitude_family.json')
         require(family['gli_round_trip'] and family['family_id'] == key and
                 family['n_gli_terms'] == len(family['families'][0]['amplitude_terms']) > 0, key+' GLI')
-    print('全部通过：模型、图、作业、回收结果、矢量流 GLI 与固定物理回归值。')
+    print('全部通过：模型、图、Blade 约化、双后端系数、交接哈希、矢量流 GLI 与固定物理回归值。')
 
 
 if __name__ == '__main__':

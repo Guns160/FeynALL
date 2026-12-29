@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE))
 from model_check import PROCESSES, audit, engine_header, server
 from feynall_mcp.encoding import encode_wl_path
 from graphs import compare, extract
+import masters
 
 ENTRY = {'mass':'main.wl','higgs':'main.wl','vector':'vector.wl','magnetic':'compute.wl'}
 EVIDENCE = {'mass':['diagrams.json','reduced.m','relations.json','pivots.m'],
@@ -30,21 +31,25 @@ def write(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
 
 
-def run_job(ws, entry, jobs, resources=None):
-    submission = server.submit_job(str(ws),'custom_wl',str(entry),profile='local',
+def run_job(ws, entry, jobs, resources=None, *, stage="custom_wl"):
+    submission = server.submit_job(str(ws),stage,str(entry),profile='local',
                                    resources=resources or {'threads':1,'stage_inputs':True})
     ticket = dict(workspace_dir=str(ws),job_id=submission['job_id'])
     print(entry.name, ticket['job_id'], flush=True)
     limit=time.monotonic()+600
-    while True:
-        state=server.job_status(**ticket,wait_seconds=15)['state']
-        if state in {'SUCCEEDED','FAILED','CANCELLED'}: break
-        if time.monotonic()>limit:
-            server.job_cancel(**ticket)
-            raise TimeoutError(ticket)
+    try:
+        while True:
+            state=server.job_status(**ticket,wait_seconds=15)['state']
+            if state in {'SUCCEEDED','FAILED','CANCELLED'}: break
+            if time.monotonic()>limit:
+                raise TimeoutError(ticket)
+    except (KeyboardInterrupt, TimeoutError):
+        # 只取消本次提交的任务，不碰用户已有的 Wolfram 服务。
+        server.job_cancel(**ticket)
+        raise
     fetched=server.job_fetch_outputs(**ticket)
     dest=Path(fetched['dest_dir'])
-    jobs.append({'id':ticket['job_id'],'state':state,'path':str(dest.relative_to(ws)),
+    jobs.append({'id':ticket['job_id'],'stage':stage,'state':state,'path':str(dest.relative_to(ws)),
                  'checksums_ok':fetched['checksums_ok']})
     write(ws/'jobs.json',jobs)
     if state!='SUCCEEDED' or not fetched['checksums_ok']:
@@ -105,7 +110,7 @@ def vector_amplitudes(ws, records, src, engine_root):
     return paths
 
 
-def calculate(case, ws, engine_root=None):
+def calculate(case, ws, engine_root=None, shared=None):
     if case not in PROCESSES: raise ValueError(case)
     if ws.exists(): raise FileExistsError(ws)
     os.environ.update(FEYNALL_DATA_DIR=str(ws/'data'),OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',
@@ -120,6 +125,14 @@ def calculate(case, ws, engine_root=None):
     src.mkdir()
     write(src/'insertions.json',records)
     jobs=[]
+    keys = masters.families_for(case)
+    base = ws.parent/'masters'
+    if shared is None:
+        shared = {key: masters.solve(base/key, key, run_job) for key in keys}
+        os.environ['FEYNALL_DATA_DIR'] = str(ws/'data')
+    shutil.copyfile(HERE/'masters.wl', src/'masters.wl')
+    for key in keys:
+        masters.stage_pair(base/key, key, shared[key], src)
     if case == "vector":
         families = vector_amplitudes(ws, records, src, engine_root)
     if case=='magnetic':
@@ -135,6 +148,20 @@ def calculate(case, ws, engine_root=None):
     result=json.loads((dest/'physics.json').read_text(encoding='utf-8'))
     if not result['checks'] or not all(flag is True for flag in result['checks'].values()):
         raise ValueError(result['checks'])
+    inputs = {}
+    for key in keys:
+        evidence = shared[key]
+        proof = json.loads((dest/f'{key}_master_check.json').read_text(encoding='utf-8'))
+        loops = len(evidence['family']['loops'])
+        if proof['orders'] != list(range(-loops, evidence['order']+1)) or proof['targets'] != evidence['targets']:
+            raise ValueError(f'{case}: {key} 指标或阶数不一致')
+        for field, name in zip(('analytic_sha256','numeric_sha256'), masters.FILES):
+            if proof[field] != evidence['files'][name]['sha256']:
+                raise ValueError(f'{case}: {key} {name} 与已验证作业不一致')
+        inputs[key] = {'evidence': f'masters/{key}/evidence.json',
+                       'jobs': [j['id'] for j in evidence['jobs']], 'min_digits': evidence['min_digits']}
+    if not all(result['checks'].get('SubTropica + AMFlow '+part) is True for part in ('vacuum','two-loop')):
+        raise ValueError('主积分未参与组合')
     required=EVIDENCE[case].copy()
     if case=='higgs': required.extend(g['file'] for g in result['graphs'].values())
     for name in required:
@@ -142,7 +169,11 @@ def calculate(case, ws, engine_root=None):
     graph_map=compare(case,records,result)
     summary={'case':case,'graphs':graph_map,'checks':len(result['checks']),'jobs':jobs,
              'source':'FeynRules + FeynArts Classes -> graph keys -> specialized WL projections and IBP',
-             'backend_scope': {'FeynRules': True, 'FeynArts': True, 'FeynCalc': case == 'vector', 'Kira_FIRE_Blade': False, 'SubTropica': False, 'AMFlow': False},
+             'backend_scope': {'FeynRules': True, 'FeynArts': True, 'FeynCalc': True,
+                 'FeynCalc_stage3': case == 'vector', 'Kira_FIRE_Blade': True,
+                 'SubTropica': True, 'AMFlow': True},
+             'master_inputs': inputs,
+             'reduction':'Blade via AMFlow for master families; specialized WL for diagram reduction',
              'result':'result.json'}
     if case == 'vector':
         summary['families'] = families
@@ -158,6 +189,7 @@ def main():
     ap.add_argument('case', choices=['all',*PROCESSES])
     ap.add_argument('--output',type=Path,help='New output directory. Existing directories are refused.')
     ap.add_argument('--engine-root', type=Path, help='Wolfram Applications directory')
+    ap.add_argument('--blade-dir', type=Path, help='Built Blade directory containing Blade.wl and install.m')
     args=ap.parse_args()
     if args.output:
         root=args.output.expanduser().resolve()
@@ -166,9 +198,13 @@ def main():
         root=Path(tempfile.mkdtemp(prefix='feynall-live-')).resolve()
     print('Output:',root,flush=True)
     selected=list(PROCESSES) if args.case=='all' else [args.case]
+    os.environ.update(OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',VECLIB_MAXIMUM_THREADS='1',MKL_NUM_THREADS='1')
+    # 只提交所选题目需要的族；同一次运行中每族只提交一次。
+    keys = dict.fromkeys(key for case in selected for key in masters.families_for(case))
+    shared = {key: masters.solve(root/'masters'/key, key, run_job, args.blade_dir) for key in keys}
     summaries=[]
     for name in selected:
-        summaries.append(calculate(name,root/name,args.engine_root))
+        summaries.append(calculate(name,root/name,args.engine_root,shared))
     write(root/'summary.json',summaries)
 
 

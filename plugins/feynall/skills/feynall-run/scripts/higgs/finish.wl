@@ -10,7 +10,11 @@ unit=2 (ee^2/(4 Pi))/(3 Pi);
 loWeight=Cancel[(ee^2/(4 Pi)^2)/unit];
 qcdWeight=Cancel[cf (gs^2/(4 Pi)^2)/(gs^2/(4 Pi^2))];
 (* Raw Gamma(ep) is restored via Gamma(1+ep)/ep. Factor common MSbar scale. *)
-scale=Normal[Series[Exp[(EulerGamma+logR) ep] Gamma[1+ep],{ep,0,2}]]//Expand;
+Get["masters.wl"];
+scale=Normal[Series[Exp[logR ep] ep Last[loadMasters[ep,"faMass"]],{ep,0,2}]]//Expand;
+scaleResidual=Expand[scale-Normal[Series[Exp[(EulerGamma+logR) ep] Gamma[1+ep],{ep,0,2}]]];
+(* sun[1,1,1] 已剥掉 Gamma(ep)^2；用连通两圈真空积分恢复它。 *)
+scale2=Expand[Normal[Series[Exp[2 logR ep] ep^2 First[loadMasters[ep,"faVac"]]/(sun[1,1,1]/.dim->4-2 ep),{ep,0,2}]]];
 reg[a_] := Map[Factor,a /. dim->4-2 ep];
 yuk=summed[[1]];
 mass=Map[Factor,Total[Values[insertions]],{2}];
@@ -22,7 +26,7 @@ zOs=-qcdWeight osInt/ep;
 ctY=lo zOs; ctM=loWeight reg[project[mass]] zOs/ep;
 ct=ctY+ctM;
 ren=Map[Factor,two+ct];
-orders[arr_,power_,hi_]:=Association@Table[ToString[i]->Map[Factor,SeriesCoefficient[scale^power #,{ep,0,i}]&/@arr],{i,-power,hi}];
+orders[arr_,power_,hi_]:=Association@Table[ToString[i]->Map[Factor,SeriesCoefficient[If[power==2,scale2,scale] #,{ep,0,i}]&/@arr],{i,-power,hi}];
 laurent=<|"triangle"->orders[lo,1,1],"exchange"->orders[two,2,0],
  "YukawaCT"->orders[ctY,2,0],"massCT"->orders[ctM,2,0],"CT"->orders[ct,2,0],"renormalizedQCD"->orders[ren,2,0]|>;
 form=Map[(#. {1,tau,tau^2})&,{laurent["triangle"]["0"],laurent["renormalizedQCD"]["0"]}];
@@ -64,7 +68,8 @@ triangleFP[w_] := Module[{tr,shiftMom,ap,aq,disc,shifted,rank2,rank0,sub,at4},
  at4=Cancel[Limit[sub,ep->0]/(u v)] /. {u->1,v->2 tau};
  Table[Integrate[SeriesCoefficient[at4,{tau,0,i}],{xx,0,1},{yy,0,1-xx}],{i,0,2}]];
 fp=loWeight Total[triangleFP/@words[1]];
-checks=<|"complete count"->(Length[projs]==14&&Length[insertions]==6&&Length[amplitudes]==22),
+checks=<|"SubTropica + AMFlow two-loop"->(Expand[scale2-Normal@Series[scale^2,{ep,0,2}]]===0),
+ "SubTropica + AMFlow vacuum"->(scaleResidual===0),"complete count"->(Length[projs]==14&&Length[insertions]==6&&Length[amplitudes]==22),
  "independent LO simplex"->flatZero[fp-laurent["triangle"]["0"]],
  "colour"->(colour[2]==(model["Nc"]^2-1)/2),
  "Ward contractions nonzero before sum"->AllTrue[{2,3,5},Function[row,AnyTrue[Values[projs],!flatZero[#[[row]]]&]]],
@@ -98,7 +103,7 @@ report=<|"model"->model,"FeynCalc"->$FeynCalcVersion,"Wolfram"->$Version,
  "normalization"->"-i Nc 2 alpha Qt^2/(3 Pi vev) times [(p1.p2) g - p2 p1], logR=Log[muBar^2/M^2]",
  "laurentByEpAndTau"->Map[Map[coeffs,#]&,laurent],
  "formFactors"-><|"LO"->str[form[[1]]],"coefficientOfAlphaSOverPi"->str[form[[2]]],"domain"->"tau=MH^2/(4 M^2)<<1, O(tau^3) omitted at both orders"|>,
- "checks"->checks,"notRun"->{"external IBP/MI solvers (WL total derivatives and gamma functions instead)"},
+ "checks"->checks,"notRun"->{"external IBP for full diagrams (Blade only for the AMFlow vacuum subfamily)"},
  "remainingRequestedPhysics"->If[And@@Values[checks],{},Keys[Select[checks,Not]]],"maxMemoryBytes"->MaxMemoryUsed[]|>;
 Export["physics.json",report,"RawJSON"];
 If[!TrueQ[And@@Values[checks]],Exit[3]];

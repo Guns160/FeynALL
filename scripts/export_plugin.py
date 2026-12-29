@@ -53,8 +53,17 @@ SHARED_ITEMS = [
     "skills",
     "mcp_server",
     "templates",
-    "engines",
 ]
+
+# 只复制发布清单中的源码，避免先将本地二进制或受限积分库写进 ZIP 再报错。
+ENGINE_FILES = {
+    'subtropica': {'Kernel/init.m', 'SubTropica.wl', 'HyperIntica.wl', 'PolynomialQuotientFF.wl',
+                   'mzv.wl', 'LICENSE', 'LICENSE-DATA', 'README.md', 'PATCH_VERSION.json'},
+    'amflow': {'AMFlow.m', 'diffeq_solver/DESolver.m', 'LICENSE.md', 'PATCH_VERSION.json',
+               'README.md', 'README-upstream.md', 'ibp_interface/FiniteFlow+LiteRed/sup.m',
+               *(f'ibp_interface/{adapter}/{file}' for adapter in ('Blade','FIRE+LiteRed','FiniteFlow+LiteRed','Kira')
+                 for file in ('install.m', 'interface.m'))},
+}
 
 TARGET_SPECIFIC_ITEMS: dict[str, list[str]] = {
     "antigravity": [
@@ -171,6 +180,16 @@ def export_target(target: str, out_root: Path, make_zip: bool) -> dict[str, Path
 
     for rel in SHARED_ITEMS + TARGET_SPECIFIC_ITEMS[target]:
         _copy_entry(CANONICAL_PLUGIN / rel, plugin_dst / rel)
+    for engine, entries in ENGINE_FILES.items():
+        for name in sorted(entries):
+            rel = Path('engines') / engine / name
+            source = CANONICAL_PLUGIN / rel
+            if not source.is_file() or source.is_symlink():
+                raise ValueError(f'Missing or linked runtime source: {rel}')
+            _copy_entry(source, plugin_dst / rel)
+    # 只分发构建脚本，不随导出执行它或复制本机依赖。
+    _copy_entry(REPO_ROOT / 'scripts/build_amflow_blade_macos.sh',
+                plugin_dst / 'scripts/build_amflow_blade_macos.sh')
 
     artifacts: dict[str, Path] = {"plugin_dir": plugin_dst}
 
@@ -212,7 +231,9 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
         if (plugin_dir / forbidden).exists():
             errors.append(f"[{target}] Forbidden path present in bundle: {forbidden}")
 
-    required_common = ["README.md", "LICENSE", "assets/icon.png", "skills"]
+    required_common = ["README.md", "LICENSE", "assets/icon.png", "skills",
+                       "scripts/build_amflow_blade_macos.sh", "skills/feynall-run/scripts/masters.py",
+                       "skills/feynall-run/scripts/masters.wl"]
     required_by_target = {
         "antigravity": ["plugin.json", "mcp_config.json", "rules/AGENTS.md"],
         "codex": ["plugin.json", "mcp.json", ".codex-plugin/plugin.json", ".mcp.json"],
@@ -222,37 +243,7 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
     # Every target must carry the exact source-only MIT engine inventories for
     # both AMFlow and SubTropica, with no platform binaries, no CC BY-NC-SA
     # library-bundled data, and no machine-specific paths leaked from local installs.
-    expected_engines: dict[str, set[str]] = {
-        "amflow": {
-            "AMFlow.m",
-            "diffeq_solver/DESolver.m",
-            "LICENSE.md",
-            "PATCH_VERSION.json",
-            "README.md",
-            "README-upstream.md",
-            "ibp_interface/Blade/install.m",
-            "ibp_interface/Blade/interface.m",
-            "ibp_interface/FIRE+LiteRed/install.m",
-            "ibp_interface/FIRE+LiteRed/interface.m",
-            "ibp_interface/FiniteFlow+LiteRed/install.m",
-            "ibp_interface/FiniteFlow+LiteRed/interface.m",
-            "ibp_interface/FiniteFlow+LiteRed/sup.m",
-            "ibp_interface/Kira/install.m",
-            "ibp_interface/Kira/interface.m",
-        },
-        "subtropica": {
-            "HyperIntica.wl",
-            "Kernel/init.m",
-            "LICENSE",
-            "LICENSE-DATA",
-            "PATCH_VERSION.json",
-            "PolynomialQuotientFF.wl",
-            "README.md",
-            "SubTropica.wl",
-            "mzv.wl",
-        },
-    }
-    for engine_name, expected_files in expected_engines.items():
+    for engine_name, expected_files in ENGINE_FILES.items():
         engine_root = plugin_dir / "engines" / engine_name
         actual_files = (
             {p.relative_to(engine_root).as_posix() for p in _bundle_files(engine_root)}

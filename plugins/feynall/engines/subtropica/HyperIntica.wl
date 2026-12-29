@@ -2883,7 +2883,7 @@ ZeroOnePeriod[word_List] := Module[{letters, sorted, ratio},
     True,
     Module[{result},
       result = TryReduceZeroOnePeriod[word];
-      If[FreeQ[result, ZeroOnePeriod] && FreeQ[result, Hlog],
+      If[FreeQ[result, ZeroOnePeriod | Hlog | TryReduceZeroOnePeriod],
         result,
         (*If can't reduce, return symbolic but log a warning...*)
         If[$HyperVerbosity > 0,

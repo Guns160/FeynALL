@@ -1,16 +1,32 @@
 # FeynALL bundled SubTropica patch
 
-This directory contains the patched `SubTropica.wl` source used by the FeynALL
-runtime when the optional local engine bundle is enabled.
+This optional source bundle patches SubTropica 1.2.16. It does not install
+polymake or ship HyperFLINT binaries.
 
-Changes are limited to runtime correctness:
+## Runtime checks
 
-- discover `FEYNALL_POLYMAKE_PATH`, `~/.feynall/bin/polymake`, and `~/.local/bin/polymake`;
-- run a fresh `polytope` + `fan` geometry probe before accepting polymake;
-- use argument-vector `RunProcess` for polymake scripts, so non-ASCII workspaces do not corrupt paths;
-- reject Git-LFS pointer files when selecting HyperFLINT LibraryLink candidates.
+- Polymake discovery checks `FEYNALL_POLYMAKE_PATH`, `~/.feynall/bin`,
+  `~/.local/bin`, Homebrew and `PATH`. The dependency probe computes a unit
+  square and checks the actual `VERTICES`, `FACETS` and `MAXIMAL_CONES` rows.
+  A banner, empty sections or a nonzero exit do not pass.
+- `STNewton` and batch precomputation use unique script/output paths. The
+  result must contain exactly four quoted fields in this order: `FACETS`,
+  `VERTICES`, `MAXIMAL_CONES`, `AFFINE_HULL`. Only the last may be empty.
+  Integer matrices and braced cone indices are parsed as data, not evaluated
+  as Wolfram code. Only successful, validated results enter the tropical
+  cache; a failed batch member does not invalidate its successful peers.
+- HyperFLINT discovery checks `HyperFLINT/build-release`, `HyperFLINT/bin`
+  and `HyperFLINT/dist/<arch>` beside this source before the add-on paclet.
+  For a separate FeynALL installation it also checks
+  `${FEYNALL_ENGINES_DIR:-~/.feynall/engines}/subtropica/feynall-fast/HyperFLINT/bin`
+  before `~/.feynall/bin`. The CLI and LibraryLink candidates must have a
+  native binary header, not a Git LFS pointer. LibraryLink still requires
+  matching version and entry points.
 
-The bundle includes the required MIT-licensed Wolfram runtime siblings (`HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, and `Kernel/init.m`). The `library-bundled/` data remains excluded.
+For a local smoke test, `STNewton[1 + x + y + x y, {x, y}, 30, True]` should
+return four vertices, four facets and `"equations" -> {}`. A one-variable
+call does not exercise polymake.
 
-The Wolfram source remains MIT-licensed. `library-bundled/` data is deliberately
-not included; it remains under the upstream CC BY-NC-SA 4.0 No-ML license.
+The Wolfram runtime sources (`SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`,
+`PolynomialQuotientFF.wl` and `Kernel/init.m`) remain MIT-licensed.
+`library-bundled/` is excluded; its upstream license is CC BY-NC-SA 4.0 No-ML.

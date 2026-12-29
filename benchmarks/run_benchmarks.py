@@ -351,9 +351,11 @@ def run_paper_live(paper_dir: Path, wolframscript: str, timeout_sec: int = 600) 
         script_path = paper_dir / script_name
         if not script_path.exists():
             continue
-        if script_name == "run_amflow.wl" and not os.environ.get("AMFLOW_PATH"):
+        if script_name == "run_amflow.wl" and not os.environ.get("AMFLOW_PATH") and bench['id'] != '04_linear_propagator_hqet':
             runs[script_name] = {"skipped": True, "reason": "AMFLOW_PATH not set"}
             continue
+        out_path = paper_dir / out_name
+        previous = out_path.stat().st_mtime_ns if out_path.exists() else None
         ts = time.perf_counter()
         proc = subprocess.run(
             [wolframscript, "-file", str(script_path)],
@@ -364,10 +366,11 @@ def run_paper_live(paper_dir: Path, wolframscript: str, timeout_sec: int = 600) 
             check=False,
         )
         dt = time.perf_counter() - ts
-        out_path = paper_dir / out_name
-        parsed_out = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else None
+        fresh = out_path.is_file() and out_path.stat().st_mtime_ns != previous
+        parsed_out = json.loads(out_path.read_text(encoding="utf-8")) if fresh and proc.returncode == 0 else None
         runs[script_name] = {
             "exit_code": proc.returncode,
+            "fresh_output": parsed_out is not None,
             "wall_sec": round(dt, 4),
             "output_json": parsed_out,
             "stderr_tail": proc.stderr[-500:] if proc.stderr else "",
@@ -443,7 +446,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))
-    return 0
+    # 返回码只表示请求的脚本已产出新文件，不代表物理系数已经独立验证。
+    completed = all(paper['runs'] and all(run.get('fresh_output') for run in paper['runs'].values())
+                    for paper in live_results)
+    return 0 if completed else 1
 
 
 if __name__ == "__main__":

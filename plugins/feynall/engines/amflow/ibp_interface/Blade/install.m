@@ -1,5 +1,7 @@
 (* ::Package:: *)
 
-(* Optional external dependency: path to Blade.wl.  Configure this file
-   locally, or define $BladePath before loading the Blade interface. *)
-$BladePath = "";
+(* Directory containing Blade.wl and its generated install.m. An explicit
+   Blade`$BladePath takes precedence over the worker's environment. *)
+If[!ValueQ[Blade`$BladePath],
+  Blade`$BladePath = Replace[Environment["FEYNALL_BLADE_DIR"], Except[_String] -> ""]
+];

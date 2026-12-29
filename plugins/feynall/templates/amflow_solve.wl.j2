@@ -15,14 +15,42 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-If[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]] === $Failed, Exit[1]];
+If[CheckAbort[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]], $Failed] === $Failed, Exit[1]];
+
+(* Get must finish before the following expression is parsed: AMFlow exports
+   its own symbols, and its initializer loads the default IBP adapter. *)
+Module[{reducer = {{ wl_str(ibp_reducer | default('', true)) }},
+        bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %}},
+  If[MemberQ[{"", "Blade"}, reducer] && (!StringQ[bladeDir] || bladeDir === ""),
+    With[{local = FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]},
+      If[AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{local, #}]] === File &], bladeDir = local]]];
+  If[reducer === "" && StringQ[bladeDir] && bladeDir =!= "", reducer = "Blade"];
+  If[reducer === "Blade" && StringQ[bladeDir] && bladeDir =!= "",
+    Blade`$BladePath = ExpandFileName[bladeDir]];
+  If[reducer =!= "" && (CheckAbort[SetReductionOptions["IBPReducer" -> reducer], $Failed] === $Failed ||
+      AMFlow`Private`$IBPReducer =!= reducer),
+    Print["[FeynALL][ERROR] Cannot load AMFlow IBP adapter: ", reducer]; Exit[1]];
+  If[reducer === "Blade" && (!StringQ[Blade`$BladePath] || Blade`$BladePath === "" ||
+      !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{Blade`$BladePath, #}]] === File &]),
+    Print["[FeynALL][ERROR] Set blade_dir or FEYNALL_BLADE_DIR to a built Blade directory (Blade.wl and install.m)"]; Exit[1]];
+  (* The bundled default adapter is loaded even when switching to Blade.
+     Check it only if actually selected, before spawning any reduction kernels. *)
+  If[AMFlow`Private`$IBPReducer === "FiniteFlow+LiteRed" && !And[
+      FileExistsQ[FileNameJoin[{FiniteFlow`$FFPath, "FiniteFlow.m"}]],
+      AnyTrue[{"fflowmlink.dylib", "fflowmlink.so", "fflowmlink.dll"},
+        FileExistsQ[FileNameJoin[{FiniteFlow`$FFLibraryPath, #}]] &],
+      FileExistsQ[FileNameJoin[{FiniteFlow`$LiteIBPPath, "LiteIBP.m"}]],
+      FileExistsQ[FileNameJoin[{FiniteFlow`$LiteRedPath, "LiteRed.m"}]]],
+    Print["[FeynALL][ERROR] Missing FiniteFlow+LiteRed dependencies. Configure the adapter or set blade_dir for Blade."]; Exit[1]];
+  Print["[FeynALL][AMFlow] IBPReducer=", AMFlow`Private`$IBPReducer];
+];
 
 Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
         safeEpsOrder, precisionDigits, targets, sol, applyMsbar, resultsList, summaryAssoc},
   tStart = AbsoluteTime[];
 
   outJson   = {{ wl_str(output_json_wl) }};
-  If[!DirectoryQ[DirectoryName[outJson]],
+  If[DirectoryName[outJson] =!= "" && !DirectoryQ[DirectoryName[outJson]],
     CreateDirectory[DirectoryName[outJson], CreateIntermediateDirectories -> True]
   ];
 
@@ -129,7 +157,8 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     "target_max_eps_order" -> targetMaxOrd,
     "amflow_epsorder_used" -> safeEpsOrder,
     "recursion_mode" -> {{ wl_str(recursion_mode | default("AMF")) }},
-    "de_solver" -> {{ wl_str(de_solver | default("CPP")) }},
+    "ibp_reducer" -> AMFlow`Private`$IBPReducer,
+    "de_solver" -> {{ wl_str(de_solver | default("MMA")) }},
     "msbar_factor_applied" -> applyMsbar,
     "integrals" -> resultsList,
     "timing_sec" -> N[AbsoluteTime[] - tStart],

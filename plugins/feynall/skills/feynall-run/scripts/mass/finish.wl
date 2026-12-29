@@ -39,12 +39,16 @@ assert["holdout gauss rule and deeper log series",Max[Abs[nums2-N[mom,110]]]<10^
 (* dimension shift in common MSbar normalization. sun0 by two successive beta integrals *)
 trunc[q_,n_]:=Expand[Normal[Series[q,{e,0,n}]]];
 lead[ss_,n_]:=trunc[Exp[Sum[(-1)^j Zeta[j] e^j Total[ss[[All,1]]ss[[All,2]]^j]/j,{j,2,n}]],n];
-tval=trunc[lead[{{1,1}},4]/(e(1-e)),3];
-s0=trunc[-lead[{{1,1},{2,-1},{-1,-2},{1,2},{1,-4},{-1,-3}},4](2-4e)(1-4e)/(e(1-2e)(2e-1)2e(2-3e)(1-3e)),2];
+Get["masters.wl"];
+tval=First[loadMasters[e,"faMass"]];
+assert["SubTropica + AMFlow vacuum",Expand[tval-trunc[lead[{{1,1}},4]/(e(1-e)),3]]===0];
+{s0,s3}=loadMasters[e,"faOS"];
+s0Independent=trunc[-lead[{{1,1},{2,-1},{-1,-2},{1,2},{1,-4},{-1,-3}},4](2-4e)(1-4e)/(e(1-2e)(2e-1)2e(2-3e)(1-3e)),2];
 shift=Collect[down/.mapMI,{sun3,tad},Factor];
 sol3=Factor[sun3/.First[Solve[shift==low,sun3]]];
 lowVal=-exactMom.{1,e};
-s3=trunc[sol3/.{d->4-2e,tad->tval,low->lowVal},2];
+s3Independent=trunc[sol3/.{d->4-2e,tad->tval,low->lowVal},2];
+assert["SubTropica + AMFlow two-loop",Expand[{s0-s0Independent,s3-s3Independent}]==={0,0}];
 Print["sun3 ",s3];
 assert["dimensional recurrence through required depth",trunc[(shift/.{sun3->s3,tad->tval,d->4-2e})-lowVal,1]===0];
 assert["exact gauge before expansion",Together[D[Total[sv2],h]]===0];
