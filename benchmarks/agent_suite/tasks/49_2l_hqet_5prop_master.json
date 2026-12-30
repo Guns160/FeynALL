@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "task_id": "49_2l_hqet_5prop_master",
+  "title": "Two-Loop HQET Five-Propagator Integral (eps^-2 .. eps^1)",
+  "category": "feynman_integral_hqet",
+  "loop_orders": [
+    2
+  ],
+  "difficulty": "hard",
+  "prompt_file": "49_2l_hqet_5prop_master.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Heavy-Quark Effective Theory (three massless quadratic lines and two static linear lines)",
+    "family_id": "hqet_2l_5p",
+    "loops": [
+      "k1",
+      "k2"
+    ],
+    "external_vectors": [
+      "v"
+    ],
+    "propagators_wl": [
+      "k1^2 + I*0",
+      "k2^2 + I*0",
+      "(k1 - k2)^2 + I*0",
+      "v*k1 + omega + I*0",
+      "v*k2 + omega + I*0"
+    ],
+    "propagator_types": [
+      "quadratic",
+      "quadratic",
+      "quadratic",
+      "linear",
+      "linear"
+    ],
+    "target_integral": {
+      "name": "I_5p",
+      "indices": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "kinematics_general": [
+      "v^2 = 1",
+      "v^0 > 0"
+    ],
+    "parameters": {
+      "omega": "-1/2"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1,
+      1
+    ],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "I_5p(a1,a2,a3,a4,a5) = int [exp(EulerGamma*eps) d^d k1 / (I * Pi^(d/2))] [exp(EulerGamma*eps) d^d k2 / (I * Pi^(d/2))] / (D1^a1 D2^a2 D3^a3 D4^a4 D5^a5)"
+  },
+  "requested_observables": [
+    {
+      "id": "hqet_2l_5p_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the Laurent expansion of I_5p(1,1,1,1,1) at v^2 = 1, omega = -1/2."
+    },
+    {
+      "id": "hqet_2l_5p_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the Laurent expansion of I_5p(1,1,1,1,1) at v^2 = 1, omega = -1/2."
+    },
+    {
+      "id": "hqet_2l_5p_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the Laurent expansion of I_5p(1,1,1,1,1) at v^2 = 1, omega = -1/2."
+    },
+    {
+      "id": "hqet_2l_5p_eps_p1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(1) in the Laurent expansion of I_5p(1,1,1,1,1) at v^2 = 1, omega = -1/2."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": [
+      "wolfram",
+      "amflow",
+      "subtropica"
+    ]
+  }
+}

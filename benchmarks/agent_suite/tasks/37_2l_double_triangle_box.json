@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "task_id": "37_2l_double_triangle_box",
+  "title": "Two-Loop Massless Five-Propagator Four-Point Integral at s = t = -1 (eps^-2 .. eps^0)",
+  "category": "feynman_integral_2l",
+  "loop_orders": [2],
+  "difficulty": "intermediate",
+  "prompt_file": "37_2l_double_triangle_box.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Massless scalar field theory in dimensional regularization",
+    "family_id": "massless_dt_4pt_2l",
+    "loops": ["k1", "k2"],
+    "external_vectors": ["p1", "p2", "p3"],
+    "propagators_wl": [
+      "k1^2 + I*0",
+      "(k1 + p1)^2 + I*0",
+      "(k2 + p1 + p2)^2 + I*0",
+      "(k2 + p1 + p2 + p3)^2 + I*0",
+      "(k1 - k2)^2 + I*0"
+    ],
+    "target_integral": {
+      "name": "DT_4",
+      "indices": [1, 1, 1, 1, 1]
+    },
+    "kinematics_general": [
+      "p1^2 = 0",
+      "p2^2 = 0",
+      "p3^2 = 0",
+      "(p1 + p2 + p3)^2 = 0",
+      "s = (p1 + p2)^2",
+      "t = (p2 + p3)^2"
+    ],
+    "kinematic_point": {
+      "s": "-1",
+      "t": "-1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [1, 1],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "DT_4(a_1..a_5) = int [e^(EulerGamma*eps) d^d k_1 / (i pi^(d/2))] [e^(EulerGamma*eps) d^d k_2 / (i pi^(d/2))] / (D_1^{a_1} ... D_5^{a_5})"
+  },
+  "requested_observables": [
+    {
+      "id": "dt4_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the canonical MSbar Laurent expansion of DT_4(1,1,1,1,1) at s = t = -1."
+    },
+    {
+      "id": "dt4_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar Laurent expansion of DT_4(1,1,1,1,1) at s = t = -1."
+    },
+    {
+      "id": "dt4_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Finite coefficient of eps^(0) in the canonical MSbar Laurent expansion of DT_4(1,1,1,1,1) at s = t = -1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "subtropica", "amflow", "ibp_blade", "polymake"]
+  }
+}

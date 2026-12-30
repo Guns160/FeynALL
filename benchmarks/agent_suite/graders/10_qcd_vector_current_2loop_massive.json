@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.0",
+  "task_id": "10_qcd_vector_current_2loop_massive",
+  "citations": [
+    {
+      "authors": ["K. G. Chetyrkin", "J. H. Kühn", "M. Steinhauser"],
+      "title": "Three-Loop Polarization Function and O(alpha_s^2) Corrections to the Production of Heavy Quarks",
+      "journal": "Nucl. Phys. B 482 (1996) 213-240",
+      "year": 1996,
+      "arxiv": "hep-ph/9606230",
+      "doi": "10.1016/S0550-3213(96)00534-2",
+      "equation_ref": "Low-q^2 moments of massive heavy-quark vector correlator Pi_V(q^2) at O(alpha_s^0) and O(alpha_s^1)"
+    },
+    {
+      "authors": ["K. G. Chetyrkin", "J. H. Kühn", "M. Steinhauser"],
+      "title": "Heavy Quark Current Correlators to O(alpha_s^2)",
+      "journal": "Nucl. Phys. B 505 (1997) 40-64",
+      "year": 1997,
+      "arxiv": "hep-ph/9705254",
+      "doi": "10.1016/S0550-3213(97)00481-1"
+    },
+    {
+      "authors": ["A. Maier", "P. Maierhöfer", "P. Marquard"],
+      "title": "Higher Moments of Heavy Quark Correlators in the Low Energy Limit at O(alpha_s^2)",
+      "journal": "Nucl. Phys. B 797 (2008) 218-242",
+      "year": 2008,
+      "arxiv": "0711.2636",
+      "doi": "10.1016/j.nuclphysb.2007.12.035"
+    }
+  ],
+  "observables": {
+    "C1_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "16/15",
+      "reference_wolfram": "16/15",
+      "reference_numeric": {"re": "1.066666666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C2_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "16/35",
+      "reference_wolfram": "16/35",
+      "reference_numeric": {"re": "0.4571428571428571428571428571428571428571", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C1_1_OS_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "328/81",
+      "reference_wolfram": "328/81",
+      "reference_numeric": {"re": "4.049382716049382716049382716049382716049", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C1_1_OS_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "1312/243",
+      "reference_wolfram": "1312/243",
+      "reference_numeric": {"re": "5.399176954732510288065843621399176954733", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C2_1_OS_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "1796/675",
+      "reference_wolfram": "1796/675",
+      "reference_numeric": {"re": "2.660740740740740740740740740740740740741", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C2_1_OS_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "7184/2025",
+      "reference_wolfram": "7184/2025",
+      "reference_numeric": {"re": "3.547654320987654320987654320987654320988", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C1_1_MSbar_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "776/405",
+      "reference_wolfram": "776/405",
+      "reference_numeric": {"re": "1.916049382716049382716049382716049382716", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C1_1_MSbar_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "3104/1215",
+      "reference_wolfram": "3104/1215",
+      "reference_numeric": {"re": "2.554732510288065843621399176954732510288", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C2_1_MSbar_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "3932/4725",
+      "reference_wolfram": "3932/4725",
+      "reference_numeric": {"re": "0.8321693121693121693121693121693121693122", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "C2_1_MSbar_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "15728/14175",
+      "reference_wolfram": "15728/14175",
+      "reference_numeric": {"re": "1.109559082892416225749559082892416225750", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": {"min": 1, "max": 4},
+      "2": {"min": 2, "max": 8}
+    },
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "16/15",
+    "16/35",
+    "328/81",
+    "1312/243",
+    "1796/675",
+    "7184/2025",
+    "776/405",
+    "3104/1215",
+    "3932/4725",
+    "15728/14175",
+    "1.06666",
+    "0.45714",
+    "4.04938",
+    "5.39917",
+    "2.66074",
+    "3.54765",
+    "2.55473",
+    "1.10955"
+  ],
+  "notes": "Extracted to 1e-54 from exact Kallen-Sabry Pi^(1)(z) (arXiv:0807.4173 eqs. (8)-(9)) and cross-checked against Kuhn-Steinhauser-Sturm (2007) hep-ph/0702103 table (Cbar1^(0)=1.0667, Cbar1^(1)=2.5547, Cbar2^(0)=0.4571, Cbar2^(1)=1.1096), high-energy limit, and Coulomb threshold."
+}

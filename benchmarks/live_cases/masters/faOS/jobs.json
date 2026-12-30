@@ -1,0 +1,16 @@
+[
+  {
+    "id": "subtropica_20261229_173412_960283",
+    "stage": "subtropica",
+    "state": "SUCCEEDED",
+    "path": "05_analytic/outputs/subtropica_20261229_173412_960283",
+    "checksums_ok": true
+  },
+  {
+    "id": "amflow_20261229_173524_e55cae",
+    "stage": "amflow",
+    "state": "SUCCEEDED",
+    "path": "05_numeric/outputs/amflow_20261229_173524_e55cae",
+    "checksums_ok": true
+  }
+]

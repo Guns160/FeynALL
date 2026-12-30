@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "task_id": "08_scalar_phi4_beta_1_2_3loop",
+  "citations": [
+    {
+      "authors": ["E. Brezin", "J. C. Le Guillou", "J. Zinn-Justin"],
+      "title": "Wilson's Theory of Critical Phenomena and Callan-Symanzik Equations in 4-epsilon Dimensions",
+      "journal": "Phys. Rev. D 8 (1973) 434-440",
+      "year": 1973,
+      "doi": "10.1103/PhysRevD.8.434"
+    },
+    {
+      "authors": ["E. Brezin", "J. C. Le Guillou", "J. Zinn-Justin"],
+      "title": "Approach to Scaling in Renormalized Perturbation Theory",
+      "journal": "Phys. Rev. D 8 (1973) 2418-2430",
+      "year": 1973,
+      "doi": "10.1103/PhysRevD.8.2418"
+    },
+    {
+      "authors": ["H. Kleinert", "J. Neu", "V. Schulte-Frohlinde", "K. G. Chetyrkin", "S. A. Larin"],
+      "title": "Five-loop renormalization group functions of O(n)-symmetric phi^4-theory and epsilon-expansions of critical exponents up to epsilon^5",
+      "journal": "Phys. Lett. B 272 (1991) 39-44; Erratum ibid. B 319 (1993) 545",
+      "year": 1991,
+      "arxiv": "hep-th/9503230",
+      "doi": "10.1016/0370-2693(93)91768-I",
+      "equation_ref": "MSbar N=1 beta(g) = 3 g^2 - 17/3 g^3 + (145/8 + 12 zeta(3)) g^4; gamma_phi = g^2/12 - g^3/16"
+    }
+  ],
+  "observables": {
+    "beta1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "3",
+      "reference_wolfram": "3",
+      "reference_numeric": {"re": "3.000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-17/3",
+      "reference_wolfram": "-17/3",
+      "reference_numeric": {"re": "-5.666666666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta3": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "145/8 + 12*zeta(3)",
+      "reference_wolfram": "145/8 + 12*Zeta[3]",
+      "reference_numeric": {"re": "32.54968283791513142479685793813739988918", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma_phi_2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "1/12",
+      "reference_wolfram": "1/12",
+      "reference_numeric": {"re": "0.08333333333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma_phi_3": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "-1/16",
+      "reference_wolfram": "-1/16",
+      "reference_numeric": {"re": "-0.06250000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": {"min": 1, "max": 6},
+      "2": {"min": 2, "max": 20},
+      "3": {"min": 5, "max": 100}
+    },
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-17/3",
+    "145/8",
+    "12*zeta(3)",
+    "12*Zeta[3]",
+    "32.5496",
+    "-5.6666",
+    "-1/16",
+    "0.08333",
+    "-0.0625"
+  ],
+  "notes": "gamma_phi_2 = 1/12 and gamma_phi_3 = -1/16 independently verified via Wolfram 2- and 3-loop massless sunset G-functions; beta1..3 cross-checked against Kleinert et al. (1991/1993) and arXiv:2612.37261v1 Eqs. (38)-(39)."
+}

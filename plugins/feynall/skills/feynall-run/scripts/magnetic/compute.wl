@@ -68,7 +68,7 @@ independentMI={tt->vacPair,bb->series[ratB Exp[2 logG[-ep]+logG[2 ep]-logG[-2 ep
  sun->series[std[sol]/.{tt->vacPair,low->-(j0+ep j1)},2]};
 (* 两圈在壳主积分按同一约定逐圈转换，保留至 ep^2。 *)
 {osBubble,osSun}=FullSimplify[FunctionExpand[series[# Exp[-2 EulerGamma ep]/Gamma[1+ep]^2,2]]]&/@loadMasters[ep,"faOS"];
-check["SubTropica + AMFlow two-loop",Expand[{osBubble,osSun}-({bb,sun}/.independentMI)]==={0,0}];
+check["SubTropica + AMFlow two-loop",FullSimplify[{osBubble,osSun}-({bb,sun}/.independentMI)]==={0,0}];
 miRules={tt->vacPair,bb->osBubble,sun->osSun};
 val[e_]:=series[std[e]/.miRules];
 raw=val/@Total[reduced];

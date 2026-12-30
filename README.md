@@ -1,171 +1,367 @@
-# FeynALL — Multi-Loop Feynman Diagram Automation Plugin for Antigravity, Codex & Claude
+# FeynALL
 
-**English** | **[中文说明](#中文快速开始)**
+**End-to-End Multi-Loop Feynman Diagram Automation for AI Coding Agents**
 
-FeynALL is an open-source, cross-platform AI agent plugin (**Google Antigravity**, **OpenAI Codex CLI & App**, **Claude Code**, **Claude Desktop Cowork**, and **Agent Plugins v1.0.0** hosts) that automates end-to-end multi-loop Feynman diagram calculations:
+**English** | **[中文说明](#中文说明)**
+
+**FeynALL** is an open-source (`MIT`), cross-platform AI agent plugin and local MCP server (`feynall-mcp`) that automates multi-loop perturbative quantum field theory (QFT) calculations — from Lagrangian and process specification through diagram generation, symbolic algebra, integration-by-parts (IBP) reduction, and independent dual-backend analytic/numerical master-integral verification.
+
+Every pipeline stage emits standalone, human-readable Wolfram Language (`.wl`) scripts and structured JSON contracts so physicists can inspect, audit, and reproduce every step directly in Mathematica or Wolfram Engine without depending on an AI host.
+
+---
+
+## Core Design Principles
+
+- **Deterministic Convention & Normalization Engine**: Automated translation of metric signatures, `SFAD` mass signs, SubTropica's universal $(-1)^{\sum_i \nu_i}$ sign factor, AMFlow's $\overline{\text{MS}}$ $e^{L\gamma_E\epsilon}$ measure factor, safe `epsorder = K + 2L + 2` truncation headroom, and `"RecursionMode" -> "AMF"` guards for physical-region and linear/HQET propagators.
+- **Independent Dual-Backend Verification**: Cross-checks analytic master integrals (**SubTropica**) against high-precision numerical evaluations (**AMFlow 2.0**) order-by-order in $\epsilon$ using sandboxed arbitrary-precision `mpmath` arithmetic, with strict pre-reduction dependency gates that eliminate silent false zeros.
+- **Reproducible Scientific Artifacts**: Every calculation produces standalone `.wl` scripts, process-isolated job logs, checksummed JSON contracts, and LaTeX / Mathematica `.nb` verification summaries.
+- **Built-in Acceleration + Optional Native Channel**: Ships an $O(1)$ Alexey Pak canonicalizer, Lee scaleless-zero pruner, SQLite MI cache, and persistent warm `polymake` daemon out of the box, with an optional `feynall-fast` fork channel for native C++ `HyperFLINT` and `desolver` speedups.
+
+---
+
+## End-to-End Architecture
 
 ```text
-FeynRules (.fr) -> FeynArts (diagrams) -> FeynCalc 10.x (algebra & GLI families)
-  -> IBP Reduction (Kira / FIRE6-7 / Blade / LiteRed)
-  -> SubTropica (analytic) + AMFlow 1.x/2.0 (30+ digit numeric cross-check)
-  -> Verified LaTeX + Reproducible Mathematica (.wl / optional .nb)
+Lagrangian / Process Spec (.fr / JSON)
+        │
+        ▼
+  Stage 1: FeynRules          Derive vertices, CheckHermiticity, export FeynArts model
+        │
+        ▼
+  Stage 2: FeynArts           CreateTopologies, InsertFields, topology filters & diagrams
+        │
+        ▼
+  Stage 3: FeynCalc 10.x      Dirac/color traces, SFAD/GLI family extraction, Pak deduplication
+        │
+        ▼
+  Stage 4: IBP Reduction      Blade · Kira 2/3 · FIRE 6/7 · LiteRed  (local / WSL2 / SSH / Slurm)
+        │
+        ├───────────────────────────────────────────┐
+        ▼                                           ▼
+  Stage 5a: SubTropica (Analytic)             Stage 5b: AMFlow 2.0 (Numeric)
+  Tropical subtraction & hyperlogarithms      Auxiliary mass flow (20–100+ digits)
+        │                                           │
+        └─────────────────────┬─────────────────────┘
+                              ▼
+  Stage 6: Verification       Sandboxed mpmath order-by-order cross-check, pole/gauge audits,
+                              LaTeX & standalone reproducible Mathematica (.wl / .nb) report
 ```
 
-Built for real theoretical physics workflows on **Windows 10/11** (including non-ASCII paths & transparent **WSL2** bridging for `polymake`/Kira/FIRE7), **macOS** (Apple Silicon `HyperFLINT` + automated Kira `arm64` arithmetic guard), and **Linux / remote SSH & Slurm HPC clusters**.
+### Three-Tier Wolfram MCP Cooperation
+
+| Tier | Server / Runtime | Primary Role |
+|---|---|---|
+| **Tier A (Required)** | **`feynall-mcp`** (bundled local `stdio` MCP, 18 tools / 5 resources) | Executes local, WSL2, SSH, and Slurm Mathematica/Wolfram, IBP, SubTropica, and AMFlow jobs; enforces conventions, caches, and verification contracts. |
+| **Tier B (Recommended)** | **Wolfram Official Cloud MCP** (user-connected remote HTTP) | Stateless Wolfram Language documentation lookup (`WolframContext`), PolyLog/MZV numerical checks, and rapid symbolic sanity checks while local kernels are busy. |
+| **Tier C (Optional)** | **Wolfram Official Local MCP** (`Wolfram/AgentTools`, Mathematica 15+) | Interactive `.nb` notebook authoring and inspection (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, and `TestReport`. |
 
 ---
 
-## Highlights
+## Platform & Client Support
 
-- **Single-Repo Dual-Platform Packaging**: Installs cleanly via marketplace in Claude Code, Claude Desktop Cowork, OpenAI Codex CLI/Desktop, and Agent Plugins v1.0.0 hosts (VS Code, Cursor, Copilot, Kiro, Antigravity) with zero manifest conflict and zero duplicate MCP servers.
-- **Deterministic Convention Engine**: Automatically translates metrics, propagator signs, FeynCalc `SFAD` mass signs, SubTropica's universal $(-1)^{\sum_i \nu_i}$ sign theorem, AMFlow's $\overline{\text{MS}}$ $e^{L\gamma_E\epsilon}$ measure ratio, `epsorder = K + 2L + 2` headroom, and `"RecursionMode" -> "AMF"` physical-region guards.
-- **3-Tier Wolfram MCP Cooperation**:
-  - **Tier A (`feynall-mcp`, bundled local stdio)**: Works with **Mathematica 12.1 – 15+** via `wolframscript`, WSL2, and async SSH/Slurm jobs; generates standalone reproducible `.wl` scripts.
-  - **Tier B (Wolfram Official Cloud MCP, user-connected)**: Fast stateless Wolfram Language doc lookup (`WolframContext`), PolyLog/MZV numerical evaluation, and algebra sanity checks while local kernels/clusters are busy.
-  - **Tier C (Wolfram Official Local MCP `Wolfram/AgentTools`, optional Mathematica 15+)**: Interactive `.nb` notebook import/export (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, and `TestReport`.
-- **Published-Paper Benchmark Suite**: 5 curated published multi-loop benchmarks (including Diagram N11 / on-shell 2-loop sunrise, SubTropica `arXiv:2604.20954`, AMFlow `arXiv:2201.11669`, linear/eikonal HQET propagators `arXiv:2201.11636` & `arXiv:2509.18017`, and classic 2-loop heavy-quark QCD master integrals) verified to 30+ digits.
-- **Phase 2 ≥ 10× Acceleration Engine (`18 MCP tools / 5 resources`)**: Built-in Alexey Pak canonicalizer + Lee scaleless-zero pruner, O(1) MI & read-only SubTropica library cache (**308×** faster lookup), persistent warm `polymake` daemon (**28.5×** uncached / **113.5×** cached, byte-identical), plus optional MIT forks [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica/tree/feat/feynall-10x-accel) (**10.8×–17.8×** LR search & `serve-ndjson`, **172×** 6-gauge projective polytopes, 15/15 CTests) and [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow/tree/feat/feynall-10x-accel) (**9.6×–21.9×** C++ `diffeq_solver`, **9.92×** 8-$\epsilon$ 12×12 2-loop transport at **177+ exact digits**). See [docs/roadmap-3x-speedup.md](docs/roadmap-3x-speedup.md).
+### Operating Systems
 
----
+| OS | Support Tier | Execution & Platform Capabilities |
+|---|---|---|
+| **Linux** (x86_64 / arm64) | **First-Class** | Native local execution and remote **SSH / Slurm** HPC cluster orchestration across Wolfram Engine / Mathematica, `polymake`, `Blade`, `Kira`, `FIRE`, `SubTropica`, and `AMFlow`; primary target for optional `feynall-fast` native builds. |
+| **macOS** (Apple Silicon & Intel) | **Supported** | Native local execution with automated source builders for `polymake 4.15` ([`scripts/build_polymake_macos.sh`](scripts/build_polymake_macos.sh), supporting macOS 26/27 Apple Clang 21 via Homebrew `gcc`/`llvm@19`) and Apple Silicon `Blade` ([`scripts/build_amflow_blade_macos.sh`](scripts/build_amflow_blade_macos.sh)), automated `arm64` Kira arithmetic checks, and safe Apple Silicon `HyperFLINT` in-process LR isolation to `HyperIntica`. |
+| **Windows 10/11** | **Supported** | Native `wolframscript` execution with automatic 7-bit ASCII `\:xxxx` escaping for non-ASCII file paths, plus transparent **WSL2** bridging for `polymake`, `Kira`, and `FIRE 7`. |
 
-## Quick Start
+### AI Agent & MCP Clients
 
-### Prerequisites (Zero Docker — Smart Incremental Auto-Install)
-FeynALL requires **no Docker**. Run our smart incremental installer to auto-detect what is already installed on your machine and **install only what is missing**:
-```bash
-# macOS / Linux / WSL2 (preview first, then install missing pieces only)
-./scripts/setup_deps.sh --dry-run
-./scripts/setup_deps.sh --profile full --with-wl
-```
-```powershell
-# Windows 10/11 PowerShell (auto-detects Mathematica & WSL2, installs missing pieces + polymake shim)
-.\scripts\setup_deps.ps1 -DryRun
-.\scripts\setup_deps.ps1 -Profile full -WithWL
-```
-*(Profiles: `minimal` = `uv` + MCP venv only [~95 MB]; `analytic` = + `polymake` + `Guns160/SubTropica`/`HyperFLINT`; `full` = + `Guns160/AMFlow` C++ `desolver` [~0.8–1.3 GB total on macOS/Linux/existing WSL2]. On **macOS 26/27 (Apple Clang 21 / libc++ 21)**, `setup_deps.sh` builds `mpsolve`, `HyperFLINT`, and `AMFlow desolver` cleanly without aborting on missing Homebrew `polymake`; run `./scripts/build_polymake_macos.sh --yes` to compile patched `polymake 4.15` via Homebrew GCC or `llvm@19`. Requires local Mathematica/Wolfram Engine 12.1–15+ or a remote Linux SSH/Slurm server.)*
-
-### 1. Install in Claude Code (CLI / IDE / Desktop Code Tab)
-```bash
-claude plugin marketplace add Guns160/FeynALL
-claude plugin install feynall@feynall-plugins
-```
-Or test directly from a local git clone:
-```bash
-git clone https://github.com/Guns160/FeynALL.git
-claude --plugin-dir ./FeynALL/plugins/feynall
-```
-
-### 2. Install in Claude Desktop (Cowork)
-- **Marketplace (recommended)**: Open **Customize → Plugins → Add → Add marketplace**, enter `https://github.com/Guns160/FeynALL`, and install **FeynALL**.
-- **ZIP upload**: Download `feynall-claude-v*.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases), then select **Customize → Plugins → Add → Upload plugin**.
-- *Note*: Local `stdio` MCP runs in Claude Code and local Cowork Desktop sessions (`claude.ai` web chat loads skills only).
-
-### 3. Install in OpenAI Codex (CLI & ChatGPT Desktop App)
-```bash
-codex plugin marketplace add Guns160/FeynALL
-codex plugin add feynall@feynall-plugins
-```
-Or enable per trusted project in `.codex/config.toml`:
-```toml
-[plugins."feynall@feynall-plugins"]
-enabled = true
-```
-*(In ChatGPT Desktop App, restart after adding the marketplace and install **FeynALL** from **Plugins Directory**, or download `feynall-codex-v*.zip` from Releases.)*
-
-### 4. Develop & Run Directly in Google Antigravity (plus One-Command Export)
-FeynALL includes first-class **Antigravity** auto-discovery (`.agents/plugins.json`, `plugins/feynall/mcp_config.json`, `plugins/feynall/rules/AGENTS.md`, and shared `skills/`).
-- **Clone & open in Antigravity**: Opening the repository auto-discovers `plugins/feynall/` via `.agents/plugins.json` (or download `feynall-antigravity-v*.zip` from Releases).
-- **Global Antigravity MCP snippet** (for `~/.gemini/config/mcp_config.json`):
-  ```bash
-  python3 scripts/export_plugin.py --print-global-antigravity-mcp
-  ```
-- **Convert/export pristine per-platform bundles** (`Antigravity` → `Codex` / `Claude` + Cowork ZIP):
-  ```bash
-  python3 scripts/export_plugin.py --target all --out dist --verify --zip
-  ```
-  Outputs clean isolated bundles and ZIPs under `dist/antigravity/feynall-antigravity-v<version>.zip`, `dist/codex/feynall-codex-v<version>.zip`, and `dist/claude/feynall-claude-v<version>.zip`.
-
-### 5. Connect Wolfram Official MCP (Recommended Companion)
-FeynALL cooperates cleanly with Wolfram's official MCP servers without duplicating server registrations:
-- **Wolfram Cloud MCP (free, no Mathematica 15 required)**: See [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-mcp.md)
-  - Claude Code: `claude mcp add --transport http wolfram https://agenttools.wolfram.com/mcp`
-  - Claude Desktop / ChatGPT App: Enable the official **Wolfram** connector/app.
-- **Wolfram Local MCP (optional, Mathematica 15.0+)**: See [docs/wolfram-setup/wolfram-local-mcp.md](docs/wolfram-setup/wolfram-local-mcp.md)
-- **Private lab zero-touch bundle (optional)**: See [docs/wolfram-setup/private-team-mcp.md](docs/wolfram-setup/private-team-mcp.md)
-
-### 6. Run Doctor & Paper Benchmarks
-In Antigravity, Claude, or Codex, run the `feynall-setup` skill (or ask *"Check my FeynALL environment"*). To run the offline test & published-paper benchmark verification suite locally:
-```bash
-uv run --project plugins/feynall/mcp_server pytest -v tests/
-uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
-```
-
----
-
-## Included Skills & MCP Surface
-
-| Skill (`plugins/feynall/skills/`) | Role |
+| Client | Packaging & Native Integration |
 |---|---|
-| `feynall-setup` | Cross-OS environment doctor, Windows WSL2 `polymake`/Kira shims, macOS `arm64` checks, SSH/Slurm profiles, Wolfram MCP setup |
-| `feynall-run` | Master 6-stage orchestrator, JSON contracts, async job coordination, Wolfram Tier A/B/C routing |
-| `feynrules-model` | `.fr` Lagrangian authoring, auxiliary external operator field $J(x)$ trick, `CheckHermiticity`, FeynArts export |
-| `feynarts-feyncalc` | Topology filtering (`$ExcludeTopologies`), headless `Paint`, FeynCalc 10.x `FCFAConvert`, Dirac/color traces, `SFAD`/`GLI` families |
-| `ibp-reduction` | Kira 3 (FireFly), FIRE6/7 (+LiteRed), and Blade IBP reduction over local / WSL2 / SSH / Slurm |
-| `subtropica-analytic` | Analytic Feynman integrals via SubTropica (`STIntegrate`, `CenterDot`, `HyperFLINT`/`HyperIntica`, linear propagators) |
-| `amflow-numeric` | High-precision numeric cross-checks via AMFlow 1.x/2.0 (`AMFlowInfo`, `epsorder` headroom, `"AMF"` vs `"FT"` guard) |
-| `loop-verify-report` | Order-by-order `mpmath` verification, pole/weight/gauge audits, LaTeX & standalone Mathematica `.wl`/`.nb` export |
-
-See [docs/installation.md](docs/installation.md), [docs/roadmap-3x-speedup.md](docs/roadmap-3x-speedup.md) (Phase 2 ≥ 3× speedup plan), and [benchmarks/README.md](benchmarks/README.md) for detailed platform, performance, and benchmark documentation.
+| **Google Antigravity** (IDE / Desktop / CLI) | Native `.agents/plugins.json`, `mcp_config.json`, `rules/AGENTS.md`, and `scripts/export_plugin.py --print-global-antigravity-mcp`. |
+| **OpenAI Codex** (CLI / IDE / Desktop App) | `.agents/plugins/marketplace.json`, `.codex-plugin/plugin.json`, and Agent Plugins v1.0.0 `plugin.json` + `mcp.json`. |
+| **Claude Code & Claude Desktop (Cowork)** | `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.mcp.json`, `agents/convention-auditor.md`, and uploadable Cowork ZIP. |
+| **Agent Plugins v1.0.0 Hosts** (VS Code, Cursor, GitHub Copilot, Kiro) | Schema-validated `plugins/feynall/plugin.json` and `plugins/feynall/mcp.json`. |
 
 ---
 
-<a id="中文快速开始"></a>
-## 中文快速开始
+## 5-Minute Quickstart
 
-**FeynALL** 是一款同时支持 **Claude Code / Claude Desktop Cowork** 与 **OpenAI Codex（App & CLI）** 的开源高能物理多圈费曼图自动化计算插件，覆盖完整六阶段闭环：
+### 1. Install the Plugin
 
-> **FeynRules**（拉氏量与复合算符外场技巧） → **FeynArts**（拓扑过滤与费曼图生成） → **FeynCalc 10.x**（狄拉克/色代数与积分族映射） → **IBP 约化**（Kira / FIRE6-7 / Blade / LiteRed） → **SubTropica**（解析求解）+ **AMFlow 1.x/2.0**（30+ 位高精度数值交叉验证） → **LaTeX 报告与可复现 Mathematica `.wl` 脚本**。
-
-### 核心特性
-- **Windows / macOS / Linux 集群全平台适配**：
-  - **Windows（主力支持）**：自动处理中文路径（例如 `E:/SFQCDtoHQET/程序/...`，生成 7-bit ASCII `\:xxxx` 转义 `.wl` 脚本 + 纯 ASCII 临时目录隔离），并通过透明 **WSL2 桥接**支持 `polymake`、Kira、FIRE7（自动暂存至 WSL2 原生 ext4 避免 `/mnt/*` 9P 锁与性能陷阱）。
-  - **macOS（Apple Silicon / Intel）**：自动识别 `/Applications/Wolfram.app`、Homebrew `polymake`、`HyperFLINT` 加速包，并内置 **Apple Silicon Kira 精度自检**（防止未打补丁的 Kira 3.1 `arm64` `long double` 静默算错系数）。
-  - **远程 Linux SSH / Slurm 集群**：非阻塞异步任务管理（`submit_job` / `job_status` / `job_logs` / `job_fetch_outputs` / `job_cancel`），多小时 IBP/AMFlow 计算绝不阻塞对话。
-- **与 Wolfram 官方 MCP 三层协同**：
-  - **Tier A（本插件本地 `feynall-mcp`）**：兼容 Mathematica 12.1–15+，负责全部 HEP 软件包执行与可复现批处理。
-  - **Tier B（Wolfram 官方 Cloud MCP）**：用户直接连接 `https://agenttools.wolfram.com/mcp`，用于 WL 语法查询、PolyLog/MZV 快速数值验算（绝不发送本地包或未公开模型）。
-  - **Tier C（Wolfram 官方 Local MCP `Wolfram/AgentTools`，可选 Mathematica 15+）**：用于 `.nb` 笔记本读写（`ReadNotebook`/`WriteNotebook`）、代码检查与交互调试。
-
-### 快速安装
-- **Google Antigravity（推荐先在本端测试调优）**：克隆后打开仓库即通过 `.agents/plugins.json` 自动加载 `plugins/feynall/`；执行 `python3 scripts/export_plugin.py --target all --out dist --verify --zip` 可一键转换导出纯净的 Codex 与 Claude（含 Cowork ZIP）插件包。
-- **Claude Code**：
+- **Claude Code**:
   ```bash
   claude plugin marketplace add Guns160/FeynALL
   claude plugin install feynall@feynall-plugins
   ```
-- **OpenAI Codex CLI / Desktop**：
+- **Claude Desktop (Cowork)**: Open **Customize → Plugins → Add → Add marketplace**, enter `https://github.com/Guns160/FeynALL`, and install **FeynALL** (or upload `feynall-claude-v<version>.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases)).
+- **OpenAI Codex (CLI & Desktop App)**:
   ```bash
   codex plugin marketplace add Guns160/FeynALL
   codex plugin add feynall@feynall-plugins
   ```
-- **Claude Desktop Cowork**：在 **Customize → Plugins → Add → Add marketplace** 中填写 `https://github.com/Guns160/FeynALL`，或下载 Release 中的 `feynall-v*.zip` 通过 **Upload plugin** 导入。
-- **连接 Wolfram 官方 Cloud MCP**（推荐）：
-  - Claude Code：`claude mcp add --transport http wolfram https://agenttools.wolfram.com/mcp`
-  - 详细配置见 [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-mcp.md) 与 [docs/installation.md](docs/installation.md)。
+- **Google Antigravity**: Clone and open this repository for automatic discovery via `.agents/plugins.json`, or register `feynall-mcp` globally:
+  ```bash
+  git clone https://github.com/Guns160/FeynALL.git
+  cd FeynALL
+  python3 scripts/export_plugin.py --print-global-antigravity-mcp
+  ```
+- **Export Platform-Isolated Bundles** (Antigravity / Codex / Claude ZIPs):
+  ```bash
+  python3 scripts/export_plugin.py --target all --out dist --verify --zip
+  ```
+
+### 2. Install External Dependencies (Zero Docker, Smart Incremental)
+
+The installers detect already-installed tools on your machine and install only missing components:
+
+```bash
+# Linux / macOS / WSL2: preview first, then install missing tools & WL packages
+bash scripts/setup_deps.sh --profile full --dry-run
+bash scripts/setup_deps.sh --profile full --with-wl
+
+# Mathematica / Wolfram packages only (FeynRules, FeynArts, FeynCalc, FeynHelpers, SubTropica, AMFlow)
+wolframscript -file scripts/install_wl_packages.wl
+```
+
+On Windows 10/11 (PowerShell):
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full -DryRun
+powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full
+```
+
+Available profiles: `minimal` (`uv` + `feynall-mcp`), `analytic` (+ `polymake` + optional `HyperFLINT`), `numeric` (+ `mpsolve` + optional AMFlow C++ `desolver`), and `full` (all stages). On macOS 26/27 (Apple Clang 21), use `bash scripts/build_polymake_macos.sh --yes` for `polymake 4.15` and `bash scripts/build_amflow_blade_macos.sh` for Apple Silicon `Blade`.
+
+### 3. Verify Environment & Run Offline Tests
+
+In your AI host, invoke the onboarding skill (`feynall-setup`, `/feynall:feynall-setup`, or `$feynall-setup`) to run `env_doctor` and configure `~/.feynall/profiles.yaml`. You can also verify the test and benchmark suites directly from the terminal without Mathematica:
+
+```bash
+# Manifest, protocol, convention, accelerator, and regression tests
+uv run --project plugins/feynall/mcp_server pytest -v tests/
+
+# Offline 50-digit verification of all 5 published-paper benchmark contracts
+uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
+```
+
+### 4. Optional: Connect Wolfram Official Cloud MCP
+
+```bash
+claude mcp add --transport http wolfram https://agenttools.wolfram.com/mcp
+```
+
+See [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-mcp.md) and [docs/wolfram-setup/wolfram-local-mcp.md](docs/wolfram-setup/wolfram-local-mcp.md) for Codex, Antigravity, Cowork, and Mathematica 15+ setup details.
 
 ---
 
-## Upstream Credits, Citations & License Boundary
+## Included Skills & Engine Channels
 
-**FeynALL** is an independent, MIT-licensed orchestration plugin that connects user-installed high-energy physics packages; it does **not** vendor upstream source code or replace upstream licenses. When publishing results computed through FeynALL, **always cite the upstream physics packages** you invoked (full BibTeX entries in [CITATIONS.bib](CITATIONS.bib)):
+### Eight Portable Skills (`plugins/feynall/skills/`)
 
-- **FeynRules** (`arXiv:1310.1921`) · **FeynArts** (`hep-ph/0012260`) · **FeynCalc 10** (`arXiv:2312.14089`, GPL-3.0) & **FeynHelpers** (`arXiv:1611.06793`)
-- **Kira** (`arXiv:2008.06494`, GPL-3.0) · **FIRE** (`arXiv:2311.02370`, GPL-3.0) · **LiteRed** (`arXiv:1310.1145`) · **Blade** (`arXiv:2405.14621`)
-- **SubTropica** ([github.com/SubTropica/SubTropica](https://github.com/SubTropica/SubTropica), `arXiv:2604.20954`, MIT)
-- **AMFlow 1.0 / Linear / 2.0** ([gitlab.com/multiloop-pku/amflow](https://gitlab.com/multiloop-pku/amflow), `arXiv:2201.11669`, `arXiv:2201.11636`, `arXiv:2607.08477`, GPL-3.0)
+| Skill | Responsibility |
+|---|---|
+| `feynall-setup` | OS/WSL2/macOS/SSH/Slurm `env_doctor`, profile configuration, and companion Wolfram MCP setup |
+| `feynall-run` | Master 6-stage orchestrator, backend routing, and convention auditing |
+| `feynrules-model` | `.fr` model authoring, auxiliary-field operator insertion, and `CheckHermiticity` |
+| `feynarts-feyncalc` | Diagram generation, topology filtering, Dirac/color traces, and `SFAD`/`GLI` family extraction |
+| `ibp-reduction` | Kira 2/3 YAML, FIRE 6/7, Blade, and LiteRed reduction job generation and verification |
+| `subtropica-analytic` | Tropical subtraction, `STIntegrate`, linear/eikonal propagators, and `(-1)^Total[a]` sign guard |
+| `amflow-numeric` | High-precision numerical evaluation via AMFlow 1.x/2.0 (`epsorder` headroom, `"AMF"` vs. `"FT"` guard) |
+| `loop-verify-report` | Order-by-order `mpmath` verification, pole/weight/gauge audits, and LaTeX / `.wl` / `.nb` reporting |
 
-*Phase 2 note*: Any future upstream source-level speedup work (targeting ≥ 3× faster analytic evaluation) will live in dedicated, license-respecting upstream forks (e.g. a proper GitHub fork of `SubTropica/SubTropica` suitable for upstream PRs, and a separate GPL-3.0 fork for AMFlow) rather than mixing upstream code into this MIT repository.
+### Default Bundled Engines (`1.0×`) vs. Optional `feynall-fast` Channel (`10×–170×`)
 
-## License
+| Channel | Engine Configuration | Measured Performance & Scope |
+|---|---|---|
+| **Default Bundled (`1.0×` baseline)** | Source-only MIT **SubTropica 1.2.16** (patch v3) + **AMFlow 2.0** (`"DESolver" -> "MMA"`) in `plugins/feynall/engines/`, plus FeynALL's built-in MCP acceleration layer (`pak_canon`, SQLite cache, warm `polymake` daemon). | Portable across Linux, macOS, and Windows with zero prebuilt binaries. Built-in MCP cache (`308×` library lookup) and warm `polymake` daemon (`28.5×` uncached / `113.5×` cached) work out of the box. On Apple Silicon, in-process `HyperFLINT` LR search is isolated to `HyperIntica` by default. |
+| **Optional `feynall-fast` (`10×–170×`)** | Separate MIT forks [`Guns160/SubTropica@feat/feynall-10x-accel`](https://github.com/Guns160/SubTropica/tree/feat/feynall-10x-accel) + locally compiled native `HyperFLINT`, and [`Guns160/AMFlow@feat/feynall-10x-accel`](https://github.com/Guns160/AMFlow/tree/feat/feynall-10x-accel) + locally compiled native C++ `desolver`. | Measured on 4-core Linux x86_64: **10.8×–17.8×** `HyperFLINT` LR search & `serve-ndjson`, **172×** 6-gauge projective polytopes (15/15 CTests), and **9.6×–21.9×** C++ `desolver` (**9.92×** 8-$\epsilon$ 12×12 2-loop transport at **177+ exact digits**). See [docs/roadmap-3x-speedup.md](docs/roadmap-3x-speedup.md). |
 
-MIT — see [LICENSE](LICENSE).
+---
+
+## Published-Paper & Live Verification Matrix
+
+### Published-Paper Benchmark Suite (`benchmarks/papers/`)
+
+| # | Benchmark | Published Reference | Loop / Kinematic Regime | Verified Precision & Scope |
+|---|---|---|---|---|
+| 1 | [`01_shape_qcd_n11`](benchmarks/papers/01_shape_qcd_n11/benchmark.json) | Davydychev & Kalmykov (`hep-th/0012189`); Fleischer & Kalmykov (`hep-ph/9910223`) | 2-loop on-shell ($p^2 = m_b^2$), 7-prop family with linear ISPs | **35 digits** ($\epsilon^{-2}\dots\epsilon^{1}$), full 6-stage & sign/IBP assembly |
+| 2 | [`02_subtropica_paper`](benchmarks/papers/02_subtropica_paper/benchmark.json) | Giroux, Mizera, Salvatori (`arXiv:2604.20954`); Usyukina & Davydychev (`PLB 298`) | 2-loop Euclidean 3-point ladder $\Phi^{(2)}(z,\bar{z})$ & 1-loop tensor tadpole | **35 digits** ($\epsilon^{0}$ and $\epsilon^{-1}\dots\epsilon^{2}$) |
+| 3 | [`03_amflow_doublebox`](benchmarks/papers/03_amflow_doublebox/benchmark.json) | Liu & Ma (`arXiv:2201.11669`, CPC 283 (2023) 108565, Eqs. 7–8, 48–52) | 1-loop timelike ($p^2=1$) & 2-loop physical $t\bar{t}$ double-box | **30 digits** (Eq. 8) & **19–20 digits** verbatim (Eq. 52) |
+| 4 | [`04_linear_propagator_hqet`](benchmarks/papers/04_linear_propagator_hqet/benchmark.json) | Liu & Ma (`arXiv:2201.11636`, PRD 105); Gardi & Zhu (`arXiv:2509.18017`, App. D) | 1-loop spacelike gauge link ($n^2=-1$) & 2-loop eikonal HQET `J9` | **14–16 digits** verbatim / 50-digit closed form (1-loop); dedicated 2-loop `J9` fixed-point check via `verify_j9.py` |
+| 5 | [`05_classic_2loop_qcd`](benchmarks/papers/05_classic_2loop_qcd/benchmark.json) | Gehrmann, Huber, Maître (`hep-ph/0507061`, PLB 622 (2005) 295) | 2-loop Euclidean ($q^2=-1$) form factors ($A_4$ & non-planar $A_6$) | **35 digits** ($\epsilon^{-4}\dots\epsilon^{1}$) |
+
+### Live Multi-Loop Validation Cases (`benchmarks/live_cases/`)
+
+Four end-to-end two-loop physics validation cases exercise FeynRules → FeynArts → FeynCalc → reduction/assembly with paired SubTropica + AMFlow/Blade master scripts (`benchmarks/live_cases/verify.py`):
+- **`mass`**: Single-heavy-flavor QCD pole-to-$\overline{\text{MS}}$ mass relation (1- and 2-loop).
+- **`higgs`**: Heavy-top-induced $H \to \gamma\gamma$ amplitude through two loops ($F_0, F_1$ low-energy expansion).
+- **`magnetic`**: Two-flavor QED on-shell anomalous magnetic moment through two loops.
+- **`vector`**: Heavy-quark vector-current first moment $\Pi(q^2)-\Pi(0)$ through two loops.
+
+### Independent Blind Published-Paper Reproductions
+
+Summary of **47** published multi-loop calculations independently reproduced end-to-end in isolated, zero-leak fresh-context runs using **`gemini-flash-worker-agy` (Gemini on Google Antigravity)** with FeynALL's bundled MIT engines and Wolfram Engine 14.3 (no literature citations, equations, or ground-truth values were provided to the agent).
+
+| # | Calculation | Loops | Published Paper | Model | Status |
+|---:|---|:---:|---|---|:---:|
+| 1 | Rho-Meson Vector Current OPE: Perturbative QCD (1-, 2-, 3-Loop) and Dimension-4 Condensates | 1,2,3 | K. G. Chetyrkin et al. (1979), Phys. Lett. B 85 (1979) 277-279 (10.1016/0370-2693(79)90596-3) | `gemini-flash-worker-agy` | PASS |
+| 2 | QED Electron Anomalous Magnetic Moment a_e = (g_e - 2)/2 at 1-Loop and 2-Loop | 1,2 | J. Schwinger (1948), Phys. Rev. 73 (1948) 416-417 (10.1103/PhysRev.73.416) | `gemini-flash-worker-agy` | PASS |
+| 3 | QCD Heavy-Quark On-Shell to MSbar Mass Relation at 1-Loop and 2-Loop | 1,2 | R. Tarrach (1981), Nucl. Phys. B 183 (1981) 384-396 (10.1016/0550-3213(81)90140-1) | `gemini-flash-worker-agy` | PASS |
+| 4 | Heavy-Quark Induced H -> gamma gamma Matching at 1-Loop and 2-Loop QCD | 1,2 | H. Zheng, D. Wu (1990), Phys. Rev. D 42 (1990) 3760-3763 (10.1103/PhysRevD.42.3760) | `gemini-flash-worker-agy` | PASS |
+| 5 | Two-Loop HQET Linear-Propagator Soft-AD Master Integral J9 (eps^-4 .. eps^-1) | 2 | E. Gardi, Z. Zhu (2025), arXiv:2509.18017 [hep-ph] | `gemini-flash-worker-agy` | PASS |
+| 6 | Real Scalar phi^4 Beta Function (1-, 2-, 3-Loop) and Field Anomalous Dimension (2-, 3-Loop) in MSbar | 1,2,3 | E. Brezin et al. (1973), Phys. Rev. D 8 (1973) 434-440 (10.1103/PhysRevD.8.434) | `gemini-flash-worker-agy` | PASS |
+| 7 | Massive Heavy-Quark Vector Current Vacuum Polarization Low-q^2 Moments at 1-Loop and 2-Loop QCD | 1,2 | K. G. Chetyrkin et al. (1996), Nucl. Phys. B 482 (1996) 213-240 (arXiv:hep-ph/9606230 / 10.1016/S0550-3213(96)00534-2) | `gemini-flash-worker-agy` | PASS |
+| 8 | One-Loop Massive Tadpole Integral I1(1) at m = 1 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 9 | One-Loop Massless Bubble Integral I2(1,1) at p^2 = -1 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 10 | One-Loop Equal-Mass Bubble Integral I2(1,1) at m = 1, p^2 = -1 (eps^-1 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 11 | One-Loop Equal-Mass Bubble Integral I2(1,1) at Threshold p^2 = 4 m^2 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 12 | One-Loop Unequal-Mass Bubble Integral I2(1,1) at m1 = 1, m2 = 2, p^2 = -1 (eps^-1 .. eps^0) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 13 | One-Loop Massless One-Off-Shell Triangle I3(1,1,1) at p3^2 = -1 (eps^-2 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 14 | One-Loop Equal-Mass Triangle Integral I3(1,1,1) at m = 1, p1^2 = p2^2 = 0, p3^2 = -1 (eps^0 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 15 | One-Loop Massless On-Shell Box Integral I4(1,1,1,1) at s = -1, t = -2 (eps^-2 .. eps^0) | 1 | Z. Bern et al. (1994), Nucl. Phys. B 412 (1994) 751-816 (arXiv:hep-ph/9306240 / 10.1016/0550-3213(94)90398-0) | `gemini-flash-worker-agy` | PASS |
+| 16 | Two-Loop Equal-Mass Vacuum Integral V(1,1,1) at m = 1 (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 17 | Two-Loop Vacuum Integral V(1,1,1; m,m,0) at m = 1 (eps^-2 .. eps^1) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 18 | Two-Loop Vacuum Integral V(1,1,1; m,0,0) at m = 1 (eps^-2 .. eps^1) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 19 | Two-Loop Unequal-Mass Vacuum Integral V(1,1,1; 1,1,2) (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 20 | Two-Loop On-Shell Sunset Integral S(1,1,1; m,0,0) at p^2 = m^2 = 1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 21 | Two-Loop On-Shell Equal-Mass Sunset Integral S(1,1,1; m,m,m) at p^2 = m^2 = 1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 22 | Two-Loop On-Shell Five-Propagator Integral F(1,1,1,1,1) at p^2 = m^2 = 1 (eps^-1 .. eps^1) | 2 | J. Fleischer et al. (1999), Phys. Lett. B 462 (1999) 169-177 (arXiv:hep-ph/9905249 / 10.1016/S0370-2693(99)00892-8) | `gemini-flash-worker-agy` | PASS |
+| 23 | Two-Loop On-Shell Five-Propagator Master Integral M(0,m,m,0,m) at p^2 = m^2 = 1 (eps^-1 .. eps^0) | 2 | J. Fleischer et al. (1999), Phys. Lett. B 462 (1999) 169-177 (arXiv:hep-ph/9905249 / 10.1016/S0370-2693(99)00892-8) | `gemini-flash-worker-agy` | PASS |
+| 24 | Two-Loop Equal-Mass Sunset Integral S(1,1,1; m,m,m) at Euclidean p^2 = -1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 25 | Two-Loop Equal-Mass Zero-Momentum Sunset Integral I(2,1,1) at m = 1 (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 26 | Two-Loop Massless Sunrise Integral S(1,1,1; 0,0,0) at p^2 = -1 (eps^-1 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 27 | Two-Loop Massless Kite Master Integral T1(1,1,1,1,1) at p^2 = -1 (eps^0 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 28 | Two-Loop Massless Double-Bubble (Spectacle) Two-Point Integral (eps^-2 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 29 | Two-Loop Planar Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0) | 2 | R. J. Gonsalves (1983), Phys. Rev. D 28 (1983) 1542-1549 (10.1103/PhysRevD.28.1542) | `gemini-flash-worker-agy` | PASS |
+| 30 | Two-Loop Nonplanar Crossed Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0) | 2 | R. J. Gonsalves (1983), Phys. Rev. D 28 (1983) 1542-1549 (10.1103/PhysRevD.28.1542) | `gemini-flash-worker-agy` | PASS |
+| 31 | Two-Loop One-Mass Sunrise Two-Point Integral at Euclidean Point (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 32 | Two-Loop Two-Mass Kite Two-Point Integral at Euclidean Point (eps^0) | 2 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 33 | Two-Loop Planar Massless On-Shell Double-Box Four-Point Integral (eps^-4 .. eps^0) | 2 | V. A. Smirnov (1999), Phys. Lett. B 460 (1999) 397-404 (arXiv:hep-ph/9905323 / 10.1016/S0370-2693(99)00777-7) | `gemini-flash-worker-agy` | PASS |
+| 34 | Two-Loop Massless Five-Propagator Four-Point Integral at s = t = -1 (eps^-2 .. eps^0) | 2 | J. M. Henn (2013), Phys. Rev. Lett. 110 (2013) 251601 (arXiv:1304.1806 / 10.1103/PhysRevLett.110.251601) | `gemini-flash-worker-agy` | PASS |
+| 35 | Two-Loop Massless-External Triangle with Massive Internal Bubble (eps^-3 .. eps^0) | 2 | U. Aglietti, R. Bonciani (2003), Nucl. Phys. B 668 (2003) 3-76 (arXiv:hep-ph/0304028 / 10.1016/j.nuclphysb.2003.07.004) | `gemini-flash-worker-agy` | PASS |
+| 36 | Three-Loop Massless Four-Propagator Banana Two-Point Integral (eps^-2 .. eps^2) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 37 | Three-Loop Massless K4 Wheel Two-Point Integral (eps^-2 .. eps^-1) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 38 | Three-Loop Massless Planar Ladder Two-Point Integral (eps^0) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 39 | Three-Loop Massless Nonplanar Two-Point Integral (eps^0) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 40 | Three-Loop Vacuum Basketball Integral with One Massive and Three Massless Lines (eps^-2 .. eps^1) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 41 | Three-Loop Vacuum Basketball Integral with Two Massive and Two Massless Lines (eps^-3 .. eps^0) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 42 | Three-Loop Vacuum Basketball Integral with Three Massive and One Massless Line (eps^-3 .. eps^0) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 43 | One-Loop HQET Heavy-Light Propagator Integral (eps^-1 .. eps^2) | 1 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 44 | One-Loop HQET Massive-Quark Static Propagator Integral (eps^-1 .. eps^2) | 1 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 45 | Two-Loop HQET Massless-Bubble-Inserted Propagator Integral (eps^-2 .. eps^1) | 2 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 46 | Two-Loop HQET Five-Propagator Integral (eps^-2 .. eps^1) | 2 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 47 | One-Loop Timelike Cusp-Angle Integral at cosh(theta) = 5/4 (eps^-1 .. eps^1) | 1 | G. P. Korchemsky, A. V. Radyushkin (1987), Nucl. Phys. B 283 (1987) 342-364 (10.1016/0550-3213(87)90277-X) | `gemini-flash-worker-agy` | PASS |
+
+---
+
+## Documentation Index
+
+| Document | Contents |
+|---|---|
+| [docs/installation.md](docs/installation.md) | Detailed setup for Claude Code, Cowork, Codex, Antigravity, Agent Plugins hosts, and OS-specific dependency notes |
+| [docs/roadmap-3x-speedup.md](docs/roadmap-3x-speedup.md) | Optional `feynall-fast` acceleration architecture, Linux x86_64 A/B benchmarks, `1.0×` baseline scope, and Apple Silicon HyperFLINT isolation |
+| [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-mcp.md) | Connecting Wolfram Official Cloud MCP (Tier B) across supported hosts |
+| [docs/wolfram-setup/wolfram-local-mcp.md](docs/wolfram-setup/wolfram-local-mcp.md) | Connecting Wolfram Official Local MCP (`Wolfram/AgentTools`, Mathematica 15+, Tier C) |
+| [docs/wolfram-setup/private-team-mcp.md](docs/wolfram-setup/private-team-mcp.md) | Team/cluster Wolfram MCP and SSH/Slurm deployment guidance |
+| [benchmarks/README.md](benchmarks/README.md) | Running offline and live published-paper benchmarks and HQET `J9` verification |
+| [evals/README.md](evals/README.md) | Zero-history blind agent evaluation harness (12 objective checks) |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Verbatim MIT copyright/license texts for bundled engines and full external dependency license table |
+| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.4.0` and `[Unreleased]` |
+| [CITATION.cff](CITATION.cff) & [CITATIONS.bib](CITATIONS.bib) | GitHub software citation metadata (CFF v1.2.0) and complete BibTeX entries for upstream packages |
+
+---
+
+## Upstream Forks, Acknowledgments, License Boundary & Academic Citations
+
+FeynALL stands on the shoulders of the theoretical high-energy physics and computational mathematics software community. We maintain strict license boundaries, preserve full upstream Git history and copyright headers on every fork, and credit all upstream authors and papers.
+
+### (a) Maintained Upstream Forks & Source-Only Bundled MIT Runtimes
+
+FeynALL maintains two dedicated **MIT-licensed** upstream forks — preserving complete upstream commit history and copyright attribution — for portability hardening, bug fixes, and optional native acceleration, with upstream pull requests planned for broadly applicable fixes and optimizations:
+
+| Upstream Project | FeynALL Fork | Bundled in `plugins/feynall/engines/` (Source-Only, MIT) | Upstream License |
+|---|---|---|---|
+| [**SubTropica**](https://github.com/SubTropica/SubTropica) (`arXiv:2604.20954`) | [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica) (`feat/feynall-10x-accel`) | **SubTropica 1.2.16** (`patch_version: 3`): `SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m` (+ `LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`). Runs as the `1.0×` baseline with Apple Silicon `HyperFLINT` in-process LR isolation. | **MIT** (software code); `library-bundled/` data is **CC BY-NC-SA 4.0 No-ML** and **excluded** |
+| [**AMFlow**](https://gitlab.com/multiloop-pku/amflow) (`arXiv:2201.11669`, `arXiv:2201.11636`, `arXiv:2607.08477`) | [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow) (`feat/feynall-10x-accel`) | **AMFlow 2.0**: `AMFlow.m` (defaulting to pure Wolfram Language `"DESolver" -> "MMA"`), `diffeq_solver/DESolver.m`, and path-neutral `ibp_interface/{Blade,FIRE+LiteRed,FiniteFlow+LiteRed,Kira}/*` adapters (+ `LICENSE.md`, `PATCH_VERSION.json`, `README.md`, `README-upstream.md`). | **MIT** (across AMFlow 1.0, Linear, and 2.0) |
+
+**Strictly NOT distributed by FeynALL** (installed or built separately by the user, and enforced by `scripts/export_plugin.py --verify`):
+- **Compiled native binaries**: AMFlow `diffeq_solver/desolver`, `diffeq_solver/link`, and `HyperFLINT` executables / LibraryLink shared libraries (`.so`, `.dylib`, `.dll`, `.exe`).
+- **External IBP reducers & CAS engines**: **Blade**, **FiniteFlow** / `LiteIBP`, **LiteRed**, **Kira**, **FIRE**, **Fermat**, and **Ratracer** (`ibp_interface/*` contains path-neutral Wolfram adapter glue only; `scripts/build_amflow_blade_macos.sh` is an optional local build helper script only).
+- **SubTropica integral library data (`library-bundled/`, `ui/library.json`)**: licensed upstream under **CC BY-NC-SA 4.0 (with No Machine Learning restriction)**; never distributed in FeynALL or any exported bundle (when separately installed by the user, FeynALL's optional SQLite cache indexes it locally in read-only mode only).
+- **External runtimes & libraries**: **Wolfram Mathematica / Wolfram Engine**, **FeynCalc**, **FeynHelpers**, **FeynArts**, **FeynRules**, **polymake**, **MPSolve**, **FLINT**, and **GiNaC**.
+
+### (b) External Non-Bundled Packages, Papers & Licenses
+
+When publishing results computed with FeynALL, **always cite the upstream physics and mathematics packages** invoked in your calculation:
+
+| Package | Role in Pipeline | Primary Paper / Reference | Upstream License |
+|---|---|---|---|
+| [**FeynRules 2.0**](https://feynrules.irmp.ucl.ac.be) | Lagrangian → Feynman rules | Alloul et al., *CPC* 185 (2014) 2250 [`arXiv:1310.1921`] | Public academic software |
+| [**FeynArts 3**](https://feynarts.de) | Topology & diagram generation | Hahn, *CPC* 140 (2001) 418 [`hep-ph/0012260`] | **GNU LGPL** (LGPL-3.0) |
+| [**FeynCalc 10**](https://github.com/FeynCalc/feyncalc) & [**FeynHelpers**](https://github.com/FeynCalc/feynhelpers) | Dirac/color algebra & loop topologies | Shtabovenko, Mertig, Orellana, *CPC* 306 (2025) 109357 [`arXiv:2312.14089`]; Shtabovenko, *CPC* 218 (2017) 48 [`arXiv:1611.06793`] | **GPL-3.0** |
+| [**Blade**](https://gitee.com/multiloop-pku/blade) | Block-triangular IBP reduction | Guan, Liu, Ma, Wu, *CPC* 310 (2025) 109538 [`arXiv:2405.14621`] | **MIT** |
+| [**FiniteFlow**](https://github.com/peraro/finiteflow) | Finite-field rational reconstruction | Peraro, *JHEP* 07 (2019) 031 [`arXiv:1905.08019`] | **MIT** |
+| [**Kira 2 / 3**](https://gitlab.com/kira-pyred/kira) | IBP reduction (Laporta + FireFly) | Klappert et al., *CPC* 266 (2021) 108024 [`arXiv:2008.06494`]; Lange, Usovitsch, Wu, *CPC* 322 (2026) 109999 [`arXiv:2505.20197`] | **GPL-3.0** |
+| [**Fermat**](http://home.bway.net/lewis/) | Optional CAS for Kira / FIRE | R. H. Lewis, *Computer Algebra System Fermat* | Freeware with organizational restrictions |
+| [**FIRE 6.5 / 7**](https://gitlab.srcc.msu.ru/feynmanintegrals/fire) & [**LiteRed**](https://www.inp.nsk.su/~lee/programs/LiteRed/) | Modular/analytic IBP & symmetries | Smirnov, Zeng, *CPC* 302 (2024) 109261 [`arXiv:2311.02370`], [`arXiv:2510.07150`]; Lee, *JPCS* 523 (2014) 012059 [`arXiv:1310.1145`] | **GPL-2.0** |
+| [**polymake**](https://polymake.org) | Newton polytopes & tropical fans | Gawrilow & Joswig (2000); Assarf et al., *MPC* 9 (2017) 1 [`doi:10.1007/s12532-016-0104-z`] | **GPL-2.0-or-later** |
+| [**MPSolve**](https://github.com/robol/MPSolve) | Multiprecision polynomial rootfinder (optional C++ `desolver`) | Bini & Robol, *J. Comput. Appl. Math.* 272 (2014) 276 [`doi:10.1016/j.cam.2013.04.037`] | **GPL-3.0** |
+| [**FLINT**](https://flintlib.org) | Number theory & polynomial arithmetic (`HyperFLINT`, Blade, FIRE 7) | The FLINT team, *FLINT: Fast Library for Number Theory* | **LGPL-3.0-or-later** |
+| [**GiNaC**](https://www.ginac.de) | Multiple polylogarithm evaluation (`ginsh`) & Kira dependency | Bauer, Frink, Kreckel, *J. Symb. Comput.* 33 (2002) 1 [`cs/0004015`] | **GPL-2.0-or-later** |
+
+### (c) How to Cite
+
+Use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITATION.cff)) to cite FeynALL, and import [`CITATIONS.bib`](CITATIONS.bib) for complete BibTeX entries covering all upstream physics and mathematics packages.
+
+---
+
+## License, Notices & Changelog
+
+- **FeynALL Original Work**: Licensed under the standard OSI **MIT License** (`SPDX-License-Identifier: MIT`) — see [LICENSE](LICENSE). Compatible with Google Antigravity, OpenAI Codex, and Claude plugins, and aligned with the bundled MIT-licensed SubTropica and AMFlow runtimes.
+- **Bundled Upstream Engines**: The source-only Wolfram Language runtimes bundled under `plugins/feynall/engines/subtropica/` (SubTropica 1.2.16) and `plugins/feynall/engines/amflow/` (AMFlow 2.0) remain strictly under their original verbatim **MIT** licenses (`engines/subtropica/LICENSE` and `engines/amflow/LICENSE.md`).
+- **Third-Party Notices**: Full verbatim MIT notices for bundled engines and complete external dependency license details — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Release History**: See [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## 中文说明
+
+**FeynALL** 是一个开源（`MIT`）的跨平台多圈费曼图计算自动化 AI 插件与本地 MCP 服务（`feynall-mcp`），支持 **Linux（一等支持，含 SSH / Slurm 集群）**、**macOS（Apple Silicon / Intel）** 与 **Windows 10/11（原生 + WSL2 桥接）**，并原生兼容 **Google Antigravity**、**OpenAI Codex**、**Claude Code**、**Claude Desktop (Cowork)** 及 **Agent Plugins v1.0.0** 客户端。
+
+### 端到端六阶段计算闭环
+
+`拉氏量 / 过程规范 (.fr / JSON)` → **FeynRules**（费曼规则与厄米性检查）→ **FeynArts**（拓扑与图生成）→ **FeynCalc 10.x**（Dirac/色代数、`SFAD`/`GLI` 积分族与 Pak 去重）→ **IBP 约化**（Blade / Kira / FIRE / LiteRed）→ **SubTropica 解析计算 ∥ AMFlow 2.0 高精度数值交叉核验** → **独立可复现 `.wl` / `.nb` 与 LaTeX 验证报告**。
+
+### 五分钟快速开始
+
+1. **安装插件**：
+   - **Claude Code**：
+     ```bash
+     claude plugin marketplace add Guns160/FeynALL
+     claude plugin install feynall@feynall-plugins
+     ```
+   - **OpenAI Codex**：
+     ```bash
+     codex plugin marketplace add Guns160/FeynALL
+     codex plugin add feynall@feynall-plugins
+     ```
+   - **Claude Desktop (Cowork)**：在 **Customize → Plugins → Add → Add marketplace** 中填写 `https://github.com/Guns160/FeynALL`，或下载 Release 中的 `feynall-claude-v*.zip` 通过 **Upload plugin** 导入。
+   - **Google Antigravity**：克隆仓库后通过 `.agents/plugins.json` 自动识别，或运行 `python3 scripts/export_plugin.py --print-global-antigravity-mcp` 生成全局 MCP 配置；运行 `python3 scripts/export_plugin.py --target all --out dist --verify --zip` 导出各平台独立压缩包。
+2. **零 Docker 智能增量安装外部依赖**（自动跳过已安装组件）：
+   ```bash
+   # Linux / macOS / WSL2
+   bash scripts/setup_deps.sh --profile full --dry-run
+   bash scripts/setup_deps.sh --profile full --with-wl
+   ```
+   Windows PowerShell 运行 `scripts\setup_deps.ps1 -Profile full`；macOS 26/27（Apple Clang 21）可分别通过 `scripts/build_polymake_macos.sh` 与 `scripts/build_amflow_blade_macos.sh` 构建 `polymake 4.15` 和 Apple Silicon `Blade`。
+3. **验证环境与离线基准测试**：
+   在对话中调用 `feynall-setup` 完成环境体检，或在终端运行：
+   ```bash
+   uv run --project plugins/feynall/mcp_server pytest -v tests/
+   uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
+   ```
+4. **（可选）连接 Wolfram 官方 Cloud MCP**：
+   ```bash
+   claude mcp add --transport http wolfram https://agenttools.wolfram.com/mcp
+   ```
+
+### 许可证边界、加速通道与学术致谢
+
+- **FeynALL 原创部分许可证（`MIT`）**：FeynALL 的原创代码、技能、模板、基准与文档采用标准 OSI **MIT 许可证**（`SPDX-License-Identifier: MIT`，兼容 Google Antigravity、OpenAI Codex 与 Claude 插件，并与打包的 MIT 许可 SubTropica 及 AMFlow 运行时一致；详见 [LICENSE](LICENSE)）。
+- **默认打包的上游引擎（原始 MIT 协议，`1.0×` 基线）**：`plugins/feynall/engines/` 中打包的 **SubTropica 1.2.16**（补丁 v3，Apple Silicon 默认将进程内 HyperFLINT LR 搜索隔离回 `HyperIntica`）与 **AMFlow 2.0**（默认纯 Wolfram `"DESolver" -> "MMA"` 与路径中立 `ibp_interface/*` 接口）源码严格保持其各自原始 **MIT** 许可证不变；严禁分发任何编译二进制（`desolver`/`link`/`HyperFLINT`）、外部 IBP 约化器本体或 **CC BY-NC-SA 4.0（禁止机器学习）** 的 `SubTropica/library-bundled/` 数据集。
+- **可选加速通道（`feynall-fast`）**：`10×–170×` 原生引擎实测加速仅适用于另行安装编译的 MIT 加速分支（`Guns160/SubTropica@feat/feynall-10x-accel` 与 `Guns160/AMFlow@feat/feynall-10x-accel`，并计划向上游提交 PR）。
+- **独立盲测论文复现汇总（`v0.4.0`）**：详见上方 [Independent Blind Published-Paper Reproductions](#independent-blind-published-paper-reproductions) 汇总表，记录了模型 `gemini-flash-worker-agy`（Gemini）在零泄露隔离上下文下独立复现的 **47** 项已发表多圈计算结果。
+- **详细文档**：[安装指南](docs/installation.md) · [加速通道说明](docs/roadmap-3x-speedup.md) · [基准测试](benchmarks/README.md) · [第三方许可证声明](THIRD_PARTY_NOTICES.md) · [更新日志](CHANGELOG.md) · [引用信息 (`CITATION.cff`)](CITATION.cff) · [BibTeX (`CITATIONS.bib`)](CITATIONS.bib)。

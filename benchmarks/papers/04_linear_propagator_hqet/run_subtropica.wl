@@ -58,22 +58,56 @@ If[!FileExistsQ[init] || Block[{Global`$STSubkernelMode = True}, Get[init]] === 
     DownValues[SubTropica`STExpandIntegral] === {}, Print["Bundled SubTropica unavailable"]; Exit[2]];
 Global`eps = SubTropica`eps;
 
-(* 只约化固定实点上有明确恒等式的项。先用 shuffle 与二重对数的
-   Landen、反射恒等式化简轮廓系数；剩余的 delta 不可直接设零。 *)
-reduceEndpoint[expr_] := Expand[expr /. {
+(* 只约化固定实点上有明确恒等式的项。先用 shuffle、经典多重对数、
+   交替 MZV 与二重对数的 Landen/反射恒等式化简轮廓系数；剩余的 delta 不可直接设零。 *)
+reduceEndpoint[expr_] := Module[{res},
+  res = expr /. {
     (h_Symbol[1, {-1, 2}] /; SymbolName[h] === "Hlog") :> -Log[2]^2 - h[1, {2, -1}],
-    (h_Symbol[1, {0, -3}] /; SymbolName[h] === "Hlog") :> PolyLog[2, 1/4] + Log[4/3]^2/2,
-    (h_Symbol[1, {0, 4/3}] /; SymbolName[h] === "Hlog") :>
-      -Pi^2/6 + Log[1/4] Log[3/4] + PolyLog[2, 1/4],
-    (h_Symbol[1, {0, 1, 1}] /; SymbolName[h] === "Hlog") :> Zeta[3],
+    (h_Symbol[1, {0, a_?NumericQ}] /; SymbolName[h] === "Hlog" &&
+      (IntegerQ[a] || Head[a] === Rational) && (a < 0 || a > 1)) :> -PolyLog[2, 1/a],
+    (h_Symbol[1, {0, 0, a_?NumericQ}] /; SymbolName[h] === "Hlog" &&
+      (IntegerQ[a] || Head[a] === Rational) && (a < 0 || a > 1)) :> -PolyLog[3, 1/a],
+    (h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && Length[w] >= 1 &&
+      First[w] =!= 1 && Last[w] =!= 0 && SubsetQ[{-1, 0, 1}, Union[w]]) :>
+      (HyperIntica`ZeroOnePeriod[w] /. (m_Symbol[n_Integer] /; SymbolName[m] === "mzv" && n > 1) :> Zeta[n]),
     (h_Symbol[n_Integer] /; SymbolName[h] === "mzv" && n > 1) :> Zeta[n],
     PolyGamma[2, 1] -> -2 Zeta[3]
-  } /. {Log[1/4] -> -2 Log[2], Log[3/4] -> -Log[4/3], Log[4] -> 2 Log[2], Log[8] -> 3 Log[2]}];
+  } /. {
+    PolyLog[2, -1/3] -> -PolyLog[2, 1/4] - Log[4/3]^2/2,
+    PolyLog[2, 3/4] -> Pi^2/6 - Log[1/4] Log[3/4] - PolyLog[2, 1/4],
+    PolyLog[2, 1/2] -> Pi^2/12 - Log[2]^2/2,
+    PolyLog[3, 1/2] -> (7/8) Zeta[3] - (Pi^2/12) Log[2] + Log[2]^3/6
+  };
+  Expand[res //. {
+    Log[r_Rational /; r > 0] :> Log[Numerator[r]] - Log[Denominator[r]],
+    Log[n_Integer /; n > 1 && !PrimeQ[n]] :> Total[#[[2]] Log[#[[1]]] & /@ FactorInteger[n]]
+  }]
+];
+
+(* 严格拒收任何未消去的 delta、未求值周期函数、非实路径/发散 Hlog 或残余符号。 *)
+validFixedPointValuesQ[values_, e_] := Module[{wordQ, forbidden},
+  wordQ[w_] := MatchQ[w, {(_Integer | _Rational)..}] && First[w] =!= 1 &&
+    Last[w] =!= 0 && AllTrue[w, # <= 0 || # >= 1 &];
+  forbidden = {
+    "delta", "HyperInt", "NOLR", "TryReduceZeroOnePeriod", "STIntegrate",
+    "ZeroOnePeriod", "ZeroOnePeriodReduced", "ZeroInfPeriod",
+    "ZeroInfPeriodEval", "ZeroInfPeriodAsMpl", "ZeroInfPeriodRescale",
+    "Mpl", "mzv"
+  };
+  FreeQ[values, $Failed | $Aborted | $TimedOut | Indeterminate | _DirectedInfinity |
+      _Missing | _Failure | _Integrate | _NIntegrate | _SeriesCoefficient | _SeriesData | _String |
+      _ConditionalExpression | _Inactive | Null | e | a12 | y] &&
+    FreeQ[values, h_Symbol /; MemberQ[forbidden, SymbolName[h]]] &&
+    FreeQ[
+      values /. (h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && wordQ[w]) -> 0,
+      h_Symbol /; SymbolName[h] === "Hlog"
+    ]
+];
 
 (* 仅在独立核验入口中数值化。只发送本固定点上实路径的有理字母，
    不将求解器返回的表达式文本送入 shell，也不执行 ginsh 的输出。 *)
 fixedPointNumbers[values_, e_] := Module[
-    {words, wordQ, input, inputPath, exe, proc, rows, nums, numeric, series, ms, fmt},
+    {words, wordQ, input, inputPath, exe, proc, rows, parseDec, parsed, nums, numeric, series, ms, fmt},
   wordQ[w_] := MatchQ[w, {(_Integer | _Rational)..}] && First[w] =!= 1 &&
     Last[w] =!= 0 && AllTrue[w, # <= 0 || # >= 1 &];
   words = DeleteDuplicates@Cases[values,
@@ -99,14 +133,26 @@ fixedPointNumbers[values_, e_] := Module[
     If[!AssociationQ[proc] || proc["ExitCode"] =!= 0 || StringTrim[proc["StandardError"]] =!= "", Return[$Failed]];
     rows = StringTrim /@ StringSplit[proc["StandardOutput"], "\n"];
     If[Length[rows] =!= Length[words] || !AllTrue[rows,
-        StringMatchQ[#, RegularExpression["(?:-?0(?:[.]0+)?|-?[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?)"]] &], Return[$Failed]];
-    nums = Map[Function[row, If[StringMatchQ[row, RegularExpression["-?0(?:[.]0+)?"]], 0, Module[{parts, mant, exp, frac},
-      parts = StringSplit[ToLowerCase[row], "e"];
+        StringMatchQ[#, RegularExpression["(?:-?0(?:[.]0+)?|-?[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?)(?:[+-](?:0(?:[.]0+)?|[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?)[*]I)?"]] &], Return[$Failed]];
+    parseDec[str_] := If[StringMatchQ[str, RegularExpression["[+-]?0(?:[.]0+)?"]], 0, Module[{parts, mant, exp, frac},
+      parts = StringSplit[ToLowerCase[str], "e"];
       mant = First[parts]; exp = If[Length[parts] === 2, Last[parts], "0"];
       frac = StringLength[Last[StringSplit[mant, "."]]];
-      If[StringStartsQ[mant, "-"], -1, 1] FromDigits[StringDelete[mant, "-" | "."]] *
+      If[StringStartsQ[mant, "-"], -1, 1] FromDigits[StringDelete[mant, "-" | "+" | "."]] *
         10^(If[StringStartsQ[exp, "-"], -1, 1] FromDigits[StringDelete[exp, "-" | "+"]] - frac)
-    ]]], rows]];
+    ]];
+    (* GiNaC 对 |a|<1 的实路径 MPL 做 Holder 变换时会带 ~1e-76*I 舍入残差；
+       严格校验虚部 < 1e-45，否则作为分支截线错误拒收。 *)
+    parsed = Map[Function[row, Module[{m, reVal, imVal},
+      m = StringCases[row, RegularExpression["^(-?(?:0(?:[.]0+)?|[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?))(?:([+-](?:0(?:[.]0+)?|[0-9]+[.][0-9]{35,}(?:[Ee][+-]?[0-9]{1,3})?))[*]I)?$"] -> {"$1", "$2"}];
+      If[Length[m] =!= 1, Return[$Failed, Module]];
+      reVal = parseDec[m[[1, 1]]];
+      imVal = If[m[[1, 2]] === "", 0, parseDec[m[[1, 2]]]];
+      If[!TrueQ[Abs[imVal] < 10^-45], Return[$Failed, Module]];
+      reVal
+    ]], rows];
+    If[!FreeQ[parsed, $Failed], Return[$Failed]];
+    nums = parsed];
   numeric = values /. Thread[words -> nums];
   If[!VectorQ[N[numeric, 45], NumberQ], Return[$Failed]];
   (* 自定义负号已处理 Form 2 的符号。去掉额外的 4^(2 eps)，
@@ -137,10 +183,7 @@ fixedPointPoles[props_, kin_, powers_, gauge_, norm_, e_, leading_] := Module[
   If[Head[raw] =!= SeriesData || raw[[1]] =!= e || raw[[2]] =!= 0 ||
       raw[[4]] =!= -4 || raw[[5]] < 0 || raw[[6]] =!= 1, Return[$Failed]];
   values = Table[reduceEndpoint[SeriesCoefficient[raw, j]], {j, -4, -1}];
-  If[!FreeQ[values, $Failed | $Aborted | $TimedOut | Indeterminate | _DirectedInfinity |
-        _Missing | _Failure | _Integrate | _NIntegrate | _SeriesCoefficient | _SeriesData | _String |
-        _ConditionalExpression | Null | e | a12 | y] ||
-      !FreeQ[values, h_Symbol /; MemberQ[{"delta", "HyperInt", "NOLR", "TryReduceZeroOnePeriod", "STIntegrate"}, SymbolName[h]]] ||
+  If[!validFixedPointValuesQ[values, e] ||
       !TrueQ[FullSimplify[First[values] - (leading /. point)] === 0], Return[$Failed]];
   output = <|"a12" -> "1/2", "y" -> "1", "indices" -> powers, "master" -> "J9",
     "independently_verified_orders" -> {-4},

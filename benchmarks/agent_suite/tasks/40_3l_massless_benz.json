@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "task_id": "40_3l_massless_benz",
+  "title": "Three-Loop Massless K4 Wheel Two-Point Integral (eps^-2 .. eps^-1)",
+  "category": "feynman_integral_3l",
+  "loop_orders": [3],
+  "difficulty": "hard",
+  "prompt_file": "40_3l_massless_benz.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Massless scalar field theory in dimensional regularization",
+    "family_id": "massless_k4_wheel_3l",
+    "loops": ["k1", "k2", "k3"],
+    "external_vectors": ["p"],
+    "propagators_wl": [
+      "k1^2 + I*0",
+      "k2^2 + I*0",
+      "(p - k1 - k2)^2 + I*0",
+      "k3^2 + I*0",
+      "(k1 - k3 - p)^2 + I*0",
+      "(k2 + k3)^2 + I*0"
+    ],
+    "target_integral": {
+      "name": "W3_0",
+      "indices": [1, 1, 1, 1, 1, 1]
+    },
+    "kinematics_general": [
+      "p^2 = -Q^2"
+    ],
+    "kinematic_point": {
+      "p^2": "-1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [1, 1, 1],
+    "loop_measure": "exp(3*EulerGamma*eps) / (I * Pi^(d/2))^3",
+    "integral_definition": "W3_0(a_1..a_6) = int [prod_{j=1}^3 e^(EulerGamma*eps) d^d k_j / (i pi^(d/2))] / (D_1^{a_1} ... D_6^{a_6})"
+  },
+  "requested_observables": [
+    {
+      "id": "w3_eps_m2",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the canonical MSbar Laurent expansion of W3_0(1,1,1,1,1,1) at p^2 = -1."
+    },
+    {
+      "id": "w3_eps_m1",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar Laurent expansion of W3_0(1,1,1,1,1,1) at p^2 = -1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "subtropica", "amflow", "ibp_blade", "polymake"]
+  }
+}

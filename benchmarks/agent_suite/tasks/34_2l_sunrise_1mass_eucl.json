@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "task_id": "34_2l_sunrise_1mass_eucl",
+  "title": "Two-Loop One-Mass Sunrise Two-Point Integral at Euclidean Point (eps^-2 .. eps^0)",
+  "category": "feynman_integral_2l",
+  "loop_orders": [2],
+  "difficulty": "standard",
+  "prompt_file": "34_2l_sunrise_1mass_eucl.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Scalar field theory with one massive and two massless propagators in dimensional regularization",
+    "family_id": "sunrise_1mass_2l",
+    "loops": ["k1", "k2"],
+    "external_vectors": ["p"],
+    "propagators_wl": [
+      "k1^2 - m^2 + I*0",
+      "k2^2 + I*0",
+      "(k1 + k2 - p)^2 + I*0"
+    ],
+    "target_integral": {
+      "name": "S_1m",
+      "indices": [1, 1, 1]
+    },
+    "kinematics_general": [
+      "p^2 = -Q^2",
+      "m = 1"
+    ],
+    "kinematic_point": {
+      "p^2": "-1",
+      "m": "1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [1, 1],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "S_1m(a_1, a_2, a_3) = int [e^(EulerGamma*eps) d^d k_1 / (i pi^(d/2))] [e^(EulerGamma*eps) d^d k_2 / (i pi^(d/2))] / (D_1^{a_1} D_2^{a_2} D_3^{a_3})"
+  },
+  "requested_observables": [
+    {
+      "id": "sun1m_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the canonical MSbar Laurent expansion of S_1m(1,1,1) at p^2 = -1, m = 1."
+    },
+    {
+      "id": "sun1m_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar Laurent expansion of S_1m(1,1,1) at p^2 = -1, m = 1."
+    },
+    {
+      "id": "sun1m_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the canonical MSbar Laurent expansion of S_1m(1,1,1) at p^2 = -1, m = 1."
+    },
+    {
+      "id": "sun1m_eps_p1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(1) in the canonical MSbar Laurent expansion of S_1m(1,1,1) at p^2 = -1, m = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "subtropica", "amflow", "ibp_blade", "polymake"]
+  }
+}

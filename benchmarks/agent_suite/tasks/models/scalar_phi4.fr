@@ -1,0 +1,49 @@
+(* ============================================================================
+   FeynRules Model: scalar_phi4.fr
+   Input specification ONLY (zero reference answers).
+   Single-component real scalar phi^4 theory with quartic self-interaction
+   -(lam / 4!) * phi^4 in metric (+,-,-,-).
+   ============================================================================ *)
+
+M$ModelName = "ScalarPhi4";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+M$Parameters = {
+  lam == {
+    ParameterType    -> External,
+    Value            -> 0.1,
+    InteractionOrder -> {PHI4, 1},
+    TeX              -> \[Lambda],
+    Description      -> "Quartic scalar self-coupling constant"
+  },
+  mS == {
+    ParameterType -> External,
+    Value         -> 1.0,
+    TeX           -> Subscript[m, S],
+    Description   -> "Scalar mass parameter"
+  }
+};
+
+M$ClassesDescription = {
+  S[1] == {
+    ClassName       -> phi,
+    SelfConjugate   -> True,
+    Mass            -> {mS, 1.0},
+    Width           -> 0,
+    PropagatorLabel -> "phi",
+    PropagatorType  -> Dashed,
+    PropagatorArrow -> None
+  }
+};
+
+LKin   := 1/2 del[phi, mu] del[phi, mu] - 1/2 mS^2 phi^2;
+LInt   := -(lam/24) phi^4;
+
+LTotal := LKin + LInt;

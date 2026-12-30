@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "task_id": "22_2l_vacuum_unequal_1_1_4",
+  "title": "Two-Loop Unequal-Mass Vacuum Integral V(1,1,1; 1,1,2) (eps^-2 .. eps^0)",
+  "category": "feynman_integral_2l",
+  "loop_orders": [
+    2
+  ],
+  "difficulty": "standard",
+  "prompt_file": "22_2l_vacuum_unequal_1_1_4.md",
+  "model_files": [],
+  "physics_spec": {
+    "family_id": "vac114",
+    "loops": [
+      "k1",
+      "k2"
+    ],
+    "external_vectors": [],
+    "propagators_wl": [
+      "k1^2 - 1",
+      "k2^2 - 1",
+      "(k1 - k2)^2 - 4"
+    ],
+    "masses": {
+      "m1": "1",
+      "m2": "1",
+      "m3": "2"
+    },
+    "kinematics": [
+      "vacuum (no external momentum)"
+    ],
+    "target_integral": {
+      "name": "vac114",
+      "indices": [
+        1,
+        1,
+        1
+      ]
+    },
+    "scale_mu": "1"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1,
+      1
+    ],
+    "feynman_prescription": "+i0 on every denominator D_j = q_j^2 - m_j^2 + i0",
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "wick_rotation_sign": "(-1)^Total[nu] relative to Euclidean propagators (q_E^2 + m_j^2 - i0)",
+    "integral_definition": "I(nu_1, ..., nu_n) = int [e^(EulerGamma*eps) d^d k_1 / (i pi^(d/2))] [e^(EulerGamma*eps) d^d k_2 / (i pi^(d/2))] / (D_1^{nu_1} ... D_n^{nu_n})"
+  },
+  "requested_observables": [
+    {
+      "id": "v114_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the canonical MSbar expansion of V(1,1,1; 1,1,2)."
+    },
+    {
+      "id": "v114_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar expansion of V(1,1,1; 1,1,2)."
+    },
+    {
+      "id": "v114_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^0 in the canonical MSbar expansion of V(1,1,1; 1,1,2)."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "dual_backend_crosscheck": false,
+    "required_engines": [
+      "wolfram",
+      "amflow"
+    ]
+  }
+}

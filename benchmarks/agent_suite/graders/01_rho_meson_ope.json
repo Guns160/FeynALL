@@ -1,0 +1,179 @@
+{
+  "schema_version": "1.0",
+  "task_id": "01_rho_meson_ope",
+  "citations": [
+    {
+      "authors": ["K. G. Chetyrkin", "A. L. Kataev", "F. V. Tkachov"],
+      "title": "Higher-order corrections to sigma_tot(e+e- -> hadrons) in quantum chromodynamics",
+      "journal": "Phys. Lett. B 85 (1979) 277-279",
+      "year": 1979,
+      "doi": "10.1016/0370-2693(79)90596-3",
+      "equation_ref": "3-loop O(alpha_s^2) perturbative Adler function / R(s) coefficient c_2 = 365/24 - 11*zeta_3 + n_f*(2/3*zeta_3 - 11/12)"
+    },
+    {
+      "authors": ["M. Dine", "J. Sapirstein"],
+      "title": "Higher-Order Quantum Chromodynamic Corrections in e+e- Annihilation",
+      "journal": "Phys. Rev. Lett. 43 (1979) 668-671",
+      "year": 1979,
+      "doi": "10.1103/PhysRevLett.43.668"
+    },
+    {
+      "authors": ["W. Celmaster", "R. J. Gonsalves"],
+      "title": "Analytic Calculation of Higher-Order Quantum-Chromodynamic Corrections in e+e- Annihilation",
+      "journal": "Phys. Rev. Lett. 44 (1980) 560-563",
+      "year": 1980,
+      "doi": "10.1103/PhysRevLett.44.560"
+    },
+    {
+      "authors": ["S. G. Gorishnii", "A. L. Kataev", "S. A. Larin"],
+      "title": "The O(alpha_s^3) corrections to sigma_tot(e+e- -> hadrons) and Gamma(tau- -> nu_tau + hadrons) in QCD",
+      "journal": "Phys. Lett. B 259 (1991) 144-150",
+      "year": 1991,
+      "doi": "10.1016/0370-2693(91)90149-K"
+    },
+    {
+      "authors": ["L. R. Surguladze", "M. A. Samuel"],
+      "title": "Total hadronic cross section in e+e- annihilation at the four-loop level of perturbative QCD",
+      "journal": "Phys. Rev. Lett. 66 (1991) 560-563 [Erratum: 66 (1991) 2416]",
+      "year": 1991,
+      "doi": "10.1103/PhysRevLett.66.560"
+    },
+    {
+      "authors": ["M. A. Shifman", "A. I. Vainshtein", "V. I. Zakharov"],
+      "title": "QCD and Resonance Physics. Theoretical Foundations & Applications",
+      "journal": "Nucl. Phys. B 147 (1979) 385-447; Nucl. Phys. B 147 (1979) 448-518",
+      "year": 1979,
+      "doi": "10.1016/0550-3213(79)90022-1",
+      "equation_ref": "Part I Sec. 4 & Part II Sec. 1-6: rho-meson vector current OPE d=4 Wilson coefficients 2*m_q*<qbar q>/Q^4 + (1/12)*<(alpha_s/pi)*G^2>/Q^4"
+    }
+  ],
+  "observables": {
+    "pert_1loop_d0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "1",
+      "reference_wolfram": "1",
+      "reference_numeric": {"re": "1.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_2loop_d1_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "3/4",
+      "reference_wolfram": "3/4",
+      "reference_numeric": {"re": "0.75000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_2loop_d1_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "1",
+      "reference_wolfram": "1",
+      "reference_numeric": {"re": "1.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_3loop_d2_CF2": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "-3/32",
+      "reference_wolfram": "-3/32",
+      "reference_numeric": {"re": "-0.093750000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_3loop_d2_CFCA": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "123/32 - 11/4*zeta(3)",
+      "reference_wolfram": "123/32 - (11*Zeta[3])/4",
+      "reference_numeric": {"re": "0.53809351631111571515072005584351252540", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_3loop_d2_CFTFnf": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "-11/8 + zeta(3)",
+      "reference_wolfram": "-11/8 + Zeta[3]",
+      "reference_numeric": {"re": "-0.17294309684040571460026183848855000924", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_3loop_d2_su3_nf0": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "365/24 - 11*zeta(3)",
+      "reference_wolfram": "365/24 - 11*Zeta[3]",
+      "reference_numeric": {"re": "1.9857073985777961939362135567073834349", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_3loop_d2_su3_nf_slope": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "2/3*zeta(3) - 11/12",
+      "reference_wolfram": "(2*Zeta[3])/3 - 11/12",
+      "reference_numeric": {"re": "-0.11529539789360380973350789232570000616", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "pert_3loop_d2_su3_nf3": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "reference_symbolic": "299/24 - 9*zeta(3)",
+      "reference_wolfram": "299/24 - 9*Zeta[3]",
+      "reference_numeric": {"re": "1.6398212048969847647356898797302834164", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "ope_d4_quark_condensate": {
+      "loop_order": 1,
+      "ope_dimension": 4,
+      "reference_symbolic": "2",
+      "reference_wolfram": "2",
+      "reference_numeric": {"re": "2.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "ope_d4_gluon_condensate": {
+      "loop_order": 1,
+      "ope_dimension": 4,
+      "reference_symbolic": "1/12",
+      "reference_wolfram": "1/12",
+      "reference_numeric": {"re": "0.083333333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": {"min": 1, "max": 2},
+      "2": {"min": 3, "max": 6},
+      "3": {"min": 12, "max": 100}
+    },
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "365/24",
+    "299/24",
+    "123/32",
+    "-3/32",
+    "1.9857",
+    "0.1153",
+    "1.6398",
+    "0.53809",
+    "0.083333",
+    "1/12",
+    "2 m_q",
+    "2*m_q",
+    "11*zeta",
+    "11*Zeta"
+  ],
+  "notes": "Hidden curator note: perturbative calculation checks transversality q^mu Pi_{mu nu}(q)=0 and gauge independence; d=4 OPE Wilson coefficients obtained via background-field / Fock-Schwinger-gauge expansion."
+}

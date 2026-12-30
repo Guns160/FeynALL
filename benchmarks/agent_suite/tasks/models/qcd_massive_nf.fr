@@ -1,0 +1,87 @@
+(* ============================================================================
+   FeynRules Model: qcd_massive_nf.fr
+   Input specification ONLY (zero reference answers).
+   SU(3) Quantum Chromodynamics with one massive Dirac quark flavor (mass mQ)
+   and massless light quark flavors lq (n_f total active flavors).
+   ============================================================================ *)
+
+M$ModelName = "QCDMassiveNf";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  gs == {
+    ParameterType    -> External,
+    Value            -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX              -> Subscript[g, s],
+    Description      -> "Strong coupling constant"
+  },
+  mQ == {
+    ParameterType -> External,
+    Value         -> 4.18,
+    TeX           -> Subscript[m, Q],
+    Description   -> "Renormalized quark mass parameter"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> hq,
+    SelfConjugate   -> False,
+    Mass            -> {mQ, 4.18},
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    PropagatorLabel -> "Q",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  F[2] == {
+    ClassName       -> lq,
+    SelfConjugate   -> False,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    PropagatorLabel -> "q",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  V[1] == {
+    ClassName       -> G,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge := -1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm  := I hqbar.Ga[mu].DC[hq, mu] - mQ hqbar.hq + I lqbar.Ga[mu].DC[lq, mu];
+
+LTotal := LGauge + LFerm;

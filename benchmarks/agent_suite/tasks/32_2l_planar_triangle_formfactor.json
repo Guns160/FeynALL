@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "task_id": "32_2l_planar_triangle_formfactor",
+  "title": "Two-Loop Planar Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0)",
+  "category": "feynman_integral_2l",
+  "loop_orders": [2],
+  "difficulty": "intermediate",
+  "prompt_file": "32_2l_planar_triangle_formfactor.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Massless scalar field theory in dimensional regularization",
+    "family_id": "planar_triangle_2l",
+    "loops": ["k1", "k2"],
+    "external_vectors": ["p1", "p2"],
+    "propagators_wl": [
+      "k1^2 + I*0",
+      "(k1 - p1)^2 + I*0",
+      "(k1 + p2)^2 + I*0",
+      "(k2 - p1)^2 + I*0",
+      "(k2 + p2)^2 + I*0",
+      "(k1 - k2)^2 + I*0"
+    ],
+    "target_integral": {
+      "name": "T_P",
+      "indices": [1, 1, 1, 1, 1, 1]
+    },
+    "kinematics_general": [
+      "p1^2 = 0",
+      "p2^2 = 0",
+      "(p1 + p2)^2 = q^2"
+    ],
+    "kinematic_point": {
+      "p1^2": "0",
+      "p2^2": "0",
+      "p1.p2": "-1/2",
+      "(p1 + p2)^2": "-1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [1, 1],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "T_P(a_1..a_6) = int [e^(EulerGamma*eps) d^d k_1 / (i pi^(d/2))] [e^(EulerGamma*eps) d^d k_2 / (i pi^(d/2))] / (D_1^{a_1} ... D_6^{a_6})"
+  },
+  "requested_observables": [
+    {
+      "id": "ptri_eps_m4",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-4) in the canonical MSbar Laurent expansion of T_P(1,1,1,1,1,1) at p1^2 = p2^2 = 0, (p1 + p2)^2 = -1."
+    },
+    {
+      "id": "ptri_eps_m3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-3) in the canonical MSbar Laurent expansion of T_P(1,1,1,1,1,1) at p1^2 = p2^2 = 0, (p1 + p2)^2 = -1."
+    },
+    {
+      "id": "ptri_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the canonical MSbar Laurent expansion of T_P(1,1,1,1,1,1) at p1^2 = p2^2 = 0, (p1 + p2)^2 = -1."
+    },
+    {
+      "id": "ptri_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar Laurent expansion of T_P(1,1,1,1,1,1) at p1^2 = p2^2 = 0, (p1 + p2)^2 = -1."
+    },
+    {
+      "id": "ptri_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the canonical MSbar Laurent expansion of T_P(1,1,1,1,1,1) at p1^2 = p2^2 = 0, (p1 + p2)^2 = -1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "subtropica", "amflow", "ibp_blade", "polymake"]
+  }
+}

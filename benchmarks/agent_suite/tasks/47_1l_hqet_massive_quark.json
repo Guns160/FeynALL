@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "task_id": "47_1l_hqet_massive_quark",
+  "title": "One-Loop HQET Massive-Quark Static Propagator Integral (eps^-1 .. eps^2)",
+  "category": "feynman_integral_hqet",
+  "loop_orders": [
+    1
+  ],
+  "difficulty": "standard",
+  "prompt_file": "47_1l_hqet_massive_quark.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Heavy-Quark Effective Theory (one massive quadratic line m = 1 and one on-shell static linear line omega = 0)",
+    "family_id": "hqet_1l_mq",
+    "loops": [
+      "k"
+    ],
+    "external_vectors": [
+      "v"
+    ],
+    "propagators_wl": [
+      "k^2 - 1 + I*0",
+      "v*k + I*0"
+    ],
+    "propagator_types": [
+      "quadratic",
+      "linear"
+    ],
+    "target_integral": {
+      "name": "I_mq",
+      "indices": [
+        1,
+        2
+      ]
+    },
+    "kinematics_general": [
+      "v^2 = 1",
+      "v^0 > 0"
+    ],
+    "parameters": {
+      "m": "1",
+      "omega": "0"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1
+    ],
+    "loop_measure": "exp(EulerGamma*eps) / (I * Pi^(d/2))",
+    "integral_definition": "I_mq(a1,a2) = int [exp(EulerGamma*eps) d^d k / (I * Pi^(d/2))] / (D1^a1 D2^a2)"
+  },
+  "requested_observables": [
+    {
+      "id": "hqet_1l_mq_eps_m1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the Laurent expansion of I_mq(1,2) at m = 1, v^2 = 1, omega = 0."
+    },
+    {
+      "id": "hqet_1l_mq_eps_0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the Laurent expansion of I_mq(1,2) at m = 1, v^2 = 1, omega = 0."
+    },
+    {
+      "id": "hqet_1l_mq_eps_p1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(1) in the Laurent expansion of I_mq(1,2) at m = 1, v^2 = 1, omega = 0."
+    },
+    {
+      "id": "hqet_1l_mq_eps_p2",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(2) in the Laurent expansion of I_mq(1,2) at m = 1, v^2 = 1, omega = 0."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": [
+      "wolfram",
+      "amflow",
+      "subtropica"
+    ]
+  }
+}

@@ -4,7 +4,7 @@ allRows=Flatten[Join[Lookup[allGraphs,"familiesG"],Lookup[allGraphs,"familiesL"]
 used=DeleteDuplicates[First/@allRows];
 usedJ=Select[used,Length[#]==3&];usedT=Select[used,Length[#]==1&];
 positive=Select[usedJ,Min[#]>0&];
-zeroQ[f_] := And@@(Together[#]===0&/@Flatten[{f}]);
+zeroQ[f_] := And@@((With[{t=Together[#]},t===0||FullSimplify[t]===0]&)/@Flatten[{f}]);
 residual[a_,b_,c_] := Total[Last[#] (jvac@@First[#])&/@terms[a,b,c,{1,0}]];
 ibpResiduals=Factor[residual@@#]&/@positive;
 check["independent derivative k.k", Length[positive]>0 && zeroQ[ibpResiduals]];

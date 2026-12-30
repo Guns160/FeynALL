@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "task_id": "03_heavy_quark_mass_os_msbar",
+  "title": "QCD Heavy-Quark On-Shell to MSbar Mass Relation at 1-Loop and 2-Loop",
+  "category": "qcd_renormalization_2loop",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "03_heavy_quark_mass_os_msbar.md",
+  "model_files": [
+    "models/qcd_heavy_quark.fr"
+  ],
+  "physics_spec": {
+    "theory": "SU(N_c) Quantum Chromodynamics with n_h = 1 heavy quark flavor of pole mass M and n_l massless quark flavors",
+    "process": "1PI heavy-quark self-energy Q(p) -> Q(p) on the mass shell p^2 = M^2",
+    "mass_relation_pole_over_msbar": "M / mbar(mbar) = 1 + c_1 * a_s(mbar) + c_2 * a_s(mbar)^2 + O(a_s^3)",
+    "inverse_relation_msbar_over_pole": "mbar(mu) / M = z_m(mu) = 1 + z_1(L) * a_s(mu) + z_2(L) * a_s(mu)^2 + O(a_s^3), with L = ln(mu^2 / M^2)",
+    "coupling_expansion_parameter": "a_s(mu) = alpha_s^(n_l + n_h)(mu) / pi in the full (n_l + 1)-flavor MSbar scheme"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "On-shell pole mass M vs MSbar running mass mbar(mu)",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3",
+      "C_A": 3,
+      "T_F": "1/2",
+      "n_h": 1
+    },
+    "color_decomposition_c2": "c_2 = C_F^2 * c2_CF2 + C_F * C_A * c2_CFCA + C_F * T_F * n_l * c2_CFTF_nl + C_F * T_F * n_h * c2_CFTF_nh",
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "c1_CF",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 1-loop pole-to-MSbar mass ratio c_1 = C_F * c1_CF in M / mbar(mbar)."
+    },
+    {
+      "id": "c1_su3",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop coefficient c_1 in M / mbar(mbar) evaluated for SU(3) color (C_F = 4/3)."
+    },
+    {
+      "id": "c2_CF2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Exact C_F^2 color coefficient c2_CF2 in M / mbar(mbar) at mu = mbar(mbar)."
+    },
+    {
+      "id": "c2_CFCA",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Exact C_F*C_A color coefficient c2_CFCA in M / mbar(mbar) at mu = mbar(mbar)."
+    },
+    {
+      "id": "c2_CFTF_nl",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Exact C_F*T_F*n_l light-quark-loop coefficient c2_CFTF_nl in M / mbar(mbar) at mu = mbar(mbar)."
+    },
+    {
+      "id": "c2_CFTF_nh",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Exact C_F*T_F*n_h heavy-quark-loop coefficient c2_CFTF_nh in M / mbar(mbar) at mu = mbar(mbar)."
+    },
+    {
+      "id": "c2_su3_nl3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total SU(3) 2-loop coefficient c_2 in M / mbar(mbar) for n_l = 3 massless flavors, n_h = 1."
+    },
+    {
+      "id": "c2_su3_nl4",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total SU(3) 2-loop coefficient c_2 in M / mbar(mbar) for n_l = 4 massless flavors, n_h = 1."
+    },
+    {
+      "id": "c2_su3_nl5",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total SU(3) 2-loop coefficient c_2 in M / mbar(mbar) for n_l = 5 massless flavors, n_h = 1."
+    },
+    {
+      "id": "zm_muM_c2_su3_nl4",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop coefficient z_2(L=0) of mbar(M) / M at mu = M for SU(3), n_l = 4, n_h = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc", "ibp_blade", "subtropica", "amflow", "polymake"]
+  }
+}

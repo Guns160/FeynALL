@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "task_id": "29_2l_massless_sunrise",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "K. G. Chetyrkin",
+        "F. V. Tkachov"
+      ],
+      "title": "Integration by parts: The algorithm to calculate beta-functions in 4 loops",
+      "journal": "Nucl. Phys. B 192 (1981) 159-204",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90199-1",
+      "equation_ref": "Triangle rule and exact evaluation of massless two-loop propagator master T1"
+    },
+    {
+      "authors": [
+        "F. V. Tkachov"
+      ],
+      "title": "A theorem on analytical calculability of 4-loop renormalization group functions",
+      "journal": "Phys. Lett. B 100 (1981) 65-68",
+      "year": 1981,
+      "doi": "10.1016/0370-2693(81)90288-4",
+      "equation_ref": "Integration-by-parts reduction of two-loop massless propagator integrals"
+    }
+  ],
+  "observables": {
+    "s000_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "1/4",
+      "reference_wolfram": "1/4",
+      "reference_numeric": {
+        "re": "0.25",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s000_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "13/8",
+      "reference_wolfram": "13/8",
+      "reference_numeric": {
+        "re": "1.625",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s000_eps_1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "115/16 - pi**2/24",
+      "reference_wolfram": "115/16 - Pi^2/24",
+      "reference_numeric": {
+        "re": "6.77626648328794339088189620833849370269526252",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s000_eps_2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 2,
+      "reference_symbolic": "865/32 - 13*pi**2/48 - 8*zeta(3)/3",
+      "reference_wolfram": "865/32 - (13*Pi^2)/48 - (8*Zeta[3])/3",
+      "reference_numeric": {
+        "re": "21.152747066279380612999690256836342425479243",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "1.625000",
+    "6.776266",
+    "21.152747",
+    "115/16 - pi**2/24",
+    "865/32 - 13*pi**2/48"
+  ],
+  "notes": "Hidden curator note: exact closed form S(1,1,1; 0,0,0, p^2=-1) = -exp(2*EulerGamma*eps)*Gamma(-1+2*eps)*Gamma(1-eps)^3/Gamma(3-3*eps), verified to 1.8e-65."
+}

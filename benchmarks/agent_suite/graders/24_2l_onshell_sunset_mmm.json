@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0",
+  "task_id": "24_2l_onshell_sunset_mmm",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "D. J. Broadhurst",
+        "J. Fleischer",
+        "O. V. Tarasov"
+      ],
+      "title": "Two-loop two-point functions with masses: asymptotic expansions and Taylor series, in any dimension",
+      "journal": "Z. Phys. C 60 (1993) 287-302",
+      "year": 1993,
+      "arxiv": "hep-ph/9304303",
+      "doi": "10.1007/BF01474625",
+      "equation_ref": "Two-loop massive sunrise and vacuum integral expansions in d = 4 - 2*eps"
+    },
+    {
+      "authors": [
+        "O. V. Tarasov"
+      ],
+      "title": "Generalized recurrence relations for two-loop propagator integrals with arbitrary masses",
+      "journal": "Nucl. Phys. B 502 (1997) 455-482",
+      "year": 1997,
+      "arxiv": "hep-ph/9703319",
+      "doi": "10.1016/S0550-3213(97)00376-3",
+      "equation_ref": "Two-loop sunrise differential equations and master-integral recurrence relations"
+    },
+    {
+      "authors": [
+        "J. Fleischer",
+        "M. Yu. Kalmykov",
+        "A. V. Kotikov"
+      ],
+      "title": "Two-loop self-energy master integrals on shell",
+      "journal": "Phys. Lett. B 462 (1999) 169-177",
+      "year": 1999,
+      "arxiv": "hep-ph/9905249",
+      "doi": "10.1016/S0370-2693(99)00892-8",
+      "equation_ref": "Complete set of single-scale two-loop on-shell self-energy master integrals"
+    },
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "M. Yu. Kalmykov"
+      ],
+      "title": "New results for the epsilon-expansion of certain one-, two- and three-loop Feynman diagrams",
+      "journal": "Nucl. Phys. B 605 (2001) 266-318",
+      "year": 2001,
+      "arxiv": "hep-th/0012189",
+      "doi": "10.1016/S0550-3213(01)00095-5",
+      "equation_ref": "Epsilon-expansions of two-loop vacuum and on-shell propagator integrals"
+    }
+  ],
+  "observables": {
+    "s111_os_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "3/2",
+      "reference_wolfram": "3/2",
+      "reference_numeric": {
+        "re": "1.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s111_os_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "17/4",
+      "reference_wolfram": "17/4",
+      "reference_numeric": {
+        "re": "4.25",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s111_os_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "59/8 + pi**2/4",
+      "reference_wolfram": "59/8 + Pi^2/4",
+      "reference_numeric": {
+        "re": "9.84240110027233965470862274996903778382842485",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "9.842401",
+    "59/8 + pi**2/4",
+    "59/8 + Pi^2/4",
+    "17/4"
+  ],
+  "notes": "Hidden curator note: exact value S(1,1,1; 1,1,1, p^2=1) = 3/(2*eps^2) + 17/(4*eps) + 59/8 + pi^2/4 + O(eps). Proven to 1.4e-64 by exact Frobenius expansion of the 2-loop equal-mass sunset differential equation from s=0 (where Cl2(pi/3) cancels identically at s=1)."
+}

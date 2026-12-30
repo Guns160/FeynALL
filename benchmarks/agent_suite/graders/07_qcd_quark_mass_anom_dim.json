@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0",
+  "task_id": "07_qcd_quark_mass_anom_dim",
+  "citations": [
+    {
+      "authors": ["R. Tarrach"],
+      "title": "The pole mass in perturbative QCD",
+      "journal": "Nucl. Phys. B 183 (1981) 384-396",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90140-1",
+      "equation_ref": "2-loop MSbar quark mass renormalization constant and anomalous dimension gamma_0 = 3/4 C_F, gamma_1 = 3/32 C_F^2 + 97/96 C_F C_A - 5/24 C_F T_F n_f"
+    }
+  ],
+  "observables": {
+    "gamma0_CF": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "3/4",
+      "reference_wolfram": "3/4",
+      "reference_numeric": {"re": "0.75000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma0_su3": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "1",
+      "reference_wolfram": "1",
+      "reference_numeric": {"re": "1.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_CF2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "3/32",
+      "reference_wolfram": "3/32",
+      "reference_numeric": {"re": "0.093750000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_CFCA": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "97/96",
+      "reference_wolfram": "97/96",
+      "reference_numeric": {"re": "1.0104166666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_CFTFnf": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-5/24",
+      "reference_wolfram": "-5/24",
+      "reference_numeric": {"re": "-0.20833333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_su3_nf0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "101/24",
+      "reference_wolfram": "101/24",
+      "reference_numeric": {"re": "4.2083333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_su3_nf3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "91/24",
+      "reference_wolfram": "91/24",
+      "reference_numeric": {"re": "3.7916666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_su3_nf4": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "263/72",
+      "reference_wolfram": "263/72",
+      "reference_numeric": {"re": "3.6527777777777777777777777777777777778", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "gamma1_su3_nf5": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "253/72",
+      "reference_wolfram": "253/72",
+      "reference_numeric": {"re": "3.5138888888888888888888888888888888889", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": {"min": 1, "max": 8},
+      "2": {"min": 6, "max": 25}
+    },
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "3/32",
+    "97/96",
+    "-5/24",
+    "101/24",
+    "91/24",
+    "263/72",
+    "253/72",
+    "4.20833",
+    "3.79166",
+    "3.65277",
+    "3.51388",
+    "1.01041"
+  ],
+  "notes": "Hidden curator note: 1- and 2-loop MSbar quark mass anomalous dimension in a_s = alpha_s/pi satisfy mu^2 dmbar/dmu^2 = -mbar*(gamma0 a_s + gamma1 a_s^2), also obtained by O. Nachtmann and W. Wetzel, Nucl. Phys. B 187 (1981) 333; note 101/24 - 5/9 = 263/72 at n_f = 4."
+}

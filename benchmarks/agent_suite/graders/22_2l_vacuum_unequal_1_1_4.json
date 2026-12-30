@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "task_id": "22_2l_vacuum_unequal_1_1_4",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "J. B. Tausk"
+      ],
+      "title": "Two-loop self-energy diagrams with different masses and the momentum expansion",
+      "journal": "Nucl. Phys. B 397 (1993) 123-142",
+      "year": 1993,
+      "doi": "10.1016/0550-3213(93)90338-P",
+      "equation_ref": "Two-loop vacuum scalar integral V(1,1,1; m1, m2, m3) and epsilon-expansion in terms of Clausen Cl2 / logarithms"
+    },
+    {
+      "authors": [
+        "C. Ford",
+        "I. Jack",
+        "D. R. T. Jones"
+      ],
+      "title": "The standard model effective potential at two loops",
+      "journal": "Nucl. Phys. B 387 (1992) 373-390; Erratum Nucl. Phys. B 504 (1997) 551-552",
+      "year": 1992,
+      "arxiv": "hep-ph/0111190",
+      "doi": "10.1016/0550-3213(92)90165-8",
+      "equation_ref": "Two-loop vacuum basis integral I(x,y,z) and special mass configurations"
+    },
+    {
+      "authors": [
+        "S. P. Martin"
+      ],
+      "title": "Evaluation of two-loop self-energy basis integrals using differential equations",
+      "journal": "Phys. Rev. D 68 (2003) 075002",
+      "year": 2003,
+      "arxiv": "hep-ph/0307101",
+      "doi": "10.1103/PhysRevD.68.075002",
+      "equation_ref": "Two-loop self-energy and vacuum basis integral definitions and limits"
+    }
+  ],
+  "observables": {
+    "v114_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "3",
+      "reference_wolfram": "3",
+      "reference_numeric": {
+        "re": "3.0",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v114_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "9 - 8*log(2)",
+      "reference_wolfram": "9 - 8*Log[2]",
+      "reference_numeric": {
+        "re": "3.45482255552043752466214302833458745539599893",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v114_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "21 + pi**2/2 - 24*log(2) + 8*log(2)**2",
+      "reference_wolfram": "21 + Pi^2/2 - 24*Log[2] + 8*Log[2]^2",
+      "reference_numeric": {
+        "re": "13.1428939784516032807404947955551577076892701",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "3.454822",
+    "13.142893",
+    "9 - 8*log(2)",
+    "9 - 8*Log[2]",
+    "24*log(2)",
+    "8*log(2)**2"
+  ],
+  "notes": "Hidden curator note: threshold case m3 = m1 + m2 (lambda = 0). Exact closed form V(1,1,1; 1,1,2) = ((1-eps)/(1-2*eps))*(4^(1-eps)-1)*exp(2*EulerGamma*eps)*Gamma(-1+eps)^2 derived from exact vacuum mass differential equation regularity at z=4 (diff 7.3e-59)."
+}

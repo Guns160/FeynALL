@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "task_id": "30_2l_massless_t1_master",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "K. G. Chetyrkin",
+        "F. V. Tkachov"
+      ],
+      "title": "Integration by parts: The algorithm to calculate beta-functions in 4 loops",
+      "journal": "Nucl. Phys. B 192 (1981) 159-204",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90199-1",
+      "equation_ref": "Triangle rule and exact evaluation of massless two-loop propagator master T1"
+    },
+    {
+      "authors": [
+        "F. V. Tkachov"
+      ],
+      "title": "A theorem on analytical calculability of 4-loop renormalization group functions",
+      "journal": "Phys. Lett. B 100 (1981) 65-68",
+      "year": 1981,
+      "doi": "10.1016/0370-2693(81)90288-4",
+      "equation_ref": "Integration-by-parts reduction of two-loop massless propagator integrals"
+    }
+  ],
+  "observables": {
+    "t1_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-6*zeta(3)",
+      "reference_wolfram": "-6*Zeta[3]",
+      "reference_numeric": {
+        "re": "-7.21234141895756571239842896906869994458991775",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "t1_eps_1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "-12*zeta(3) - pi**4/10",
+      "reference_wolfram": "-12*Zeta[3] - Pi^4/10",
+      "reference_numeric": {
+        "re": "-24.1655919413153751484408912070079110141525941",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "t1_eps_2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 2,
+      "reference_symbolic": "-24*zeta(3) - pi**4/5 + pi**2*zeta(3) - 42*zeta(5)",
+      "reference_wolfram": "-24*Zeta[3] - Pi^4/5 + Pi^2*Zeta[3] - 42*Zeta[5]",
+      "reference_numeric": {
+        "re": "-80.018323496868510493616620196300503654209678",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "-7.212341",
+    "-24.165591",
+    "-80.018323",
+    "-6*zeta(3)",
+    "-6*Zeta[3]",
+    "6*Zeta[3]",
+    "6*zeta(3)",
+    "-42*zeta(5)"
+  ],
+  "notes": "Hidden curator note: exact all-orders formula from triangle rule I_M(1,1,1,1,1; p^2=-1) = exp(2*EulerGamma*eps)/eps * G(1,1)*(G(2,1) - G(2,1+eps)), verified to 1e-50. Note (-1)^5 = -1 gives -6*zeta(3) at eps^0."
+}

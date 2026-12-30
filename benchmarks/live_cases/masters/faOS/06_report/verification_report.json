@@ -1,0 +1,147 @@
+{
+  "schema_version": "1.0",
+  "passed": true,
+  "target_digits": 20,
+  "kin_point": {},
+  "measure_ratio_applied": null,
+  "integrals": [
+    {
+      "integral_id": "M1",
+      "passed": true,
+      "min_matching_digits": 26.36,
+      "max_rel_err": "4.40739e-27",
+      "orders": [
+        {
+          "eps_power": -2,
+          "analytic_re": "0.5",
+          "analytic_im": "0.0",
+          "numeric_re": "0.5",
+          "numeric_im": "0.0",
+          "abs_err": "0.0",
+          "rel_err": "0.0",
+          "matching_digits": 50.0,
+          "passed": true
+        },
+        {
+          "eps_power": -1,
+          "analytic_re": "1.25",
+          "analytic_im": "0.0",
+          "numeric_re": "1.25",
+          "numeric_im": "0.0",
+          "abs_err": "0.0",
+          "rel_err": "0.0",
+          "matching_digits": 50.0,
+          "passed": true
+        },
+        {
+          "eps_power": 0,
+          "analytic_re": "5.487335167120566091181037916615063",
+          "analytic_im": "0.0",
+          "numeric_re": "5.4873351671205660911810379",
+          "numeric_im": "0.0",
+          "abs_err": "1.66151e-26",
+          "rel_err": "3.02789e-27",
+          "matching_digits": 26.52,
+          "passed": true
+        },
+        {
+          "eps_power": 1,
+          "analytic_re": "11.250879896053260941084968050412974",
+          "analytic_im": "0.0",
+          "numeric_re": "11.2508798960532609410849681",
+          "numeric_im": "0.0",
+          "abs_err": "4.9587e-26",
+          "rel_err": "4.40739e-27",
+          "matching_digits": 26.36,
+          "passed": true
+        },
+        {
+          "eps_power": 2,
+          "analytic_re": "33.664519132020530037247427424376449",
+          "analytic_im": "0.0",
+          "numeric_re": "33.6645191320205300372474274",
+          "numeric_im": "0.0",
+          "abs_err": "2.43764e-26",
+          "rel_err": "7.24099e-28",
+          "matching_digits": 27.14,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "integral_id": "M2",
+      "passed": true,
+      "min_matching_digits": 26.29,
+      "max_rel_err": "5.07692e-27",
+      "orders": [
+        {
+          "eps_power": -2,
+          "analytic_re": "1.5",
+          "analytic_im": "0.0",
+          "numeric_re": "1.5",
+          "numeric_im": "0.0",
+          "abs_err": "0.0",
+          "rel_err": "0.0",
+          "matching_digits": 50.0,
+          "passed": true
+        },
+        {
+          "eps_power": -1,
+          "analytic_re": "4.25",
+          "analytic_im": "0.0",
+          "numeric_re": "4.25",
+          "numeric_im": "0.0",
+          "abs_err": "0.0",
+          "rel_err": "0.0",
+          "matching_digits": 50.0,
+          "passed": true
+        },
+        {
+          "eps_power": 0,
+          "analytic_re": "9.8424011002723396547086227499690378",
+          "analytic_im": "0.0",
+          "numeric_re": "9.8424011002723396547086227",
+          "numeric_im": "0.0",
+          "abs_err": "4.9969e-26",
+          "rel_err": "5.07692e-27",
+          "matching_digits": 26.29,
+          "passed": true
+        },
+        {
+          "eps_power": 1,
+          "analytic_re": "23.010885415731179561387347629902359",
+          "analytic_im": "0.0",
+          "numeric_re": "23.0108854157311795613873476",
+          "numeric_im": "0.0",
+          "abs_err": "2.99024e-26",
+          "rel_err": "1.29949e-27",
+          "matching_digits": 26.89,
+          "passed": true
+        },
+        {
+          "eps_power": 2,
+          "analytic_re": "41.125866392931372908726070722767034",
+          "analytic_im": "0.0",
+          "numeric_re": "41.1258663929313729087260707",
+          "numeric_im": "0.0",
+          "abs_err": "2.2767e-26",
+          "rel_err": "5.53594e-28",
+          "matching_digits": 27.26,
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "analytic_vs_numeric_match": true,
+    "evaluated_dps": 50
+  },
+  "provenance": {
+    "analytic_source": "masters/faOS/05_analytic/outputs/subtropica_20261229_173412_960283/master_integrals_analytic.json",
+    "numeric_source": "masters/faOS/05_numeric/outputs/amflow_20261229_173524_e55cae/master_integrals_numeric.json",
+    "analytic_sha256": "7b3d5e581f3d77ec8a1743fb59a95b668bc4c270cd11ee016091495112e06006",
+    "numeric_sha256": "b096a64618cc95d4a20b712c42c4221fde12a9ad602aec914e8af6a305e05fef",
+    "timestamp_utc": "2026-12-29T17:53:42.186397+00:00",
+    "binding": "f22d5016843afb7fc1f91b78f2334212c070e427b0f6ea1f6cfc4b88ca696a13"
+  }
+}

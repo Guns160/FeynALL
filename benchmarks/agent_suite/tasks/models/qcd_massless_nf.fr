@@ -1,0 +1,71 @@
+(* ============================================================================
+   FeynRules Model: qcd_massless_nf.fr
+   Input specification ONLY (zero reference answers).
+   Massless SU(3) Quantum Chromodynamics with quark field q representing
+   n_f massless Dirac quark flavors and gluon field G.
+   ============================================================================ *)
+
+M$ModelName = "QCDMasslessNf";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  gs == {
+    ParameterType    -> External,
+    Value            -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX              -> Subscript[g, s],
+    Description      -> "Strong coupling constant"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> q,
+    SelfConjugate   -> False,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    PropagatorLabel -> "q",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  V[1] == {
+    ClassName       -> G,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge := -1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm  := I qbar.Ga[mu].DC[q, mu];
+
+LTotal := LGauge + LFerm;

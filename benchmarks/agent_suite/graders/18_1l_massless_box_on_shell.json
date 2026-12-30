@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "task_id": "18_1l_massless_box_on_shell",
+  "citations": [
+    {
+      "authors": ["Z. Bern", "L. Dixon", "D. A. Kosower"],
+      "title": "Dimensionally Regulated Pentagon Integrals",
+      "journal": "Nucl. Phys. B 412 (1994) 751-816",
+      "year": 1994,
+      "arxiv": "hep-ph/9306240",
+      "doi": "10.1016/0550-3213(94)90398-0",
+      "equation_ref": "Massless on-shell box I_4(s,t) = r_Gamma/(s t) [ (2/eps^2)((-s)^(-eps) + (-t)^(-eps)) - ln^2((-s)/(-t)) - pi^2 ] + O(eps)"
+    },
+    {
+      "authors": ["R. K. Ellis", "G. Zanderighi"],
+      "title": "Scalar one-loop integrals for QCD",
+      "journal": "JHEP 02 (2008) 002",
+      "year": 2008,
+      "arxiv": "0712.1851",
+      "doi": "10.1088/1126-6708/2008/02/002"
+    }
+  ],
+  "observables": {
+    "i4_eps_m2": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "2",
+      "reference_wolfram": "2",
+      "reference_numeric": {"re": "2.000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "i4_eps_m1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "-log(2)",
+      "reference_wolfram": "-Log[2]",
+      "reference_numeric": {"re": "-0.6931471805599453094172321214581765680755", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "i4_eps_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-2*pi**2/3",
+      "reference_wolfram": "(-2*Pi^2)/3",
+      "reference_numeric": {"re": "-6.579736267392905745889660666584100756876", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-0.693147",
+    "-6.579736",
+    "-log(2)",
+    "-Log[2]",
+    "-2*pi**2/3",
+    "-2*Pi^2/3"
+  ],
+  "notes": "Verified against direct Mellin-Barnes representation extrapolated to eps=0; note log(2)^2 cancels between r_Gamma*(2/eps^2)*2^(-eps) and -log^2((-s)/(-t))."
+}

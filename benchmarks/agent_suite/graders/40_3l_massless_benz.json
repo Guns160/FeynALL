@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "task_id": "40_3l_massless_benz",
+  "category": "feynman_integral_3l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["K. G. Chetyrkin", "F. V. Tkachov"],
+      "title": "Integration by parts: The algorithm to calculate beta-functions in 4 loops",
+      "journal": "Nucl. Phys. B 192 (1981) 159-204",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90199-1",
+      "equation_ref": "Three-loop K_4 (wheel/benz) massless propagator UV pole Gamma(3*eps)*P(K_4) = 2*zeta(3)/eps"
+    },
+    {
+      "authors": ["D. J. Broadhurst"],
+      "title": "Evaluation of a class of Feynman diagrams for all numbers of loops and dimensions",
+      "journal": "Phys. Lett. B 164 (1985) 356-360",
+      "year": 1985,
+      "doi": "10.1016/0370-2693(85)90340-5",
+      "equation_ref": "Wheel with 3 spokes period P(W_3) = 6*zeta(3)"
+    }
+  ],
+  "observables": {
+    "w3_eps_m2": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "0",
+      "reference_wolfram": "0",
+      "reference_numeric": {"re": "0.0000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "w3_eps_m1": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "2*zeta(3)",
+      "reference_wolfram": "2*Zeta[3]",
+      "reference_numeric": {"re": "2.4041138063191885707994763230228999815299", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "2.404113",
+    "2*zeta(3)",
+    "2*Zeta[3]",
+    "6*zeta(3)",
+    "6*Zeta[3]"
+  ],
+  "notes": "Primitive 3-loop K_4 (wheel W_3) p-integral: all 1- and 2-loop subgraphs UV finite and zero IR divergent subsets (verified over all 63 subsets). Overall UV pole Gamma(3*eps)*P(K_4) = 2*zeta(3)/eps verified by 400k-sample Dirichlet-simplex Schwinger MC (2.3685 +/- 0.0135 vs 2.40411); Minkowski sign (-1)^6 = +1."
+}

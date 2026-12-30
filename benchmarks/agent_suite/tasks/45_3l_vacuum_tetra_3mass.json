@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0",
+  "task_id": "45_3l_vacuum_tetra_3mass",
+  "title": "Three-Loop Vacuum Basketball Integral with Three Massive and One Massless Line (eps^-3 .. eps^0)",
+  "category": "feynman_integral_3l",
+  "loop_orders": [
+    3
+  ],
+  "difficulty": "hard",
+  "prompt_file": "45_3l_vacuum_tetra_3mass.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Scalar vacuum Feynman integral (single mass scale m = 1)",
+    "family_id": "b4_3mass",
+    "loops": [
+      "k1",
+      "k2",
+      "k3"
+    ],
+    "external_vectors": [],
+    "propagators_wl": [
+      "k1^2 - 1 + I*0",
+      "k2^2 - 1 + I*0",
+      "k3^2 - 1 + I*0",
+      "(k1 + k2 + k3)^2 + I*0"
+    ],
+    "propagator_types": [
+      "quadratic",
+      "quadratic",
+      "quadratic",
+      "quadratic"
+    ],
+    "target_integral": {
+      "name": "B4_3m",
+      "indices": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "parameters": {
+      "m": "1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1,
+      1,
+      1
+    ],
+    "loop_measure": "exp(3*EulerGamma*eps) / (I * Pi^(d/2))^3",
+    "integral_definition": "B4_3m(a1,a2,a3,a4) = int prod_{j=1}^3 [exp(EulerGamma*eps) d^d k_j / (I * Pi^(d/2))] / (D1^a1 D2^a2 D3^a3 D4^a4)"
+  },
+  "requested_observables": [
+    {
+      "id": "b4_3m_eps_m3",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-3) in the Laurent expansion of B4_3m(1,1,1,1) at m = 1."
+    },
+    {
+      "id": "b4_3m_eps_m2",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the Laurent expansion of B4_3m(1,1,1,1) at m = 1."
+    },
+    {
+      "id": "b4_3m_eps_m1",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the Laurent expansion of B4_3m(1,1,1,1) at m = 1."
+    },
+    {
+      "id": "b4_3m_eps_0",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the Laurent expansion of B4_3m(1,1,1,1) at m = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": [
+      "wolfram",
+      "amflow",
+      "subtropica"
+    ]
+  }
+}

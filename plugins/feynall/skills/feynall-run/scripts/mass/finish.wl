@@ -48,7 +48,7 @@ shift=Collect[down/.mapMI,{sun3,tad},Factor];
 sol3=Factor[sun3/.First[Solve[shift==low,sun3]]];
 lowVal=-exactMom.{1,e};
 s3Independent=trunc[sol3/.{d->4-2e,tad->tval,low->lowVal},2];
-assert["SubTropica + AMFlow two-loop",Expand[{s0-s0Independent,s3-s3Independent}]==={0,0}];
+assert["SubTropica + AMFlow two-loop",FullSimplify[{s0-s0Independent,s3-s3Independent}]==={0,0}];
 Print["sun3 ",s3];
 assert["dimensional recurrence through required depth",trunc[(shift/.{sun3->s3,tad->tval,d->4-2e})-lowVal,1]===0];
 assert["exact gauge before expansion",Together[D[Total[sv2],h]]===0];

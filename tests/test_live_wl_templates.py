@@ -106,9 +106,21 @@ def test_amflow_template_strict_reducer_gates_blade_fallback_and_ascii(tmp_path:
     assert 'Missing FIRE+LiteRed dependencies' in wl_default
     assert 'Missing Kira dependencies' in wl_default
     assert 'kiraMode =!= "FireFly"' in wl_default
+    assert 'If[MemberQ[{"", "Blade"}, reducer] && !StringQ[bladeDir],' in wl_default
+    assert 'StringTrim[bladeDir] =!= ""' in wl_default
     assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]' in wl_default
     assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}]' in wl_default
     assert 'FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}]' in wl_default
+    assert 'If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, 1, 1]' in wl_default
+
+    res_4t = generate_stage_scripts(
+        stage="amflow",
+        workspace_dir=tmp_path,
+        spec_path=spec,
+        options={"amflow_dir": str(BUNDLED_AMFLOW), "threads": 4},
+    )
+    wl_4t = Path(res_4t["entry_script_path"]).read_text(encoding="utf-8")
+    assert 'AMFlowInfo["NThread"]      = If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, 1, 4];' in wl_4t
 
     res_skip = generate_stage_scripts(
         stage="amflow",
@@ -284,7 +296,7 @@ def test_live_amflow_missing_reducers_fail_and_skip_reduction_works(tmp_path: Pa
         entry1,
         ws1,
         env_updates={
-            "FEYNALL_BLADE_DIR": None,
+            "FEYNALL_BLADE_DIR": "",
             "FEYNALL_FFLOW_DIR": None,
             "FEYNALL_FFLOW_LIBRARY_DIR": None,
             "FEYNALL_LITEIBP_DIR": None,
@@ -303,7 +315,7 @@ def test_live_amflow_missing_reducers_fail_and_skip_reduction_works(tmp_path: Pa
         entry1,
         ws1,
         env_updates={
-            "FEYNALL_BLADE_DIR": None,
+            "FEYNALL_BLADE_DIR": "",
             "FEYNALL_FFLOW_DIR": str(spoof),
             "FEYNALL_FFLOW_LIBRARY_DIR": str(spoof),
             "FEYNALL_LITEIBP_DIR": str(spoof),
@@ -396,7 +408,12 @@ def test_live_amflow_missing_reducers_fail_and_skip_reduction_works(tmp_path: Pa
             },
         )["entry_script_path"]
     )
-    proc4 = _run_wl(entry4, ws4, env_updates={"FEYNALL_BLADE_DIR": None}, timeout=90)
+    proc4 = _run_wl(
+        entry4,
+        ws4,
+        env_updates={"FEYNALL_BLADE_DIR": ""},
+        timeout=90,
+    )
     assert proc4.returncode == 0, proc4.stdout + proc4.stderr
     out4 = json.loads((ws4 / "05_numeric" / "master_integrals_numeric.json").read_text(encoding="utf-8"))
     coeffs = out4["integrals"][0]["eps_coefficients"]
@@ -445,7 +462,7 @@ def test_live_amflow_valid_scaleless_zero_preserved_when_reducer_present(tmp_pat
             options={"amflow_dir": str(mock_amf), "threads": 1, "target_max_eps_order": 1},
         )["entry_script_path"]
     )
-    proc = _run_wl(entry, ws, env_updates={"FEYNALL_BLADE_DIR": None})
+    proc = _run_wl(entry, ws, env_updates={"FEYNALL_BLADE_DIR": ""})
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "evaluated to exact 0 (scaleless/vanishing)." in proc.stdout
     data = json.loads((ws / "05_numeric" / "master_integrals_numeric.json").read_text(encoding="utf-8"))

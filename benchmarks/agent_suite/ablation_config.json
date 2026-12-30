@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "study_id": "feynall_4arm_ablation_v1",
+  "title": "FeynALL Pre-Registered 4-Arm Controlled Ablation Study",
+  "description": "Pre-registered stratified 10-task ablation study (5 strata x 2 tasks spanning 1/2/3-loop integrals, QFT amplitudes, and HQET) comparing bare LLM+Wolfram (A0), FeynALL single-backend without verifier/cross-check (A1), full FeynALL default bundled imported from Phase 2 results_50.json (A2), and full FeynALL accelerated feynall-fast (A3).",
+  "strata": {
+    "qft_multiloop": [
+      "01_rho_meson_ope",
+      "03_heavy_quark_mass_os_msbar"
+    ],
+    "1l_integrals": [
+      "17_1l_massive_triangle_hgg",
+      "18_1l_massless_box_on_shell"
+    ],
+    "2l_vacuum_onshell": [
+      "19_2l_equal_mass_vacuum",
+      "24_2l_onshell_sunset_mmm"
+    ],
+    "2l_3l_multiscale": [
+      "32_2l_planar_triangle_formfactor",
+      "41_3l_massless_ladder_l1"
+    ],
+    "3l_vac_hqet": [
+      "05_hqet_2loop_j9",
+      "45_3l_vacuum_tetra_3mass"
+    ]
+  },
+  "task_ids": [
+    "01_rho_meson_ope",
+    "03_heavy_quark_mass_os_msbar",
+    "17_1l_massive_triangle_hgg",
+    "18_1l_massless_box_on_shell",
+    "19_2l_equal_mass_vacuum",
+    "24_2l_onshell_sunset_mmm",
+    "32_2l_planar_triangle_formfactor",
+    "41_3l_massless_ladder_l1",
+    "05_hqet_2loop_j9",
+    "45_3l_vacuum_tetra_3mass"
+  ],
+  "arms": {
+    "A0": {
+      "label": "Bare LLM + Wolfram Engine (No FeynALL)",
+      "short_label": "Bare LLM + Wolfram",
+      "requires_crosscheck": false,
+      "allows_feynall": false,
+      "uses_accelerated_backends": false,
+      "source": "live_run",
+      "description": "No FeynALL plugins, skills, templates, bundled engines, or verifier."
+    },
+    "A1": {
+      "label": "FeynALL Single-Backend (No Verifier / Cross-Check)",
+      "short_label": "Single-Backend (No Verifier)",
+      "requires_crosscheck": false,
+      "allows_feynall": true,
+      "uses_accelerated_backends": false,
+      "source": "live_run",
+      "description": "Bundled engines and templates allowed in single-backend mode, no cross-check or verifier."
+    },
+    "A2": {
+      "label": "Full FeynALL Default Bundled (1.0x)",
+      "short_label": "Full Default (1.0x)",
+      "requires_crosscheck": true,
+      "allows_feynall": true,
+      "uses_accelerated_backends": false,
+      "source": "imported_ledger",
+      "description": "Imported directly from Phase 2 results_50.json for apples-to-apples comparison."
+    },
+    "A3": {
+      "label": "Full FeynALL Accelerated (feynall-fast)",
+      "short_label": "Full Accelerated",
+      "requires_crosscheck": true,
+      "allows_feynall": true,
+      "uses_accelerated_backends": true,
+      "source": "live_run",
+      "description": "Full FeynALL + Linux HyperFLINT LibraryLink + AMFlow C++ desolver/link + Blade."
+    }
+  },
+  "failure_categories": [
+    "none",
+    "convention_sign_or_measure",
+    "algebra_or_wrong_value",
+    "unsimplified_expression",
+    "missing_engine_or_timeout",
+    "schema_or_evidence"
+  ]
+}

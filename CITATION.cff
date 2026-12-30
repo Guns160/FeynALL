@@ -1,0 +1,398 @@
+cff-version: 1.2.0
+message: >-
+  If you use FeynALL in academic research, please cite this software using the
+  metadata below and cite every upstream physics and mathematics package
+  invoked in your calculation (see CITATIONS.bib for ready-to-use BibTeX).
+type: software
+title: "FeynALL: End-to-End Multi-Loop Feynman Diagram Automation for AI Coding Agents"
+version: 0.4.0
+date-released: "2026-12-30"
+license: MIT
+repository-code: "https://github.com/Guns160/FeynALL"
+url: "https://github.com/Guns160/FeynALL"
+abstract: >-
+  FeynALL is an open-source (MIT), cross-platform AI agent plugin and
+  local MCP server for Google Antigravity, OpenAI Codex, Claude Code, Claude
+  Desktop Cowork, and Agent Plugins v1.0.0 hosts. It orchestrates end-to-end
+  multi-loop perturbative quantum field theory calculations across FeynRules,
+  FeynArts, FeynCalc 10.x, integration-by-parts reducers (Blade, Kira, FIRE,
+  LiteRed), SubTropica for analytic evaluation, and AMFlow 2.0 for independent
+  high-precision numerical cross-checks, emitting standalone reproducible
+  Wolfram Language scripts and structured verification reports.
+keywords:
+  - high-energy-physics
+  - feynman-diagrams
+  - multi-loop
+  - quantum-field-theory
+  - ibp-reduction
+  - feyncalc
+  - subtropica
+  - amflow
+  - wolfram-language
+  - mcp
+authors:
+  - name: "Guns160"
+    website: "https://github.com/Guns160"
+  - name: "FeynALL Contributors"
+references:
+  - type: article
+    title: "SubTropica"
+    authors:
+      - family-names: Giroux
+        given-names: Mathieu
+      - family-names: Mizera
+        given-names: Sebastian
+      - family-names: Salvatori
+        given-names: Giulio
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2604.20954"
+        description: "arXiv preprint (hep-th)"
+    repository-code: "https://github.com/SubTropica/SubTropica"
+    license: MIT
+    notes: >-
+      Software code is MIT-licensed (source-only runtime v1.2.16 bundled in
+      FeynALL); integral library data (library-bundled/) is CC BY-NC-SA 4.0
+      No-ML and excluded from FeynALL.
+  - type: article
+    title: "AMFlow: A Mathematica package for Feynman integrals computation via auxiliary mass flow"
+    authors:
+      - family-names: Liu
+        given-names: Xiao
+      - family-names: Ma
+        given-names: Yan-Qing
+    journal: "Computer Physics Communications"
+    volume: 283
+    start: 108565
+    year: 2023
+    doi: "10.1016/j.cpc.2022.108565"
+    identifiers:
+      - type: other
+        value: "arXiv:2201.11669"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.com/multiloop-pku/amflow"
+    license: MIT
+  - type: article
+    title: "Automatic computation of Feynman integrals containing linear propagators via auxiliary mass flow"
+    authors:
+      - family-names: Liu
+        given-names: Zhi-Feng
+      - family-names: Ma
+        given-names: Yan-Qing
+    journal: "Physical Review D"
+    volume: 105
+    issue: 7
+    start: "074003"
+    year: 2022
+    doi: "10.1103/PhysRevD.105.074003"
+    identifiers:
+      - type: other
+        value: "arXiv:2201.11636"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.com/multiloop-pku/amflow"
+    license: MIT
+  - type: article
+    title: "AMFlow 2.0: significant algorithmic and software improvements for Feynman integral evaluation"
+    authors:
+      - family-names: Huang
+        given-names: Rui-Jun
+      - family-names: Liu
+        given-names: Xiao
+      - family-names: Ma
+        given-names: Yan-Qing
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2607.08477"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.com/multiloop-pku/amflow"
+    license: MIT
+    notes: >-
+      Source-only Wolfram Language runtime (AMFlow.m, DESolver.m, and
+      path-neutral ibp_interface/* adapters) bundled under MIT in FeynALL;
+      compiled C++/WSTP binaries are excluded.
+  - type: article
+    title: "FeynRules 2.0 — A complete toolbox for tree-level phenomenology"
+    authors:
+      - family-names: Alloul
+        given-names: Adam
+      - family-names: Christensen
+        given-names: Neil D.
+      - family-names: Degrande
+        given-names: Céline
+      - family-names: Duhr
+        given-names: Claude
+      - family-names: Fuks
+        given-names: Benjamin
+    journal: "Computer Physics Communications"
+    volume: 185
+    start: 2250
+    end: 2300
+    year: 2014
+    doi: "10.1016/j.cpc.2014.04.012"
+    identifiers:
+      - type: other
+        value: "arXiv:1310.1921"
+        description: "arXiv preprint (hep-ph)"
+    url: "https://feynrules.irmp.ucl.ac.be"
+    notes: "External user-installed package; public academic distribution."
+  - type: article
+    title: "Generating Feynman diagrams and amplitudes with FeynArts 3"
+    authors:
+      - family-names: Hahn
+        given-names: Thomas
+    journal: "Computer Physics Communications"
+    volume: 140
+    start: 418
+    end: 431
+    year: 2001
+    doi: "10.1016/S0010-4655(01)00290-9"
+    identifiers:
+      - type: other
+        value: "arXiv:hep-ph/0012260"
+        description: "arXiv preprint (hep-ph)"
+    url: "https://feynarts.de"
+    license: LGPL-3.0
+  - type: article
+    title: "FeynCalc 10: Do multiloop integrals dream of computer codes?"
+    authors:
+      - family-names: Shtabovenko
+        given-names: Vladyslav
+      - family-names: Mertig
+        given-names: Rolf
+      - family-names: Orellana
+        given-names: Frederik
+    journal: "Computer Physics Communications"
+    volume: 306
+    start: 109357
+    year: 2025
+    doi: "10.1016/j.cpc.2024.109357"
+    identifiers:
+      - type: other
+        value: "arXiv:2312.14089"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://github.com/FeynCalc/feyncalc"
+    license: GPL-3.0
+  - type: article
+    title: "FeynHelpers: Connecting FeynCalc to FIRE and Package-X"
+    authors:
+      - family-names: Shtabovenko
+        given-names: Vladyslav
+    journal: "Computer Physics Communications"
+    volume: 218
+    start: 48
+    end: 65
+    year: 2017
+    doi: "10.1016/j.cpc.2017.04.014"
+    identifiers:
+      - type: other
+        value: "arXiv:1611.06793"
+        description: "arXiv preprint (physics.comp-ph)"
+    repository-code: "https://github.com/FeynCalc/feynhelpers"
+    license: GPL-3.0
+  - type: article
+    title: "Blade: A package for block-triangular form improved Feynman integrals decomposition"
+    authors:
+      - family-names: Guan
+        given-names: Xin
+      - family-names: Liu
+        given-names: Xiao
+      - family-names: Ma
+        given-names: Yan-Qing
+      - family-names: Wu
+        given-names: Wen-Hao
+    journal: "Computer Physics Communications"
+    volume: 310
+    start: 109538
+    year: 2025
+    doi: "10.1016/j.cpc.2025.109538"
+    identifiers:
+      - type: other
+        value: "arXiv:2405.14621"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitee.com/multiloop-pku/blade"
+    license: MIT
+  - type: article
+    title: "FiniteFlow: multivariate functional reconstruction using finite fields and dataflow graphs"
+    authors:
+      - family-names: Peraro
+        given-names: Tiziano
+    journal: "Journal of High Energy Physics"
+    volume: 2019
+    issue: 7
+    start: 31
+    year: 2019
+    doi: "10.1007/JHEP07(2019)031"
+    identifiers:
+      - type: other
+        value: "arXiv:1905.08019"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://github.com/peraro/finiteflow"
+    license: MIT
+  - type: article
+    title: "Integral reduction with Kira 2.0 and finite field methods"
+    authors:
+      - family-names: Klappert
+        given-names: Jonas
+      - family-names: Lange
+        given-names: Fabian
+      - family-names: Maierhöfer
+        given-names: Philipp
+      - family-names: Usovitsch
+        given-names: Johann
+    journal: "Computer Physics Communications"
+    volume: 266
+    start: 108024
+    year: 2021
+    doi: "10.1016/j.cpc.2021.108024"
+    identifiers:
+      - type: other
+        value: "arXiv:2008.06494"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.com/kira-pyred/kira"
+    license: GPL-3.0
+  - type: article
+    title: "Kira 3: integral reduction with efficient seeding and optimized equation selection"
+    authors:
+      - family-names: Lange
+        given-names: Fabian
+      - family-names: Usovitsch
+        given-names: Johann
+      - family-names: Wu
+        given-names: Zihao
+    journal: "Computer Physics Communications"
+    volume: 322
+    start: 109999
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2505.20197"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.com/kira-pyred/kira"
+    license: GPL-3.0
+  - type: software
+    title: "Fermat: A Computer Algebra System for Polynomial and Matrix Computation"
+    authors:
+      - family-names: Lewis
+        given-names: Robert H.
+    url: "http://home.bway.net/lewis/"
+    notes: "Proprietary / freeware with organizational restrictions (v6.21 source snapshot under GNU GPL)."
+  - type: article
+    title: "FIRE 6.5: Feynman Integral Reduction with Modular Arithmetic"
+    authors:
+      - family-names: Smirnov
+        given-names: Alexander V.
+      - family-names: Zeng
+        given-names: Mao
+    journal: "Computer Physics Communications"
+    volume: 302
+    start: 109261
+    year: 2024
+    doi: "10.1016/j.cpc.2024.109261"
+    identifiers:
+      - type: other
+        value: "arXiv:2311.02370"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.srcc.msu.ru/feynmanintegrals/fire"
+    license: GPL-2.0
+  - type: article
+    title: "FIRE 7: Automatic Reduction with Modular Approach"
+    authors:
+      - family-names: Smirnov
+        given-names: Alexander V.
+      - family-names: Zeng
+        given-names: Mao
+    year: 2025
+    identifiers:
+      - type: other
+        value: "arXiv:2510.07150"
+        description: "arXiv preprint (hep-ph)"
+    repository-code: "https://gitlab.srcc.msu.ru/feynmanintegrals/fire"
+    license: GPL-2.0
+  - type: article
+    title: "LiteRed 1.4: a powerful tool for reduction of multiloop integrals"
+    authors:
+      - family-names: Lee
+        given-names: Roman N.
+    journal: "Journal of Physics: Conference Series"
+    volume: 523
+    start: "012059"
+    year: 2014
+    doi: "10.1088/1742-6596/523/1/012059"
+    identifiers:
+      - type: other
+        value: "arXiv:1310.1145"
+        description: "arXiv preprint (hep-ph)"
+    url: "https://www.inp.nsk.su/~lee/programs/LiteRed/"
+    license: GPL-2.0
+  - type: article
+    title: "Computing convex hulls and counting integer points with polymake"
+    authors:
+      - family-names: Assarf
+        given-names: Benjamin
+      - family-names: Gawrilow
+        given-names: Ewgenij
+      - family-names: Herr
+        given-names: Katrin
+      - family-names: Joswig
+        given-names: Michael
+      - family-names: Lorenz
+        given-names: Benjamin
+      - family-names: Paffenholz
+        given-names: Andreas
+      - family-names: Rehn
+        given-names: Thomas
+    journal: "Mathematical Programming Computation"
+    volume: 9
+    issue: 1
+    start: 1
+    end: 38
+    year: 2017
+    doi: "10.1007/s12532-016-0104-z"
+    url: "https://polymake.org"
+    license: GPL-2.0-or-later
+  - type: article
+    title: "Solving secular and polynomial equations: A multiprecision algorithm"
+    authors:
+      - family-names: Bini
+        given-names: Dario A.
+      - family-names: Robol
+        given-names: Leonardo
+    journal: "Journal of Computational and Applied Mathematics"
+    volume: 272
+    start: 276
+    end: 292
+    year: 2014
+    doi: "10.1016/j.cam.2013.04.037"
+    repository-code: "https://github.com/robol/MPSolve"
+    license: GPL-3.0
+  - type: software
+    title: "FLINT: Fast Library for Number Theory"
+    authors:
+      - name: "The FLINT team"
+    url: "https://flintlib.org"
+    repository-code: "https://github.com/flintlib/flint"
+    license: LGPL-3.0-or-later
+  - type: article
+    title: "Introduction to the GiNaC framework for symbolic computation within the C++ programming language"
+    authors:
+      - family-names: Bauer
+        given-names: Christian W.
+      - family-names: Frink
+        given-names: Alexander
+      - family-names: Kreckel
+        given-names: Richard
+    journal: "Journal of Symbolic Computation"
+    volume: 33
+    issue: 1
+    start: 1
+    end: 12
+    year: 2002
+    doi: "10.1006/jsco.2001.0494"
+    identifiers:
+      - type: other
+        value: "arXiv:cs/0004015"
+        description: "arXiv preprint (cs.SC)"
+    url: "https://www.ginac.de"
+    license: GPL-2.0-or-later

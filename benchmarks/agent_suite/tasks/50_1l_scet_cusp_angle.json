@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "task_id": "50_1l_scet_cusp_angle",
+  "title": "One-Loop Timelike Cusp-Angle Integral at cosh(theta) = 5/4 (eps^-1 .. eps^1)",
+  "category": "feynman_integral_scet",
+  "loop_orders": [
+    1
+  ],
+  "difficulty": "standard",
+  "prompt_file": "50_1l_scet_cusp_angle.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Soft-Collinear / Heavy-Quark Effective Theory (one massless quadratic line and two timelike linear Wilson lines)",
+    "family_id": "scet_1l_cusp",
+    "loops": [
+      "k"
+    ],
+    "external_vectors": [
+      "v1",
+      "v2"
+    ],
+    "propagators_wl": [
+      "k^2 + I*0",
+      "v1*k + omega1 + I*0",
+      "v2*k + omega2 + I*0"
+    ],
+    "propagator_types": [
+      "quadratic",
+      "linear",
+      "linear"
+    ],
+    "target_integral": {
+      "name": "I_cusp",
+      "indices": [
+        1,
+        1,
+        1
+      ]
+    },
+    "kinematics_general": [
+      "v1^2 = 1",
+      "v2^2 = 1",
+      "v1^0 > 0",
+      "v2^0 > 0",
+      "v1.v2 = cosh(theta)"
+    ],
+    "kinematic_point": {
+      "v1.v2": "5/4",
+      "omega1": "-1/2",
+      "omega2": "-1/2"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1
+    ],
+    "loop_measure": "exp(EulerGamma*eps) / (I * Pi^(d/2))",
+    "integral_definition": "I_cusp(a1,a2,a3) = int [exp(EulerGamma*eps) d^d k / (I * Pi^(d/2))] / (D1^a1 D2^a2 D3^a3)"
+  },
+  "requested_observables": [
+    {
+      "id": "scet_1l_cusp_eps_m1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the Laurent expansion of I_cusp(1,1,1) at v1^2 = v2^2 = 1, v1.v2 = 5/4, omega1 = omega2 = -1/2."
+    },
+    {
+      "id": "scet_1l_cusp_eps_0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the Laurent expansion of I_cusp(1,1,1) at v1^2 = v2^2 = 1, v1.v2 = 5/4, omega1 = omega2 = -1/2."
+    },
+    {
+      "id": "scet_1l_cusp_eps_p1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(1) in the Laurent expansion of I_cusp(1,1,1) at v1^2 = v2^2 = 1, v1.v2 = 5/4, omega1 = omega2 = -1/2."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": [
+      "wolfram",
+      "amflow",
+      "subtropica"
+    ]
+  }
+}

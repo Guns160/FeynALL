@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0",
+  "task_id": "06_qcd_beta_1loop_2loop",
+  "title": "QCD Beta Function at 1-Loop and 2-Loop in MSbar",
+  "category": "qcd_renormalization_2loop",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "06_qcd_beta_1loop_2loop.md",
+  "model_files": [
+    "models/qcd_massless_nf.fr"
+  ],
+  "physics_spec": {
+    "theory": "SU(N_c) Quantum Chromodynamics with n_f massless Dirac quark flavors",
+    "coupling_expansion_parameter": "a_s(mu) = alpha_s(mu) / pi = g_s(mu)^2 / (4 * pi^2) in the MSbar scheme",
+    "beta_function_definition": "mu^2 * d a_s(mu) / d mu^2 = -beta_0 * a_s(mu)^2 - beta_1 * a_s(mu)^3 + O(a_s^4)",
+    "color_decomposition_beta0": "beta_0 = C_A * beta0_CA + T_F * n_f * beta0_TFnf",
+    "color_decomposition_beta1": "beta_1 = C_A^2 * beta1_CA2 + C_A * T_F * n_f * beta1_CATFnf + C_F * T_F * n_f * beta1_CFTFnf"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "MSbar",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3",
+      "C_A": 3,
+      "T_F": "1/2"
+    },
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "beta0_CA",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_A in the 1-loop QCD beta-function coefficient beta_0 = C_A * beta0_CA + T_F * n_f * beta0_TFnf."
+    },
+    {
+      "id": "beta0_TFnf",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of T_F * n_f in the 1-loop QCD beta-function coefficient beta_0."
+    },
+    {
+      "id": "beta1_CA2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_A^2 in the 2-loop QCD beta-function coefficient beta_1 = C_A^2 * beta1_CA2 + C_A * T_F * n_f * beta1_CATFnf + C_F * T_F * n_f * beta1_CFTFnf."
+    },
+    {
+      "id": "beta1_CATFnf",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_A * T_F * n_f in the 2-loop QCD beta-function coefficient beta_1."
+    },
+    {
+      "id": "beta1_CFTFnf",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F * T_F * n_f in the 2-loop QCD beta-function coefficient beta_1."
+    },
+    {
+      "id": "beta0_su3_nf0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Total 1-loop beta_0 evaluated for SU(3) color with n_f = 0."
+    },
+    {
+      "id": "beta0_su3_nf3",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Total 1-loop beta_0 evaluated for SU(3) color with n_f = 3."
+    },
+    {
+      "id": "beta0_su3_nf5",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Total 1-loop beta_0 evaluated for SU(3) color with n_f = 5."
+    },
+    {
+      "id": "beta1_su3_nf0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop beta_1 evaluated for SU(3) color with n_f = 0."
+    },
+    {
+      "id": "beta1_su3_nf3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop beta_1 evaluated for SU(3) color with n_f = 3."
+    },
+    {
+      "id": "beta1_su3_nf5",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop beta_1 evaluated for SU(3) color with n_f = 5."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": false,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc"]
+  }
+}

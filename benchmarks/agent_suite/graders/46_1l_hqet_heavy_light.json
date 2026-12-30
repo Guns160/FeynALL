@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0",
+  "task_id": "46_1l_hqet_heavy_light",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "D. J. Broadhurst",
+        "A. G. Grozin"
+      ],
+      "title": "Two-loop renormalization of the effective field theory of a static quark",
+      "journal": "Phys. Lett. B 267 (1991) 105-110",
+      "year": 1991,
+      "arxiv": "hep-ph/9908362",
+      "doi": "10.1016/0370-2693(91)90532-U",
+      "equation_ref": "One- and two-loop HQET heavy-light propagator integrals and recurrence relations"
+    },
+    {
+      "authors": [
+        "A. G. Grozin"
+      ],
+      "title": "Lectures on perturbative HQET 1",
+      "journal": "Karlsruhe Report TTP00-19 (2000)",
+      "year": 2000,
+      "arxiv": "hep-ph/0008300",
+      "equation_ref": "Section 3: One- and two-loop HQET propagator integrals"
+    },
+    {
+      "authors": [
+        "A. G. Grozin"
+      ],
+      "title": "Lectures on multiloop calculations",
+      "journal": "Int. J. Mod. Phys. A 19 (2004) 473-520",
+      "year": 2004,
+      "arxiv": "hep-ph/0307297",
+      "doi": "10.1142/S0217751X04016775",
+      "equation_ref": "Section 3: HQET propagator diagrams and IBP relations"
+    }
+  ],
+  "observables": {
+    "hqet_1l_hl_eps_m1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "-1",
+      "reference_wolfram": "-1",
+      "reference_numeric": {
+        "re": "-1.0",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "hqet_1l_hl_eps_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-2",
+      "reference_wolfram": "-2",
+      "reference_numeric": {
+        "re": "-2.0",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "hqet_1l_hl_eps_p1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "-4 - 5*pi**2/12",
+      "reference_wolfram": "-4 - 5*Pi^2/12",
+      "reference_numeric": {
+        "re": "-8.11233516712056609118103791661506297304737",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "hqet_1l_hl_eps_p2": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 2,
+      "reference_symbolic": "-8 - 5*pi**2/6 + 7*zeta(3)/3",
+      "reference_wolfram": "-8 - 5*Pi^2/6 + 7*Zeta[3]/3",
+      "reference_numeric": {
+        "re": "-13.4198708935354121830960201230367426343098",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-8.112335",
+    "-13.419870",
+    "-5*pi**2/12",
+    "7*zeta(3)/3",
+    "hep-ph/9908362",
+    "hep-ph/0008300",
+    "hep-ph/0307297"
+  ],
+  "notes": "Exact all-orders result: 2 * exp(EulerGamma*eps) * (-2*omega)^(1-2*eps) * Gamma(1-eps) * Gamma(-1+2*eps). At omega = -1/2 (-2*omega = 1), equals -1/(eps*(1-2*eps)) * exp(EulerGamma*eps) * Gamma(1-eps) * Gamma(1+2*eps). Note: 1/((k^2+i0)(v.k+omega+i0)) = 2/((-k^2-i0)(-2v.k-2*omega-i0)). Verified via direct Euclidean momentum integration and Cauchy contour to 70 digits."
+}

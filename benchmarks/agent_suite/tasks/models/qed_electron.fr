@@ -1,0 +1,68 @@
+(* ============================================================================
+   FeynRules Model: qed_electron.fr
+   Input specification ONLY (zero reference answers).
+   Single-flavor Quantum Electrodynamics (electron + photon) for 1- and 2-loop
+   anomalous magnetic moment calculations.
+   ============================================================================ *)
+
+M$ModelName = "QEDElectron";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+M$GaugeGroups = {
+  U1EM == {
+    Abelian          -> True,
+    CouplingConstant -> ee,
+    GaugeBoson       -> A,
+    Charge           -> Q
+  }
+};
+
+M$Parameters = {
+  ee == {
+    ParameterType    -> External,
+    Value            -> 0.30282212,
+    InteractionOrder -> {QED, 1},
+    TeX              -> e,
+    Description      -> "Electromagnetic coupling constant"
+  },
+  me == {
+    ParameterType -> External,
+    Value         -> 0.000511,
+    TeX           -> Subscript[m, e],
+    Description   -> "Electron on-shell pole mass"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> el,
+    SelfConjugate   -> False,
+    Mass            -> {me, 0.000511},
+    Width           -> 0,
+    QuantumNumbers  -> {Q -> -1},
+    PropagatorLabel -> "e",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  V[1] == {
+    ClassName       -> A,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    PropagatorLabel -> "gamma",
+    PropagatorType  -> Sine,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge := -1/4 FS[A, mu, nu] FS[A, mu, nu];
+LFerm  := I elbar.Ga[mu].DC[el, mu] - me elbar.el;
+
+LTotal := LGauge + LFerm;

@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0",
+  "task_id": "50_1l_scet_cusp_angle",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "G. P. Korchemsky",
+        "A. V. Radyushkin"
+      ],
+      "title": "Renormalization of the Wilson loops beyond the leading order",
+      "journal": "Nucl. Phys. B 283 (1987) 342-364",
+      "year": 1987,
+      "doi": "10.1016/0550-3213(87)90277-X",
+      "equation_ref": "One-loop cusp-angle integral between two timelike Wilson lines"
+    },
+    {
+      "authors": [
+        "A. Grozin",
+        "J. M. Henn",
+        "G. P. Korchemsky",
+        "P. Marquard"
+      ],
+      "title": "The three-loop cusp anomalous dimension in QCD and its supersymmetric extensions",
+      "journal": "JHEP 01 (2016) 140",
+      "year": 2016,
+      "arxiv": "1510.07803",
+      "doi": "10.1007/JHEP01(2016)140",
+      "equation_ref": "One-loop timelike-timelike cusp integral in x = exp(-theta) parametrization"
+    }
+  ],
+  "observables": {
+    "scet_1l_cusp_eps_m1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "-8/3*log(2)",
+      "reference_wolfram": "-8/3*Log[2]",
+      "reference_numeric": {
+        "re": "-1.84839248149318749177928565722180418153467",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "scet_1l_cusp_eps_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-16/3*Li2(1/3) + 4/9*pi**2 - 8/3*log(3)**2 + 4/3*log(2)**2",
+      "reference_wolfram": "-16/3*PolyLog[2, 1/3] + 4/9*Pi^2 - 8/3*Log[3]^2 + 4/3*Log[2]^2",
+      "reference_numeric": {
+        "re": "-0.14457292522501814472348077164942337636897",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "scet_1l_cusp_eps_p1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "-16/3*Li3(2/3) + 16/3*Li3(1/3) - 2/3*log(2)*pi**2 - 8/3*log(2)*log(3)**2 + 8/3*log(2)**2*log(3) - 4/9*log(2)**3",
+      "reference_wolfram": "-16/3*PolyLog[3, 2/3] + 16/3*PolyLog[3, 1/3] - 2/3*Log[2]*Pi^2 - 8/3*Log[2]*Log[3]^2 + 8/3*Log[2]^2*Log[3] - 4/9*Log[2]^3",
+      "reference_numeric": {
+        "re": "-7.60800926941324548794964339555201158538204",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-1.848392",
+    "-0.144572",
+    "-7.608009",
+    "-8/3*log(2)",
+    "-16/3*Li2(1/3)",
+    "-16/3*Li3(2/3)",
+    "1510.07803",
+    "90277-X"
+  ],
+  "notes": "Exact integral representation at omega1 = omega2 = -1/2, v1.v2 = cosh(theta) = (x + 1/x)/2: I_cusp(1,1,1) = -4 * exp(EulerGamma*eps) * Gamma(2*eps) * Gamma(1-eps) * int_0^1 [y^2 + (1-y)^2 + 2*y*(1-y)*cosh(theta)]^(eps - 1) dy. At x = 1/2 (cosh(theta) = 5/4), the quadratic is (1+y)*(2-y)/2 = (9/2)*u*(1-u) with u = (1+y)/3 in [1/3, 2/3]. Leading pole is -2 * theta / sinh(theta) = -8/3 * log(2). All three orders verified analytically and numerically to 1e-80."
+}

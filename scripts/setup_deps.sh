@@ -185,7 +185,7 @@ brew_safe_install() {
   if brew list --formula "${pkg}" >/dev/null 2>&1; then
     return 0
   fi
-  if ! brew info --formula "${pkg}" >/dev/null 2>&1; then
+  if ! HOMEBREW_NO_AUTO_UPDATE=1 brew info --formula "${pkg}" >/dev/null 2>&1; then
     record_skip "Homebrew formula '${pkg}' is unavailable in configured taps"
     return 1
   fi
@@ -220,7 +220,11 @@ find_wolframscript() {
       fi
     done
   fi
-  for cand in /usr/local/bin/wolframscript /usr/local/Wolfram/Wolfram/*/Executables/wolframscript /usr/local/Wolfram/Mathematica/*/Executables/wolframscript; do
+  for cand in \
+    /usr/local/bin/wolframscript \
+    /usr/local/Wolfram/Wolfram/*/Executables/wolframscript \
+    /usr/local/Wolfram/Mathematica/*/Executables/wolframscript \
+    /usr/local/Wolfram/WolframEngine/*/Executables/wolframscript; do
     if [[ -x "${cand}" ]]; then
       echo "${cand}"
       return 0
@@ -242,6 +246,7 @@ find_wolfram_include_dir() {
     "${HOME}/Applications/Mathematica.app/Contents/SystemFiles/IncludeFiles/C" \
     /usr/local/Wolfram/Wolfram/*/SystemFiles/IncludeFiles/C \
     /usr/local/Wolfram/Mathematica/*/SystemFiles/IncludeFiles/C \
+    /usr/local/Wolfram/WolframEngine/*/SystemFiles/IncludeFiles/C \
     /opt/Wolfram/WolframEngine/*/SystemFiles/IncludeFiles/C; do
     if [[ -f "${cand}/WolframLibrary.h" ]]; then
       echo "${cand}"
@@ -281,7 +286,12 @@ has_mimalloc() {
     [[ -f "${BREW_PREFIX}/include/mimalloc.h" ]] && return 0
     return 1
   fi
-  has_header mimalloc.h
+  has_header mimalloc.h && return 0
+  local mdir
+  for mdir in /usr/include/mimalloc* /usr/local/include/mimalloc*; do
+    [[ -f "${mdir}/mimalloc.h" ]] && return 0
+  done
+  return 1
 }
 
 has_macos_polymake_compiler() {
@@ -634,10 +644,14 @@ fi
 # 4b. MCP Server Python env
 if [[ "${NEED_MCP_SYNC}" -eq 1 ]]; then
   echo "==> Syncing feynall-mcp environment via uv..."
-  if uv sync --directory "${MCP_DIR}"; then
-    record_ok "feynall-mcp venv"
+  if has_cmd uv; then
+    if uv sync --directory "${MCP_DIR}"; then
+      record_ok "feynall-mcp venv"
+    else
+      record_fail "uv sync for feynall-mcp failed"
+    fi
   else
-    record_fail "uv sync for feynall-mcp failed"
+    record_skip "feynall-mcp venv (uv is unavailable after installation step)"
   fi
 fi
 
@@ -666,6 +680,9 @@ if [[ "${PKG_MGR}" == "apt" ]]; then
   fi
 elif [[ "${PKG_MGR}" == "brew" ]]; then
   # NOTE: polymake and mpsolve are NOT in Homebrew core (404) — handled separately below.
+  if [[ "${NEED_CXX}" -eq 1 ]]; then
+    record_skip "C++17 compiler (install Xcode Command Line Tools via 'xcode-select --install')"
+  fi
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja)
   [[ "${NEED_PKGCONF}" -eq 1 ]] && SYS_PKGS+=(pkgconf)
   [[ "${NEED_LIBOMP}" -eq 1 ]] && SYS_PKGS+=(libomp)
@@ -681,9 +698,11 @@ elif [[ "${PKG_MGR}" == "brew" ]]; then
     has_cmd automake || SYS_PKGS+=(automake)
     has_cmd glibtoolize || has_cmd libtoolize || SYS_PKGS+=(libtool)
   fi
-  for pkg in "${SYS_PKGS[@]}"; do
-    brew_safe_install "${pkg}" || true
-  done
+  if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
+    for pkg in "${SYS_PKGS[@]}"; do
+      brew_safe_install "${pkg}" || true
+    done
+  fi
 elif [[ "${PKG_MGR}" == "dnf" ]]; then
   [[ "${NEED_CXX}" -eq 1 ]] && SYS_PKGS+=(gcc-c++ make)
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja-build)
@@ -733,29 +752,32 @@ fi
 # 4c-2. macOS MPSolve source build fallback (robol/MPSolve -> ~/.local/bin/mpsolve)
 build_mpsolve_macos() {
   local mp_src="${SRC_BASE}/MPSolve-${MPSOLVE_TAG}"
-  mkdir -p "${SRC_BASE}" "${HOME}/.local/bin" "${HOME}/.feynall/bin"
+  mkdir -p "${SRC_BASE}" "${HOME}/.local/bin" "${HOME}/.feynall/bin" || return 1
   if [[ ! -d "${mp_src}" ]]; then
     echo "==> Cloning robol/MPSolve (${MPSOLVE_TAG}) -> ${mp_src}..."
-    git clone --depth 1 --branch "${MPSOLVE_TAG}" "${MPSOLVE_REPO}" "${mp_src}"
+    git clone --depth 1 --branch "${MPSOLVE_TAG}" "${MPSOLVE_REPO}" "${mp_src}" || return 1
   fi
-  pushd "${mp_src}" >/dev/null
-  if [[ ! -x ./configure ]]; then
-    if [[ -x ./autogen.sh ]]; then
-      ./autogen.sh
-    else
-      autoreconf -fi
+  (
+    cd "${mp_src}" || exit 1
+    if [[ ! -x ./configure ]]; then
+      if [[ -x ./autogen.sh ]]; then
+        ./autogen.sh || exit 1
+      else
+        autoreconf -fi || exit 1
+      fi
     fi
-  fi
-  # MPSolve configure.ac honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
-  CPPFLAGS="-I${BREW_PREFIX}/include" \
-  LDFLAGS="-L${BREW_PREFIX}/lib" \
-  GMP_CFLAGS="-I${BREW_PREFIX}/include" \
-  GMP_LDFLAGS="-L${BREW_PREFIX}/lib" \
-  ./configure --prefix="${HOME}/.local" --disable-matlab --disable-octave --disable-examples --disable-ui
-  make -j "${NCPU}"
-  make install
-  popd >/dev/null
-  ln -sf "${HOME}/.local/bin/mpsolve" "${HOME}/.feynall/bin/mpsolve"
+    # MPSolve configure.ac honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
+    CPPFLAGS="-I${BREW_PREFIX}/include" \
+    LDFLAGS="-L${BREW_PREFIX}/lib" \
+    GMP_CFLAGS="-I${BREW_PREFIX}/include" \
+    GMP_LDFLAGS="-L${BREW_PREFIX}/lib" \
+    ./configure --prefix="${HOME}/.local" --disable-matlab --disable-octave --disable-examples --disable-ui || exit 1
+    make -j "${NCPU}" || exit 1
+    make install || exit 1
+  ) || return 1
+  [[ -x "${HOME}/.local/bin/mpsolve" ]] || return 1
+  ln -sf "${HOME}/.local/bin/mpsolve" "${HOME}/.feynall/bin/mpsolve" || return 1
+  export PATH="${HOME}/.feynall/bin:${HOME}/.local/bin:${PATH}"
   if [[ "${KEEP_BUILD}" -ne 1 ]]; then
     rm -rf "${mp_src}"
   fi
@@ -797,8 +819,16 @@ build_hyperflint() {
   local targets=(hyperflint-cli)
 
   if [[ "${OS_RAW}" == "Darwin" ]]; then
-    local libomp_prefix
+    local libomp_prefix mimalloc_prefix prefix_paths gmp_static mpfr_static
     libomp_prefix="$(brew --prefix libomp 2>/dev/null || echo "${BREW_PREFIX}/opt/libomp")"
+    mimalloc_prefix="$(brew --prefix mimalloc 2>/dev/null || echo "${BREW_PREFIX}/opt/mimalloc")"
+    prefix_paths="${BREW_PREFIX}"
+    if [[ -n "${mimalloc_prefix}" && -d "${mimalloc_prefix}" && "${mimalloc_prefix}" != "${BREW_PREFIX}" ]]; then
+      prefix_paths="${mimalloc_prefix};${prefix_paths}"
+    fi
+    if [[ -n "${prefix_paths}" ]]; then
+      cmake_args+=("-DCMAKE_PREFIX_PATH=${prefix_paths}")
+    fi
     if [[ -f "${libomp_prefix}/include/omp.h" && -f "${libomp_prefix}/lib/libomp.dylib" ]]; then
       cmake_args+=(
         "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp -I${libomp_prefix}/include"
@@ -821,39 +851,60 @@ build_hyperflint() {
           break
         fi
       done
-      if [[ -z "${static_flint}" && -x "${hf_dir}/scripts/build_static_flint.sh" ]]; then
+      if [[ -z "${static_flint}" && -f "${hf_dir}/scripts/build_static_flint.sh" ]]; then
         echo "==> Building static libflint.a for HyperFLINT LibraryLink (${flint_arch_dir})..."
         if bash "${hf_dir}/scripts/build_static_flint.sh" "${flint_arch_dir}" "${BREW_PREFIX}"; then
-          static_flint="${flint_arch_dir}/lib/libflint.a"
+          if [[ -f "${flint_arch_dir}/lib/libflint.a" ]]; then
+            static_flint="${flint_arch_dir}/lib/libflint.a"
+          elif [[ -f "${flint_arch_dir}/libflint.a" ]]; then
+            static_flint="${flint_arch_dir}/libflint.a"
+          fi
         else
           echo "WARNING: static FLINT build failed; building HyperFLINT CLI without LibraryLink static deps." >&2
-          cmake_args+=("-DHF_LIBRARYLINK=OFF")
         fi
       fi
       if [[ -n "${static_flint}" && -f "${static_flint}" ]]; then
+        gmp_static="${BREW_PREFIX}/lib/libgmp.a"
+        [[ -f "${gmp_static}" ]] || gmp_static="$(brew --prefix gmp 2>/dev/null || echo "${BREW_PREFIX}/opt/gmp")/lib/libgmp.a"
+        mpfr_static="${BREW_PREFIX}/lib/libmpfr.a"
+        [[ -f "${mpfr_static}" ]] || mpfr_static="$(brew --prefix mpfr 2>/dev/null || echo "${BREW_PREFIX}/opt/mpfr")/lib/libmpfr.a"
         cmake_args+=(
           "-DHF_FLINT_STATIC_ARCHIVE=${static_flint}"
-          "-DHF_GMP_STATIC_ARCHIVE=${BREW_PREFIX}/lib/libgmp.a"
-          "-DHF_MPFR_STATIC_ARCHIVE=${BREW_PREFIX}/lib/libmpfr.a"
+          "-DHF_GMP_STATIC_ARCHIVE=${gmp_static}"
+          "-DHF_MPFR_STATIC_ARCHIVE=${mpfr_static}"
         )
         targets+=(hyperflint_librarylink)
+      else
+        echo "WARNING: static libflint.a not found; disabling LibraryLink target and building hyperflint-cli only." >&2
+        cmake_args+=("-DHF_LIBRARYLINK=OFF")
       fi
+    else
+      cmake_args+=("-DHF_LIBRARYLINK=OFF")
     fi
   elif [[ -n "${WOLFRAM_INC}" ]]; then
     cmake_args+=("-DWOLFRAM_LIBRARY_INCLUDE_DIR=${WOLFRAM_INC}" "-DHF_LIBRARYLINK_STATIC_DEPS=OFF")
     targets+=(hyperflint_librarylink)
   fi
 
-  cmake "${cmake_args[@]}"
-  cmake --build "${hf_build}" --target "${targets[@]}" -j "${NCPU}"
+  cmake "${cmake_args[@]}" || return 1
+  cmake --build "${hf_build}" --target "${targets[@]}" -j "${NCPU}" || return 1
 
-  mkdir -p "${hf_dir}/bin" "${HOME}/.feynall/bin"
+  if [[ "${OS_RAW}" == "Darwin" && -f "${hf_build}/libhyperflint_librarylink.dylib" && -f "${hf_dir}/scripts/build_librarylink_dylib.sh" ]]; then
+    echo "==> Verifying macOS HyperFLINT LibraryLink ABI/OpenMP symbol gate..."
+    bash "${hf_dir}/scripts/build_librarylink_dylib.sh" --gate-only "${hf_build}/libhyperflint_librarylink.dylib" || return 1
+  fi
+
+  mkdir -p "${hf_dir}/bin" "${HOME}/.feynall/bin" || return 1
+  local built_cli=""
   if [[ -x "${hf_build}/hyperflint" ]]; then
-    cp "${hf_build}/hyperflint" "${hf_dir}/bin/hyperflint"
-    ln -sf "${hf_dir}/bin/hyperflint" "${HOME}/.feynall/bin/hyperflint"
+    built_cli="${hf_build}/hyperflint"
+  elif [[ -x "${hf_build}/hyperflint-cli" ]]; then
+    built_cli="${hf_build}/hyperflint-cli"
   else
     return 1
   fi
+  cp "${built_cli}" "${hf_dir}/bin/hyperflint" || return 1
+  ln -sf "${hf_dir}/bin/hyperflint" "${HOME}/.feynall/bin/hyperflint" || return 1
 
   # Keep final binary + LibraryLink dylib in build-release/ (auto-discovered by SubTropica.wl),
   # removing only large intermediate object trees unless --keep-build is set.
@@ -863,12 +914,16 @@ build_hyperflint() {
   fi
 }
 
-if [[ "${NEED_HYPERFLINT_BUILD}" -eq 1 && -d "${ST_DIR}/HyperFLINT" ]]; then
-  echo "==> Building HyperFLINT C++17 analytic engine (${NCPU} threads)..."
-  if build_hyperflint; then
-    record_ok "HyperFLINT (${ST_DIR}/HyperFLINT/build-release/hyperflint)"
+if [[ "${NEED_HYPERFLINT_BUILD}" -eq 1 ]]; then
+  if [[ -d "${ST_DIR}/HyperFLINT" ]]; then
+    echo "==> Building HyperFLINT C++17 analytic engine (${NCPU} threads)..."
+    if build_hyperflint; then
+      record_ok "HyperFLINT (${ST_DIR}/HyperFLINT/build-release/hyperflint)"
+    else
+      record_fail "HyperFLINT C++17 build failed"
+    fi
   else
-    record_fail "HyperFLINT C++17 build failed"
+    record_skip "HyperFLINT build (${ST_DIR}/HyperFLINT directory not present)"
   fi
 fi
 
@@ -895,8 +950,9 @@ fi
 build_amflow_desolver() {
   local ds_dir="${AMF_DIR}/diffeq_solver"
   if [[ "${OS_RAW}" == "Darwin" ]]; then
-    local libomp_prefix mpsolve_bin cxx_cmd ldflags_cmd
+    local libomp_prefix mimalloc_prefix mpsolve_bin cxx_cmd ldflags_cmd
     libomp_prefix="$(brew --prefix libomp 2>/dev/null || echo "${BREW_PREFIX}/opt/libomp")"
+    mimalloc_prefix="$(brew --prefix mimalloc 2>/dev/null || echo "${BREW_PREFIX}/opt/mimalloc")"
     mpsolve_bin="$(command -v mpsolve 2>/dev/null || echo "${HOME}/.local/bin/mpsolve")"
     [[ -x "${mpsolve_bin}" ]] || mpsolve_bin=""
 
@@ -909,6 +965,8 @@ build_amflow_desolver() {
     fi
     if [[ -f "${BREW_PREFIX}/lib/libmimalloc.dylib" ]]; then
       ldflags_cmd="-L${BREW_PREFIX}/lib -lmimalloc ${ldflags_cmd}"
+    elif [[ -n "${mimalloc_prefix}" && -f "${mimalloc_prefix}/lib/libmimalloc.dylib" ]]; then
+      ldflags_cmd="-L${mimalloc_prefix}/lib -lmimalloc -Wl,-rpath,${mimalloc_prefix}/lib ${ldflags_cmd}"
     fi
 
     # Works identically for both Guns160/AMFlow and upstream AMFlow (bypasses -fopenmp on Apple Clang
@@ -927,30 +985,35 @@ build_amflow_desolver() {
       AMFLOW_YAML_CPP_LIB="${BREW_PREFIX}/lib" \
       AMFLOW_BOOST_INCLUDE="${BREW_PREFIX}/include" \
       MPSOLVE="${mpsolve_bin}" \
-      DESOLVER_LDFLAGS="${ldflags_cmd}"
+      DESOLVER_LDFLAGS="${ldflags_cmd}" || return 1
   else
-    make -C "${ds_dir}" desolver OPENMP=yes -j "${NCPU}"
+    make -C "${ds_dir}" desolver OPENMP=yes -j "${NCPU}" || return 1
   fi
 
-  mkdir -p "${HOME}/.feynall/bin"
-  ln -sf "${ds_dir}/desolver" "${HOME}/.feynall/bin/desolver"
+  [[ -x "${ds_dir}/desolver" ]] || return 1
+  mkdir -p "${HOME}/.feynall/bin" || return 1
+  ln -sf "${ds_dir}/desolver" "${HOME}/.feynall/bin/desolver" || return 1
   if [[ "${KEEP_BUILD}" -ne 1 ]]; then
     rm -rf "${ds_dir}/obj"
   fi
 }
 
-if [[ "${NEED_DESOLVER_BUILD}" -eq 1 && -d "${AMF_DIR}/diffeq_solver" ]]; then
-  echo "==> Building AMFlow 2.0 C++ desolver (${NCPU} threads)..."
-  if build_amflow_desolver; then
-    record_ok "AMFlow desolver (${AMF_DIR}/diffeq_solver/desolver)"
+if [[ "${NEED_DESOLVER_BUILD}" -eq 1 ]]; then
+  if [[ -d "${AMF_DIR}/diffeq_solver" ]]; then
+    echo "==> Building AMFlow 2.0 C++ desolver (${NCPU} threads)..."
+    if build_amflow_desolver; then
+      record_ok "AMFlow desolver (${AMF_DIR}/diffeq_solver/desolver)"
+    else
+      record_fail "AMFlow desolver build failed"
+    fi
   else
-    record_fail "AMFlow desolver build failed"
+    record_skip "AMFlow desolver build (${AMF_DIR}/diffeq_solver directory not present)"
   fi
 fi
 
 # 4f. macOS polymake handling (never abort the rest of the installer!)
 if [[ "${NEED_POLYMAKE}" -eq 1 && "${OS_RAW}" == "Darwin" ]] && ! has_cmd polymake; then
-  if [[ "${DARWIN_MAJOR}" -lt 25 && "${BUILD_POLYMAKE}" -ne 1 ]]; then
+  if [[ "${PKG_MGR}" == "brew" && "${DARWIN_MAJOR}" -lt 25 && "${BUILD_POLYMAKE}" -ne 1 ]]; then
     echo "==> Trying apaffenholz/polymake Homebrew tap (macOS <= 15)..."
     if HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install apaffenholz/polymake/polymake; then
       record_ok "polymake (apaffenholz/polymake tap)"

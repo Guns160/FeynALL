@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0",
+  "task_id": "25_2l_onshell_master_f11111",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "J. Fleischer",
+        "M. Yu. Kalmykov",
+        "A. V. Kotikov"
+      ],
+      "title": "Two-loop self-energy master integrals on shell",
+      "journal": "Phys. Lett. B 462 (1999) 169-177",
+      "year": 1999,
+      "arxiv": "hep-ph/9905249",
+      "doi": "10.1016/S0370-2693(99)00892-8",
+      "equation_ref": "On-shell two-loop integral F(1,1,1,1,1) with mass pattern (m,m,0,0,0)"
+    },
+    {
+      "authors": [
+        "M. Yu. Kalmykov",
+        "O. Veretin"
+      ],
+      "title": "Single-scale diagrams and multiple binomial sums",
+      "journal": "Phys. Lett. B 483 (2000) 315-323",
+      "year": 2000,
+      "arxiv": "hep-th/0004010",
+      "doi": "10.1016/S0370-2693(00)00574-8",
+      "equation_ref": "Higher-order epsilon-expansion of on-shell two-loop diagrams"
+    },
+    {
+      "authors": [
+        "D. J. Broadhurst",
+        "J. Fleischer",
+        "O. V. Tarasov"
+      ],
+      "title": "Two-loop two-point functions with masses: asymptotic expansions and Taylor series, in any dimension",
+      "journal": "Z. Phys. C 60 (1993) 287-302",
+      "year": 1993,
+      "arxiv": "hep-ph/9304303",
+      "doi": "10.1007/BF01474625",
+      "equation_ref": "On-shell two-loop self-energy reduction to Gamma-function master integrals"
+    }
+  ],
+  "observables": {
+    "f11111_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "pi**2/6",
+      "reference_wolfram": "Pi^2/6",
+      "reference_numeric": {
+        "re": "1.6449340668482264364724151666460251892189499",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "f11111_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "pi**2/3 + 2*zeta(3)",
+      "reference_wolfram": "Pi^2/3 + 2*Zeta[3]",
+      "reference_numeric": {
+        "re": "5.69398194001564144374430665631495035996787239",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "f11111_eps_1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "2*pi**2/3 + 4*zeta(3) + 37*pi**4/180",
+      "reference_wolfram": "(2*Pi^2)/3 + 4*Zeta[3] + (37*Pi^4)/180",
+      "reference_numeric": {
+        "re": "31.4109437036873394305346816986415069212686374",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "1.644934",
+    "5.693981",
+    "31.410943",
+    "pi**2/3 + 2*zeta(3)",
+    "Pi^2/3 + 2*Zeta[3]",
+    "37*pi**4/180"
+  ],
+  "notes": "Hidden curator note: exact IBP reduction at s=1 yields F(1,1,1,1,1) = exp(2*gE*eps)/(4*eps^3*(1-2*eps))*[Gamma(1+eps)*Gamma(1-eps)^2*Gamma(1+2*eps)*Gamma(1-4*eps)/(Gamma(1-2*eps)*Gamma(1-3*eps)) - Gamma(1+eps)^2]. Verified: eps^-4..eps^-2 vanish to 1e-77, eps^-1 = +pi^2/6 matches independent 2D polar Feynman-parameter integral to 20 digits, and eps=-0.25 matches direct d=4.5 Feynman-parameter MC (-7.3514 vs -7.2294 +/- 1.4047)."
+}

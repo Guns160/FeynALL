@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0",
+  "task_id": "01_rho_meson_ope",
+  "title": "Rho-Meson Vector Current OPE: Perturbative QCD (1-, 2-, 3-Loop) and Dimension-4 Condensates",
+  "category": "qcd_ope_multiloop",
+  "loop_orders": [1, 2, 3],
+  "difficulty": "frontier",
+  "prompt_file": "01_rho_meson_ope.md",
+  "model_files": [
+    "models/qcd_rho_vector.fr"
+  ],
+  "physics_spec": {
+    "theory": "SU(N_c) Quantum Chromodynamics with n_f massless light quark flavors (chiral limit for perturbative terms; O(m_q) chiral expansion for dimension-4 quark condensate)",
+    "current": "J_mu^(rho)(x) = (1/sqrt(2)) * (ubar(x) gamma_mu u(x) - dbar(x) gamma_mu d(x))",
+    "correlator": "Pi_{mu nu}(q) = i * int d^4x exp(i q.x) <0| T{ J_mu^(rho)(x) J_nu^(rho)(0) } |0> = (q_mu q_nu - q^2 g_{mu nu}) Pi_V(Q^2), with Q^2 = -q^2 > 0",
+    "adler_function": "D_V(Q^2) = -12*pi^2 * Q^2 * d/dQ^2 Pi_V^pert(Q^2) = N_c * [ d_0 + d_1 * a_s(Q^2) + d_2 * a_s(Q^2)^2 + O(a_s^3) ]",
+    "ope_expansion": "Pi_V(Q^2) = Pi_V^pert(Q^2) + C_{d4,qqbar} * m_q * <qbar q> / Q^4 + C_{d4,GG} * <(alpha_s/pi) G_{mu nu}^a G^{a mu nu}> / Q^4 + O(Q^{-6})",
+    "isospin_limit": "m_u = m_d = m_q and <ubar u> = <dbar d> = <qbar q>",
+    "coupling_expansion_parameter": "a_s(mu) = alpha_s(mu) / pi in MSbar scheme, evaluated at mu^2 = Q^2"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "MSbar",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3",
+      "C_A": 3,
+      "T_F": "1/2"
+    },
+    "color_decomposition_d2": "d_2 = C_F^2 * d2_CF2 + C_F * C_A * d2_CFCA + C_F * T_F * n_f * d2_CFTFnf",
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "pert_1loop_d0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Leading 1-loop (O(a_s^0)) normalized Adler function coefficient d_0 in D_V(Q^2) = N_c * [d_0 + d_1 a_s + d_2 a_s^2 + ...]."
+    },
+    {
+      "id": "pert_2loop_d1_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop (O(a_s^1)) Adler function coefficient d_1 = C_F * d1_CF."
+    },
+    {
+      "id": "pert_2loop_d1_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop (O(a_s^1)) Adler function coefficient d_1 evaluated for SU(3) color (C_F = 4/3)."
+    },
+    {
+      "id": "pert_3loop_d2_CF2",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Abelian C_F^2 color coefficient d2_CF2 in the 3-loop (O(a_s^2)) MSbar Adler function at mu^2 = Q^2."
+    },
+    {
+      "id": "pert_3loop_d2_CFCA",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Non-abelian C_F*C_A color coefficient d2_CFCA in the 3-loop (O(a_s^2)) MSbar Adler function at mu^2 = Q^2."
+    },
+    {
+      "id": "pert_3loop_d2_CFTFnf",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Fermion-loop C_F*T_F*n_f color coefficient d2_CFTFnf in the 3-loop (O(a_s^2)) MSbar Adler function at mu^2 = Q^2."
+    },
+    {
+      "id": "pert_3loop_d2_su3_nf0",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Total SU(3) (N_c=3) 3-loop Adler function coefficient d_2 at n_f = 0, mu^2 = Q^2."
+    },
+    {
+      "id": "pert_3loop_d2_su3_nf_slope",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Linear n_f slope (partial d_2 / partial n_f) of the SU(3) 3-loop Adler function coefficient at mu^2 = Q^2."
+    },
+    {
+      "id": "pert_3loop_d2_su3_nf3",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "Total SU(3) 3-loop Adler function coefficient d_2 for n_f = 3 light flavors (u, d, s) at mu^2 = Q^2."
+    },
+    {
+      "id": "ope_d4_quark_condensate",
+      "loop_order": 1,
+      "ope_dimension": 4,
+      "description": "Leading-order (O(a_s^0)) dimension-4 Wilson coefficient C_{d4,qqbar} multiplying m_q <qbar q> / Q^4 in Pi_V(Q^2) (SU(2) isospin limit)."
+    },
+    {
+      "id": "ope_d4_gluon_condensate",
+      "loop_order": 1,
+      "ope_dimension": 4,
+      "description": "Leading-order (O(a_s^0)) dimension-4 Wilson coefficient C_{d4,GG} multiplying <(alpha_s/pi) G_{mu nu}^a G^{a mu nu}> / Q^4 in Pi_V(Q^2)."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc", "ibp_blade", "subtropica", "amflow", "polymake"]
+  }
+}

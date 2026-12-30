@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "task_id": "10_qcd_vector_current_2loop_massive",
+  "title": "Massive Heavy-Quark Vector Current Vacuum Polarization Low-q^2 Moments at 1-Loop and 2-Loop QCD",
+  "category": "qcd_heavy_correlator_2loop",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "10_qcd_vector_current_2loop_massive.md",
+  "model_files": [
+    "models/qcd_heavy_vector.fr"
+  ],
+  "physics_spec": {
+    "theory": "SU(N_c) Quantum Chromodynamics with one massive heavy quark Q coupled to the color-singlet vector current j^mu(x) = Qbar(x) gamma^mu Q(x) (setting electromagnetic charge Q_Q = 1)",
+    "correlator": "Pi^{mu nu}(q) = i * int d^4 x exp(i q.x) <0| T j^mu(x) j^nu(0) |0> = (-q^2 g^{mu nu} + q^mu q^nu) * Pi_V(q^2), normalized by Pi_V(0) = 0",
+    "low_energy_expansion_os": "Pi_V(q^2) = (N_c / (16 * pi^2)) * sum_{n >= 1} C_n^OS * z^n, with z = q^2 / (4 * M_Q^2) and pole mass M_Q",
+    "low_energy_expansion_msbar": "Pi_V(q^2) = (N_c / (16 * pi^2)) * sum_{n >= 1} C_n^MSbar * zbar^n, with zbar = q^2 / (4 * mbar_Q(mu)^2) evaluated at mu = mbar_Q(mbar_Q)",
+    "perturbative_expansion": "C_n = C_n^(0) + (alpha_s / pi) * C_n^(1) + O(alpha_s^2), with color scaling C_n^(1) = C_F * C_n^(1)_CF"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "On-shell pole mass M_Q (for OS observables) and MSbar mass mbar_Q(mbar_Q) (for MSbar observables); MSbar for alpha_s",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3"
+    },
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "C1_0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop (O(alpha_s^0)) n=1 low-q^2 moment coefficient C_1^(0) for N_c = 3 (scheme-independent)."
+    },
+    {
+      "id": "C2_0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop (O(alpha_s^0)) n=2 low-q^2 moment coefficient C_2^(0) for N_c = 3 (scheme-independent)."
+    },
+    {
+      "id": "C1_1_OS_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop (O(alpha_s/pi)) n=1 moment C_1^(1),OS = C_F * C1_1_OS_CF in the on-shell pole mass scheme (N_c = 3 overall factor)."
+    },
+    {
+      "id": "C1_1_OS_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop (O(alpha_s/pi)) n=1 moment C_1^(1),OS for SU(3) color (N_c = 3, C_F = 4/3) in the on-shell pole mass scheme."
+    },
+    {
+      "id": "C2_1_OS_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop (O(alpha_s/pi)) n=2 moment C_2^(1),OS = C_F * C2_1_OS_CF in the on-shell pole mass scheme (N_c = 3 overall factor)."
+    },
+    {
+      "id": "C2_1_OS_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop (O(alpha_s/pi)) n=2 moment C_2^(1),OS for SU(3) color (N_c = 3, C_F = 4/3) in the on-shell pole mass scheme."
+    },
+    {
+      "id": "C1_1_MSbar_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop (O(alpha_s/pi)) n=1 moment C_1^(1),MSbar = C_F * C1_1_MSbar_CF in the MSbar mass scheme at mu = mbar_Q(mbar_Q) (N_c = 3 overall factor)."
+    },
+    {
+      "id": "C1_1_MSbar_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop (O(alpha_s/pi)) n=1 moment C_1^(1),MSbar for SU(3) color (N_c = 3, C_F = 4/3) in the MSbar mass scheme at mu = mbar_Q(mbar_Q)."
+    },
+    {
+      "id": "C2_1_MSbar_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop (O(alpha_s/pi)) n=2 moment C_2^(1),MSbar = C_F * C2_1_MSbar_CF in the MSbar mass scheme at mu = mbar_Q(mbar_Q) (N_c = 3 overall factor)."
+    },
+    {
+      "id": "C2_1_MSbar_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop (O(alpha_s/pi)) n=2 moment C_2^(1),MSbar for SU(3) color (N_c = 3, C_F = 4/3) in the MSbar mass scheme at mu = mbar_Q(mbar_Q)."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": false,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc"]
+  }
+}

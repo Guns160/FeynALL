@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0",
+  "task_id": "48_2l_hqet_sunrise",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "D. J. Broadhurst",
+        "A. G. Grozin"
+      ],
+      "title": "Two-loop renormalization of the effective field theory of a static quark",
+      "journal": "Phys. Lett. B 267 (1991) 105-110",
+      "year": 1991,
+      "arxiv": "hep-ph/9908362",
+      "doi": "10.1016/0370-2693(91)90532-U",
+      "equation_ref": "One- and two-loop HQET heavy-light propagator integrals and recurrence relations"
+    },
+    {
+      "authors": [
+        "A. G. Grozin"
+      ],
+      "title": "Lectures on perturbative HQET 1",
+      "journal": "Karlsruhe Report TTP00-19 (2000)",
+      "year": 2000,
+      "arxiv": "hep-ph/0008300",
+      "equation_ref": "Section 3: One- and two-loop HQET propagator integrals"
+    },
+    {
+      "authors": [
+        "A. G. Grozin"
+      ],
+      "title": "Lectures on multiloop calculations",
+      "journal": "Int. J. Mod. Phys. A 19 (2004) 473-520",
+      "year": 2004,
+      "arxiv": "hep-ph/0307297",
+      "doi": "10.1142/S0217751X04016775",
+      "equation_ref": "Section 3: HQET propagator diagrams and IBP relations"
+    }
+  ],
+  "observables": {
+    "hqet_2l_sun_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "-1/2",
+      "reference_wolfram": "-1/2",
+      "reference_numeric": {
+        "re": "-0.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "hqet_2l_sun_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "-3",
+      "reference_wolfram": "-3",
+      "reference_numeric": {
+        "re": "-3.0",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "hqet_2l_sun_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-14 - 3*pi**2/4",
+      "reference_wolfram": "-14 - 3*Pi^2/4",
+      "reference_numeric": {
+        "re": "-21.4022033008170189641258682499071133514853",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "hqet_2l_sun_eps_p1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "-60 - 9*pi**2/2 + 31*zeta(3)/3",
+      "reference_wolfram": "-60 - 9*Pi^2/2 + 31*Zeta[3]/3",
+      "reference_numeric": {
+        "re": "-91.9919651389196395022912484971576968710068",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-21.402203",
+    "-91.991965",
+    "-3*pi**2/4",
+    "31*zeta(3)/3",
+    "hep-ph/9908362",
+    "hep-ph/0008300",
+    "hep-ph/0307297"
+  ],
+  "notes": "Equals 2 * I(1,0,1,1,1) in standard HQET notation (with Q = k1+k2 giving a massless 1-loop bubble nested inside a 1-loop HQET integral). Exact all-orders result at omega = -1/2: 2 * exp(2*EulerGamma*eps) * Gamma(eps) * Gamma(1-eps)^2 * Gamma(1-2*eps) * Gamma(-1+4*eps) / (Gamma(2-2*eps) * Gamma(1+eps)) = -1 / (2*eps^2*(1-2*eps)*(1-4*eps)) * exp(2*EulerGamma*eps) * Gamma(1-eps)^2 * Gamma(1+4*eps). Verified to 62 digits."
+}

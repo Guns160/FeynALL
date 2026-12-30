@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "task_id": "42_3l_massless_nonplanar_no",
+  "category": "feynman_integral_3l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["K. G. Chetyrkin", "F. V. Tkachov"],
+      "title": "Integration by parts: The algorithm to calculate beta-functions in 4 loops",
+      "journal": "Nucl. Phys. B 192 (1981) 159-204",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90199-1",
+      "equation_ref": "Finite three-loop massless non-planar propagator integral NO(1,1,1,1,1,1,1,1) = 20*zeta(5)"
+    },
+    {
+      "authors": ["D. J. Broadhurst"],
+      "title": "Evaluation of a class of Feynman diagrams for all numbers of loops and dimensions",
+      "journal": "Phys. Lett. B 164 (1985) 356-360",
+      "year": 1985,
+      "doi": "10.1016/0370-2693(85)90340-5",
+      "equation_ref": "Three-loop non-planar K_{3,3} cut propagator integral = 20*zeta(5) at d = 4"
+    }
+  ],
+  "observables": {
+    "no3l_eps_0": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "20*zeta(5)",
+      "reference_wolfram": "20*Zeta[5]",
+      "reference_numeric": {"re": "20.7385551028673985266273097291406833611416", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "20.738555",
+    "20*zeta(5)",
+    "20*Zeta[5]"
+  ],
+  "notes": "UV and IR finite in d=4 (verified by exact rational rank check over all 255 propagator subsets). Verified by 200k-sample Dirichlet-simplex Schwinger MC (20.921 +/- 0.537 vs 20.7386) and classic Chetyrkin-Tkachov (1981) / Broadhurst (1985) result; Minkowski sign (-1)^8 = +1."
+}

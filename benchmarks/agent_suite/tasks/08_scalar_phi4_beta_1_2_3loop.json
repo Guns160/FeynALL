@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "task_id": "08_scalar_phi4_beta_1_2_3loop",
+  "title": "Real Scalar phi^4 Beta Function (1-, 2-, 3-Loop) and Field Anomalous Dimension (2-, 3-Loop) in MSbar",
+  "category": "scalar_renormalization_3loop",
+  "loop_orders": [1, 2, 3],
+  "difficulty": "standard",
+  "prompt_file": "08_scalar_phi4_beta_1_2_3loop.md",
+  "model_files": [
+    "models/scalar_phi4.fr"
+  ],
+  "physics_spec": {
+    "theory": "Single-component real scalar field theory with quartic self-interaction -(lam/4!)*phi^4",
+    "coupling_expansion_parameter": "g(mu) = lam(mu) / (4 * pi)^2 = lam(mu) / (16 * pi^2) in the MSbar scheme",
+    "beta_function_definition": "beta(g) = mu * d g(mu) / d mu = -2 * eps * g + beta1 * g^2 + beta2 * g^3 + beta3 * g^4 + O(g^5)",
+    "field_anomalous_dimension_definition": "gamma_phi(g) = (1/2) * mu * d ln(Z_phi) / d mu = gamma_phi_2 * g^2 + gamma_phi_3 * g^3 + O(g^4), with bare field phi_0 = Z_phi^(1/2) * phi"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "MSbar",
+    "lagrangian": "L = (1/2)*(d_mu phi)^2 - (1/2)*m^2*phi^2 - (lam/24)*phi^4",
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "beta1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop coefficient beta1 of g^2 in beta(g) = mu * dg/dmu = -2*eps*g + beta1*g^2 + beta2*g^3 + beta3*g^4 + O(g^5)."
+    },
+    {
+      "id": "beta2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop coefficient beta2 of g^3 in beta(g) = mu * dg/dmu."
+    },
+    {
+      "id": "beta3",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "3-loop coefficient beta3 of g^4 in beta(g) = mu * dg/dmu."
+    },
+    {
+      "id": "gamma_phi_2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop coefficient gamma_phi_2 of g^2 in gamma_phi(g) = (1/2)*mu*d ln(Z_phi)/dmu."
+    },
+    {
+      "id": "gamma_phi_3",
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "description": "3-loop coefficient gamma_phi_3 of g^3 in gamma_phi(g) = (1/2)*mu*d ln(Z_phi)/dmu."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": false,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc"]
+  }
+}
