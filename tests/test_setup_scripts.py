@@ -599,7 +599,19 @@ def test_live_hep_nightly_workflow_yaml_and_ci_isolation():
     job = live_data["jobs"]["live-hep"]
     assert job["runs-on"] == ["self-hosted", "mathematica"]
     assert job["env"]["FEYNALL_LIVE_HEP"] == "1"
+    assert "github.event_name == 'workflow_dispatch'" in job["if"]
+    assert "vars.FEYNALL_ENABLE_NIGHTLY_LIVE_HEP == 'true'" in job["if"]
 
+    for wf_path in sorted(wf_dir.glob("*.yml")):
+        wf_data = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+        for job_id, job_cfg in (wf_data.get("jobs") or {}).items():
+            for env_key, env_val in (job_cfg.get("env") or {}).items():
+                assert "runner." not in str(env_val), (
+                    f"{wf_path.name} jobs.{job_id}.env.{env_key} must not reference runner.* context"
+                )
+
+    assert "FEYNALL_ARTIFACTS_DIR=" in live_text
+    assert '>> "${GITHUB_ENV}"' in live_text
     assert "uv sync" in live_text
     assert "FEYNALL_LIVE_AMFLOW" in live_text
     assert "scripts/export_plugin.py" in live_text
