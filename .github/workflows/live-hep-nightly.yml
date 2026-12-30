@@ -40,6 +40,7 @@ concurrency:
 jobs:
   live-hep:
     name: Live HEP Suite (Self-Hosted Mathematica)
+    if: github.event_name == 'workflow_dispatch' || vars.FEYNALL_ENABLE_NIGHTLY_LIVE_HEP == 'true'
     runs-on: [self-hosted, mathematica]
     timeout-minutes: 120
     env:
@@ -48,7 +49,6 @@ jobs:
       OPENBLAS_NUM_THREADS: "1"
       VECLIB_MAXIMUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
-      FEYNALL_ARTIFACTS_DIR: "${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}"
 
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +57,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          FEYNALL_ARTIFACTS_DIR="${RUNNER_TEMP}/feynall-live-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "FEYNALL_ARTIFACTS_DIR=${FEYNALL_ARTIFACTS_DIR}" >> "${GITHUB_ENV}"
           mkdir -p \
             "${FEYNALL_ARTIFACTS_DIR}/junit" \
             "${FEYNALL_ARTIFACTS_DIR}/doctor" \
@@ -273,8 +275,9 @@ jobs:
         run: |
           set -euo pipefail
           sleep 2
-          CHECK_FILE="${FEYNALL_ARTIFACTS_DIR}/wolfram_process_check.txt"
-          mkdir -p "${FEYNALL_ARTIFACTS_DIR}"
+          ARTIFACTS_DIR="${FEYNALL_ARTIFACTS_DIR:-${RUNNER_TEMP}/feynall-live-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}}"
+          CHECK_FILE="${ARTIFACTS_DIR}/wolfram_process_check.txt"
+          mkdir -p "${ARTIFACTS_DIR}"
           ORPHANS="$(ps -u "$(id -u)" -o pid=,ppid=,etime=,args= | grep -E '([W]olframKernel|[M]athKernel)' || true)"
           if [[ -n "${ORPHANS}" ]]; then
             {
@@ -294,10 +297,10 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           path: |
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/junit/
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/doctor/
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/bundles/bundle_eval_scorecard.json
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/bundles/dist/*/*.zip
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/hqet/
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/live_cases/
-            ${{ env.FEYNALL_ARTIFACTS_DIR }}/wolfram_process_check.txt
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/junit/
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/doctor/
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/bundles/bundle_eval_scorecard.json
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/bundles/dist/*/*.zip
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/hqet/
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/live_cases/
+            ${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}/wolfram_process_check.txt
