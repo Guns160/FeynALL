@@ -40,11 +40,14 @@ def test_setup_deps_sh_syntax_dry_run_and_issue1_guards():
     assert 'GMP_CFLAGS="-I${BREW_PREFIX}/include"' in text
     assert 'GMP_LDFLAGS="-L${BREW_PREFIX}/lib"' in text
 
-    # Issue #1.3: HyperFLINT builds hyperflint-cli + hyperflint_librarylink with static FLINT & libomp
+    # Issue #1.3: HyperFLINT builds hyperflint-cli + hyperflint_librarylink with static FLINT, libomp, mimalloc & symbol gate
     assert "targets=(hyperflint-cli)" in text
     assert "targets+=(hyperflint_librarylink)" in text
     assert "HF_FLINT_STATIC_ARCHIVE" in text
     assert "OpenMP_omp_LIBRARY" in text
+    assert "CMAKE_PREFIX_PATH" in text
+    assert "build_librarylink_dylib.sh" in text
+    assert "--gate-only" in text
 
     # Issue #1.4: AMFlow desolver overrides Linux config paths and Apple Clang -Xpreprocessor -fopenmp
     assert "AMFLOW_GMP_INCLUDE=" in text
@@ -165,3 +168,448 @@ def test_doctor_augmented_search_path_includes_user_bins_on_macos(monkeypatch, t
     result_parts = augmented_search_path().split(os.pathsep)
     assert str(feynall_bin) in result_parts
     assert str(local_bin) in result_parts
+
+
+def _make_executable(path: Path, body: str) -> None:
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _setup_fake_darwin_sandbox(tmp_path: Path) -> dict[str, Path]:
+    """Create a hermetic fake macOS 27 (Darwin 26 arm64) PATH + Homebrew + engine sandbox."""
+    import shutil
+
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    for tool in (
+        "bash",
+        "sh",
+        "cat",
+        "cp",
+        "cut",
+        "dirname",
+        "basename",
+        "env",
+        "grep",
+        "ln",
+        "mkdir",
+        "mv",
+        "rm",
+        "sed",
+        "tr",
+        "chmod",
+        "touch",
+        "head",
+        "tail",
+        "true",
+        "false",
+        "id",
+        "nproc",
+        "find",
+        "sort",
+        "test",
+        "[",
+        "awk",
+        "sleep",
+        "readlink",
+    ):
+        found = shutil.which(tool)
+        if found:
+            os.symlink(found, fakebin / tool)
+
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    brew_prefix = tmp_path / "homebrew"
+    (brew_prefix / "include" / "flint").mkdir(parents=True)
+    (brew_prefix / "include" / "boost" / "multiprecision").mkdir(parents=True)
+    (brew_prefix / "include" / "yaml-cpp").mkdir(parents=True)
+    (brew_prefix / "lib").mkdir(parents=True)
+    for hdr in (
+        "gmp.h",
+        "mpfr.h",
+        "mpc.h",
+        "flint/flint.h",
+        "boost/multiprecision/mpc.hpp",
+        "yaml-cpp/yaml.h",
+    ):
+        (brew_prefix / "include" / hdr).write_text("// stub\n", encoding="utf-8")
+    (brew_prefix / "lib" / "libgmp.a").write_bytes(b"!<arch>\n")
+    (brew_prefix / "lib" / "libmpfr.a").write_bytes(b"!<arch>\n")
+
+    engines_dir = tmp_path / "engines"
+    src_dir = tmp_path / "src"
+    st_dir = engines_dir / "subtropica" / "feynall-fast"
+    hf_dir = st_dir / "HyperFLINT"
+    (hf_dir / "scripts").mkdir(parents=True)
+    (st_dir / "SubTropica.wl").write_text("(* stub *)\n", encoding="utf-8")
+
+    amf_dir = engines_dir / "amflow" / "feynall-fast"
+    (amf_dir / "diffeq_solver").mkdir(parents=True)
+    (amf_dir / "AMFlow.m").write_text("(* stub *)\n", encoding="utf-8")
+
+    wl_inc = tmp_path / "wolfram_inc"
+    wl_inc.mkdir()
+    (wl_inc / "WolframLibrary.h").write_text("// stub\n", encoding="utf-8")
+
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+
+    # Fake Darwin 26 (macOS 27) arm64 uname & sysctl
+    _make_executable(
+        fakebin / "uname",
+        """#!/usr/bin/env bash
+case "${1:-}" in
+  -s) echo "Darwin" ;;
+  -m) echo "arm64" ;;
+  -r) echo "26.0.0" ;;
+  *) echo "Darwin" ;;
+esac
+""",
+    )
+    _make_executable(fakebin / "sysctl", "#!/usr/bin/env bash\necho 4\n")
+    _make_executable(fakebin / "clang++", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(fakebin / "pkg-config", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(fakebin / "autoconf", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(fakebin / "automake", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(fakebin / "glibtoolize", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(fakebin / "uv", "#!/usr/bin/env bash\nexit 0\n")
+
+    return {
+        "fakebin": fakebin,
+        "home": fake_home,
+        "brew_prefix": brew_prefix,
+        "engines_dir": engines_dir,
+        "src_dir": src_dir,
+        "st_dir": st_dir,
+        "hf_dir": hf_dir,
+        "amf_dir": amf_dir,
+        "wl_inc": wl_inc,
+        "logs_dir": logs_dir,
+    }
+
+
+def test_setup_deps_sh_macos_brew_fault_tolerance_and_mpsolve_fallback(tmp_path: Path):
+    """Issue #12: brew install failure must NOT abort setup_deps.sh; mpsolve source build & polymake skip continue to summary."""
+    import platform
+
+    if platform.system() != "Linux":
+        import pytest
+
+        pytest.skip("Hermetic fake-Darwin test runs on Linux hosts")
+
+    sb = _setup_fake_darwin_sandbox(tmp_path)
+    brew_log = sb["logs_dir"] / "brew.log"
+    mpsolve_cfg_log = sb["logs_dir"] / "mpsolve_configure.log"
+
+    # Stub brew: libomp fails install, mimalloc succeeds; polymake/mpsolve must NEVER be requested
+    _make_executable(
+        sb["fakebin"] / "brew",
+        f"""#!/usr/bin/env bash
+echo "$*" >> "{brew_log}"
+if [[ "$1" == "--prefix" ]]; then
+  if [[ -z "${{2:-}}" ]]; then
+    echo "{sb['brew_prefix']}"
+    exit 0
+  fi
+  echo "{sb['brew_prefix']}/opt/$2"
+  exit 0
+fi
+if [[ "$1" == "list" && "$2" == "--formula" ]]; then
+  exit 1
+fi
+if [[ "$1" == "info" && "$2" == "--formula" ]]; then
+  case "$3" in
+    libomp|mimalloc|cmake|ninja|pkgconf|gmp|mpfr|flint|libmpc|boost|yaml-cpp) exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
+if [[ "$1" == "install" ]]; then
+  pkg="$2"
+  if [[ "${{pkg}}" == "libomp" ]]; then
+    echo "simulated brew failure for libomp" >&2
+    exit 1
+  fi
+  if [[ "${{pkg}}" == "mimalloc" ]]; then
+    mkdir -p "{sb['brew_prefix']}/opt/mimalloc/lib" "{sb['brew_prefix']}/include"
+    touch "{sb['brew_prefix']}/include/mimalloc.h" "{sb['brew_prefix']}/opt/mimalloc/lib/libmimalloc.dylib"
+    exit 0
+  fi
+  exit 0
+fi
+exit 0
+""",
+    )
+
+    # Stub git for MPSolve clone: writes a fake ./configure script that logs GMP_CFLAGS / GMP_LDFLAGS
+    _make_executable(
+        sb["fakebin"] / "git",
+        f"""#!/usr/bin/env bash
+if [[ "$1" == "clone" ]]; then
+  dst="${{@: -1}}"
+  mkdir -p "${{dst}}"
+  cat > "${{dst}}/configure" <<'EOF'
+#!/usr/bin/env bash
+printf "GMP_CFLAGS=%s\\nGMP_LDFLAGS=%s\\nARGS=%s\\n" "${{GMP_CFLAGS:-}}" "${{GMP_LDFLAGS:-}}" "$*" > "{mpsolve_cfg_log}"
+EOF
+  chmod +x "${{dst}}/configure"
+  exit 0
+fi
+exit 0
+""",
+    )
+
+    # Stub cmake & make: produce fake hyperflint, mpsolve, and desolver binaries
+    _make_executable(
+        sb["fakebin"] / "cmake",
+        f"""#!/usr/bin/env bash
+if [[ "$1" == "--build" ]]; then
+  mkdir -p "$2"
+  printf "#!/usr/bin/env bash\\nexit 0\\n" > "$2/hyperflint"
+  chmod +x "$2/hyperflint"
+fi
+exit 0
+""",
+    )
+    _make_executable(
+        sb["fakebin"] / "make",
+        f"""#!/usr/bin/env bash
+if [[ "$*" == *"install"* ]]; then
+  mkdir -p "{sb['home']}/.local/bin"
+  printf "#!/usr/bin/env bash\\nexit 0\\n" > "{sb['home']}/.local/bin/mpsolve"
+  chmod +x "{sb['home']}/.local/bin/mpsolve"
+  exit 0
+fi
+if [[ "$1" == "-C" && "$3" == "desolver" ]]; then
+  printf "#!/usr/bin/env bash\\nexit 0\\n" > "$2/desolver"
+  chmod +x "$2/desolver"
+  exit 0
+fi
+exit 0
+""",
+    )
+
+    env = {
+        "HOME": str(sb["home"]),
+        "PATH": f"{sb['fakebin']}:/usr/local/bin",
+        "FEYNALL_ENGINES_DIR": str(sb["engines_dir"]),
+        "FEYNALL_SRC_DIR": str(sb["src_dir"]),
+    }
+    res = subprocess.run(
+        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    # Exits 1 ONLY at the very end because brew install libomp failed, AFTER completing remaining steps & printing summary
+    assert res.returncode == 1
+    assert "FeynALL Incremental Setup Summary" in res.stdout
+    assert "[FAIL] brew install libomp failed" in res.stdout
+    assert "[OK  ] brew:mimalloc" in res.stdout
+    assert f"[OK  ] mpsolve ({sb['home']}/.local/bin/mpsolve)" in res.stdout
+    assert "[SKIP] polymake" in res.stdout
+
+    brew_calls = brew_log.read_text(encoding="utf-8")
+    assert "install polymake" not in brew_calls
+    assert "install mpsolve" not in brew_calls
+
+    cfg_text = mpsolve_cfg_log.read_text(encoding="utf-8")
+    assert f"GMP_CFLAGS=-I{sb['brew_prefix']}/include" in cfg_text
+    assert f"GMP_LDFLAGS=-L{sb['brew_prefix']}/lib" in cfg_text
+
+
+def test_setup_deps_sh_macos_hyperflint_desolver_flags_and_failure_gates(tmp_path: Path):
+    """Issue #12 + #7: verify HyperFLINT CMake args/targets/symbol gate, AMFlow desolver Darwin overrides, and real failure propagation."""
+    import platform
+
+    if platform.system() != "Linux":
+        import pytest
+
+        pytest.skip("Hermetic fake-Darwin test runs on Linux hosts")
+
+    sb = _setup_fake_darwin_sandbox(tmp_path)
+    # Pre-install libomp, mimalloc, polymake, and mpsolve so SYS_PKGS is empty (tests Bash 3.2 empty-array safety too!)
+    (sb["brew_prefix"] / "opt" / "libomp" / "include").mkdir(parents=True)
+    (sb["brew_prefix"] / "opt" / "libomp" / "lib").mkdir(parents=True)
+    (sb["brew_prefix"] / "opt" / "libomp" / "include" / "omp.h").write_text("// omp\n", encoding="utf-8")
+    (sb["brew_prefix"] / "opt" / "libomp" / "lib" / "libomp.dylib").write_bytes(b"macho")
+    (sb["brew_prefix"] / "opt" / "mimalloc" / "lib").mkdir(parents=True)
+    (sb["brew_prefix"] / "opt" / "mimalloc" / "lib" / "libmimalloc.dylib").write_bytes(b"macho")
+    (sb["brew_prefix"] / "include" / "mimalloc.h").write_text("// mimalloc\n", encoding="utf-8")
+
+    _make_executable(sb["fakebin"] / "polymake", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(sb["fakebin"] / "mpsolve", "#!/usr/bin/env bash\nexit 0\n")
+    _make_executable(
+        sb["fakebin"] / "brew",
+        f"""#!/usr/bin/env bash
+if [[ "$1" == "--prefix" ]]; then
+  if [[ -z "${{2:-}}" ]]; then
+    echo "{sb['brew_prefix']}"
+  else
+    echo "{sb['brew_prefix']}/opt/$2"
+  fi
+  exit 0
+fi
+if [[ "$1" == "list" && "$2" == "--formula" ]]; then
+  exit 0
+fi
+exit 0
+""",
+    )
+
+    cmake_log = sb["logs_dir"] / "cmake.log"
+    make_log = sb["logs_dir"] / "make.log"
+    gate_log = sb["logs_dir"] / "gate.log"
+
+    # Fake HyperFLINT scripts/build_static_flint.sh & scripts/build_librarylink_dylib.sh
+    _make_executable(
+        sb["hf_dir"] / "scripts" / "build_static_flint.sh",
+        """#!/usr/bin/env bash
+mkdir -p "$1/lib"
+printf "!<arch>\\n" > "$1/lib/libflint.a"
+""",
+    )
+    _make_executable(
+        sb["hf_dir"] / "scripts" / "build_librarylink_dylib.sh",
+        f"""#!/usr/bin/env bash
+echo "$*" >> "{gate_log}"
+if [[ "${{SIMULATE_GATE_FAIL:-0}}" == "1" ]]; then
+  echo "GATE 2 FAIL: ___kmpc_dispatch_deinit leaked" >&2
+  exit 1
+fi
+exit 0
+""",
+    )
+    _make_executable(
+        sb["fakebin"] / "cmake",
+        f"""#!/usr/bin/env bash
+printf "%s\\n" "$*" >> "{cmake_log}"
+if [[ "$1" == "--build" ]]; then
+  mkdir -p "$2"
+  printf "#!/usr/bin/env bash\\nexit 0\\n" > "$2/hyperflint"
+  chmod +x "$2/hyperflint"
+  printf "macho" > "$2/libhyperflint_librarylink.dylib"
+fi
+exit 0
+""",
+    )
+    _make_executable(
+        sb["fakebin"] / "make",
+        f"""#!/usr/bin/env bash
+printf "%s\\n" "$*" >> "{make_log}"
+if [[ "${{SIMULATE_MAKE_FAIL:-0}}" == "1" ]]; then
+  exit 2
+fi
+if [[ "$1" == "-C" && "$3" == "desolver" ]]; then
+  printf "#!/usr/bin/env bash\\nexit 0\\n" > "$2/desolver"
+  chmod +x "$2/desolver"
+fi
+exit 0
+""",
+    )
+
+    base_env = {
+        "HOME": str(sb["home"]),
+        "PATH": f"{sb['fakebin']}:/usr/local/bin",
+        "FEYNALL_ENGINES_DIR": str(sb["engines_dir"]),
+        "FEYNALL_SRC_DIR": str(sb["src_dir"]),
+        "WOLFRAM_LIBRARY_INCLUDE_DIR": str(sb["wl_inc"]),
+    }
+
+    # Pass 1: Everything succeeds, verify exact flags & symbol gate invocation
+    ok_res = subprocess.run(
+        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes"],
+        capture_output=True,
+        text=True,
+        env=base_env,
+        check=False,
+    )
+    assert ok_res.returncode == 0, f"STDOUT:\n{ok_res.stdout}\nSTDERR:\n{ok_res.stderr}"
+    assert "[OK  ] HyperFLINT" in ok_res.stdout
+    assert "[OK  ] AMFlow desolver" in ok_res.stdout
+
+    cmake_text = cmake_log.read_text(encoding="utf-8")
+    assert f"-DCMAKE_PREFIX_PATH={sb['brew_prefix']}/opt/mimalloc;{sb['brew_prefix']}" in cmake_text
+    assert f"-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp -I{sb['brew_prefix']}/opt/libomp/include" in cmake_text
+    assert f"-DOpenMP_omp_LIBRARY={sb['brew_prefix']}/opt/libomp/lib/libomp.dylib" in cmake_text
+    assert f"-DHF_FLINT_STATIC_ARCHIVE={sb['hf_dir']}/third_party/macos-arm64/lib/libflint.a" in cmake_text
+    assert "--target hyperflint-cli hyperflint_librarylink" in cmake_text
+
+    gate_text = gate_log.read_text(encoding="utf-8")
+    assert f"--gate-only {sb['hf_dir']}/build-release/libhyperflint_librarylink.dylib" in gate_text
+
+    make_text = make_log.read_text(encoding="utf-8")
+    assert "OPENMP=no" in make_text
+    assert f"CXX=clang++ -Xpreprocessor -fopenmp -I{sb['brew_prefix']}/opt/libomp/include -DOPENMP" in make_text
+    assert f"AMFLOW_GMP_INCLUDE={sb['brew_prefix']}/include" in make_text
+    assert f"AMFLOW_GMP_LIB={sb['brew_prefix']}/lib" in make_text
+    assert f"AMFLOW_MPFR_INCLUDE={sb['brew_prefix']}/include" in make_text
+    assert f"AMFLOW_MPC_INCLUDE={sb['brew_prefix']}/include" in make_text
+    assert f"AMFLOW_YAML_CPP_INCLUDE={sb['brew_prefix']}/include" in make_text
+    assert f"AMFLOW_BOOST_INCLUDE={sb['brew_prefix']}/include" in make_text
+    assert f"MPSOLVE={sb['fakebin']}/mpsolve" in make_text
+    assert "-lmimalloc" in make_text and "-lomp" in make_text
+
+    # Pass 2: Remove built binaries and simulate LibraryLink symbol gate failure + desolver make failure
+    for p in (
+        sb["hf_dir"] / "build-release" / "hyperflint",
+        sb["hf_dir"] / "bin" / "hyperflint",
+        sb["home"] / ".feynall" / "bin" / "hyperflint",
+        sb["amf_dir"] / "diffeq_solver" / "desolver",
+        sb["home"] / ".feynall" / "bin" / "desolver",
+    ):
+        if p.exists() or p.is_symlink():
+            p.unlink()
+
+    fail_env = {**base_env, "SIMULATE_GATE_FAIL": "1", "SIMULATE_MAKE_FAIL": "1"}
+    fail_res = subprocess.run(
+        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes"],
+        capture_output=True,
+        text=True,
+        env=fail_env,
+        check=False,
+    )
+    assert fail_res.returncode == 1
+    assert "[FAIL] HyperFLINT C++17 build failed" in fail_res.stdout
+    assert "[FAIL] AMFlow desolver build failed" in fail_res.stdout
+    assert not (sb["home"] / ".feynall" / "bin" / "desolver").is_symlink()
+
+
+def test_live_hep_nightly_workflow_yaml_and_ci_isolation():
+    """Issue #9: live-hep-nightly.yml parses cleanly, targets self-hosted Mathematica, and does not alter validate-manifests.yml."""
+    import yaml
+
+    wf_dir = REPO_ROOT / ".github" / "workflows"
+    live_wf = wf_dir / "live-hep-nightly.yml"
+    val_wf = wf_dir / "validate-manifests.yml"
+    assert live_wf.is_file()
+    assert val_wf.is_file()
+
+    live_text = live_wf.read_text(encoding="utf-8")
+    live_data = yaml.safe_load(live_text)
+    assert isinstance(live_data, dict)
+    on_cfg = live_data.get("on", live_data.get(True))
+    assert "schedule" in on_cfg and len(on_cfg["schedule"]) >= 1
+    assert "workflow_dispatch" in on_cfg
+    inputs = on_cfg["workflow_dispatch"]["inputs"]
+    for key in ("run_amflow_blade", "run_hqet", "run_live_cases"):
+        assert key in inputs and inputs[key]["type"] == "boolean"
+
+    job = live_data["jobs"]["live-hep"]
+    assert job["runs-on"] == ["self-hosted", "mathematica"]
+    assert job["env"]["FEYNALL_LIVE_HEP"] == "1"
+
+    assert "uv sync" in live_text
+    assert "FEYNALL_LIVE_AMFLOW" in live_text
+    assert "scripts/export_plugin.py" in live_text
+    assert "benchmarks/live_cases/verify.py" in live_text
+    assert "evals/grade_blind_eval.py" in live_text
+    assert "WolframKernel" in live_text
+    assert "actions/upload-artifact@v4" in live_text
+    assert "--junitxml" in live_text
+
+    # Confirm GitHub-hosted validate-manifests.yml stays on ubuntu-latest
+    val_data = yaml.safe_load(val_wf.read_text(encoding="utf-8"))
+    assert val_data["jobs"]["validate"]["runs-on"] == "ubuntu-latest"
+

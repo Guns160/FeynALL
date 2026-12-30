@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "task_id": "32_2l_planar_triangle_formfactor",
+  "category": "feynman_integral_2l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["R. J. Gonsalves"],
+      "title": "Dimensionally regularized two-loop on-shell quark form factor",
+      "journal": "Phys. Rev. D 28 (1983) 1542-1549",
+      "year": 1983,
+      "doi": "10.1103/PhysRevD.28.1542",
+      "equation_ref": "Two-loop planar ladder triangle integral in dimensional regularization"
+    },
+    {
+      "authors": ["T. Gehrmann", "T. Huber", "D. Maitre"],
+      "title": "Two-Loop Quark and Gluon Form Factors in Dimensional Regularisation",
+      "journal": "Phys. Lett. B 622 (2005) 295-302",
+      "year": 2005,
+      "arxiv": "hep-ph/0507061",
+      "doi": "10.1016/j.physletb.2005.07.019",
+      "equation_ref": "Two-loop planar vertex master integral A_4 (ladder topology)"
+    }
+  ],
+  "observables": {
+    "ptri_eps_m4": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -4,
+      "reference_symbolic": "1/4",
+      "reference_wolfram": "1/4",
+      "reference_numeric": {"re": "0.2500000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ptri_eps_m3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -3,
+      "reference_symbolic": "0",
+      "reference_wolfram": "0",
+      "reference_numeric": {"re": "0.0000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ptri_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "5*pi**2/24",
+      "reference_wolfram": "(5*Pi^2)/24",
+      "reference_numeric": {"re": "2.0561675835602830455905189583075314865237", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ptri_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "29*zeta(3)/6",
+      "reference_wolfram": "(29*Zeta[3])/6",
+      "reference_numeric": {"re": "5.8099416986047057127654011139720082886974", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ptri_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "3*pi**4/32",
+      "reference_wolfram": "(3*Pi^4)/32",
+      "reference_numeric": {"re": "9.1321022844377284909162811895661041796620", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "2.056167",
+    "5.809941",
+    "9.132102",
+    "5*pi**2/24",
+    "5*Pi^2/24",
+    "29*zeta(3)/6",
+    "3*pi**4/32",
+    "3*Pi^4/32"
+  ],
+  "notes": "Derived exactly from 2-fold Mellin-Barnes representation (r_Gamma^2 * [1/(4*eps^4) + pi^2/(4*eps^2) + 6*zeta(3)/eps + 3*pi^4/20]) matching M_00_C(0) = 17*pi^4/180 and PSLQ to 30+ digits; canonical MSbar measure exp(2*EulerGamma*eps) at q^2 = -1."
+}

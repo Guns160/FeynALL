@@ -1,0 +1,80 @@
+{
+  "family": {
+    "loops": [
+      "k",
+      "l"
+    ],
+    "external_momenta": [
+      "p"
+    ],
+    "kinematics_wl": [
+      "p^2 -> 1"
+    ],
+    "propagators_wl": [
+      "k^2",
+      "l^2",
+      "(k+p)^2-1",
+      "(l+p)^2-1",
+      "(k+l+p)^2-1"
+    ],
+    "family_id": "faOS",
+    "feynman_prescriptions": [
+      1,
+      1
+    ],
+    "cut_vector": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "targets": [
+    [
+      1,
+      1,
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      0,
+      1,
+      1,
+      1
+    ]
+  ],
+  "order": 2,
+  "jobs": [
+    {
+      "id": "subtropica_20261229_173412_960283",
+      "stage": "subtropica",
+      "state": "SUCCEEDED",
+      "path": "05_analytic/outputs/subtropica_20261229_173412_960283",
+      "checksums_ok": true
+    },
+    {
+      "id": "amflow_20261229_173524_e55cae",
+      "stage": "amflow",
+      "state": "SUCCEEDED",
+      "path": "05_numeric/outputs/amflow_20261229_173524_e55cae",
+      "checksums_ok": true
+    }
+  ],
+  "blade_table": "05_numeric/outputs/amflow_20261229_173524_e55cae/cache/faOS_amflow/0/results/table",
+  "blade_sha256": "39d9823ab836ba7f22a004547b2fc9240f54004abd12447c566380629b809b99",
+  "verification": "06_report/verification_report.json",
+  "min_digits": 26.29,
+  "files": {
+    "master_integrals_analytic.json": {
+      "path": "05_analytic/outputs/subtropica_20261229_173412_960283/master_integrals_analytic.json",
+      "sha256": "7b3d5e581f3d77ec8a1743fb59a95b668bc4c270cd11ee016091495112e06006"
+    },
+    "master_integrals_numeric.json": {
+      "path": "05_numeric/outputs/amflow_20261229_173524_e55cae/master_integrals_numeric.json",
+      "sha256": "b096a64618cc95d4a20b712c42c4221fde12a9ad602aec914e8af6a305e05fef"
+    }
+  }
+}

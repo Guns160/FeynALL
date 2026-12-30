@@ -14,7 +14,7 @@
     "journal": "Phys. Rev. D 105 (2022) 074003 (arXiv:2201.11636); companion 2-loop HQET eikonal integral from Gardi & Zhu arXiv:2509.18017 Eq. D.11 / SubTropica arXiv:2604.20954 Sec. 4.2",
     "url": "https://arxiv.org/abs/2201.11636",
     "equation_ref": "arXiv:2201.11636v3 Sec. III Eqs. (11) & (26) (1-loop gauge-link linear propagator); arXiv:2509.18017 Eq. D.11 / 组会1228.pdf Slides 21-22 (2-loop eikonal soft AD)",
-    "notes": "run_subtropica.wl evaluates the bare one-loop Schwinger parameter integral; run_amflow.wl uses Blade and AMFlow independently. For the two-loop companion, STExpandIntegral supplies the leading residue and STIntegrate attempts the remaining poles at a12=1/2, y=1. A symbolic result at this point is not independent validation of the single pole or a general-kinematics result."
+    "notes": "run_subtropica.wl evaluates the bare one-loop Schwinger parameter integral; run_amflow.wl uses Blade and AMFlow independently. For the two-loop companion (Gardi & Zhu arXiv:2509.18017 Eq. D.11 family, Eq. D.12 master J9), standalone run_subtropica.wl remains blind (target_verified=false) and cancels contour symbols delta[x2], delta[x6] purely symbolically via exact identities. Independent dual-backend cross-check verify_j9.py (SubTropica HyperIntica + GiNaC vs AMFlow 2.0 + Blade + FiniteFlow in MSbar) verified J9 at the fixed point a12=1/2, y=1 across all four poles (eps^-4..eps^-1) to >= 30.7 digits (target_verified=true, scope=fixed_point_poles_only; general kinematics and the D.27 connected web remain out of scope)."
   },
   "physics": {
     "loop_order": 1,
@@ -42,8 +42,9 @@
     },
     "companion_hqet_2loop": {
       "family_id": "softad2l",
+      "master": "J9",
       "arxiv": "2509.18017",
-      "equation_ref": "Eq. D.11 (SubTropica PaperChecks.wl Lstlisting 22; 组会1228.pdf Slides 21-22)",
+      "equation_ref": "Eq. D.11 family / Eq. D.12 master J9 (SubTropica PaperChecks.wl Lstlisting 22; 组会1228.pdf Slides 21-22)",
       "loops": ["k[1]", "k[2]"],
       "propagators_centerdot_wl": [
         "CenterDot[k[1], k[1]]",
@@ -65,10 +66,82 @@
         "CenterDot[beta, beta] -> 0",
         "CenterDot[v[1], v[2]] -> -(1/2)*(1/a12 + a12)"
       ],
+      "fixed_point": {
+        "a12": "1/2",
+        "y": "1"
+      },
       "target_max_eps_order": -1,
       "subtropica_apply_universal_sign": false,
       "subtropica_normalization_wl": "-(4*Exp[EulerGamma])^(2*eps)",
-      "subtropica_gauge_wl": "{x5 -> 1}"
+      "subtropica_gauge_wl": "{x5 -> 1}",
+      "target_verified": true,
+      "verification_scope": "fixed_point_poles_only",
+      "verification_evidence": {
+        "date_utc": "2026-12-29",
+        "script": "benchmarks/papers/04_linear_propagator_hqet/verify_j9.py",
+        "environment": "Wolfram Engine 14.3 (Linux x86_64), SubTropica 1.2.16 (HyperIntica) + GiNaC 1.8.7 ginsh vs AMFlow 2.0 + Blade (acf7c6a5) + FiniteFlow (99e90a5b), DESolver -> MMA",
+        "measure": "MSbar",
+        "target_digits": 20,
+        "min_matched_digits": 30.74,
+        "face_count": 16,
+        "delta_symbols_eliminated": ["delta[x2]", "delta[x6]"],
+        "timings_sec": {
+          "subtropica_analytic": 70.92,
+          "amflow_blade_numeric": 1481.12
+        },
+        "orders": {
+          "-4": {
+            "analytic_msbar": {"re": "-0.25000000000000000000000000000000", "im": "0"},
+            "numeric_msbar": {"re": "-0.250000000000000000000000000000", "im": "0"},
+            "mixed_error": "0.0",
+            "matched_digits": 60.0,
+            "passed": true
+          },
+          "-3": {
+            "analytic_msbar": {"re": "0.69314718055994530941723212145818", "im": "0"},
+            "numeric_msbar": {"re": "0.693147180559945309417232121458", "im": "0"},
+            "mixed_error": "1.8e-31",
+            "matched_digits": 30.74,
+            "passed": true
+          },
+          "-2": {
+            "analytic_msbar": {"re": "-7.3696352854763526984393131907393", "im": "0"},
+            "numeric_msbar": {"re": "-7.369635285476352698439313190739", "im": "0"},
+            "mixed_error": "4.07075775637394836942172e-32",
+            "matched_digits": 31.39,
+            "passed": true
+          },
+          "-1": {
+            "analytic_msbar": {"re": "31.110798372869326404695145858643", "im": "0"},
+            "numeric_msbar": {"re": "31.110798372869326404695145858643", "im": "0"},
+            "mixed_error": "0.0",
+            "matched_digits": 60.0,
+            "passed": true
+          }
+        },
+        "jobs": [
+          {
+            "id": "subtropica_20261229_163848_7ecd35",
+            "stage": "subtropica",
+            "state": "SUCCEEDED",
+            "checksums_ok": true
+          },
+          {
+            "id": "amflow_20261229_164001_25d1d6",
+            "stage": "amflow",
+            "state": "SUCCEEDED",
+            "checksums_ok": true
+          }
+        ],
+        "sha256": {
+          "family.json": "c9db5a3baa7221514a67a37106d28ae8964bd10e8eea04dbecbe179c845bd39a",
+          "input/run_subtropica.wl": "de7b6bbe3195bb3922c3550836fc83a3c860e8a0a4cfe8e29c7625d3fed7e015",
+          "05_numeric/run_amflow_softad2l.wl": "a806806d1e7d7615f4e0c6565d1143523757df9e675fa89dc046538b12d4c6ee",
+          "05_analytic/outputs/subtropica_20261229_163848_7ecd35/out_subtropica.json": "7293cf4eff10969c06f3af6c2153d725c98c3c042e25c263bf0efa96671f16fa",
+          "05_numeric/outputs/amflow_20261229_164001_25d1d6/master_integrals_numeric.json": "0960c59214b6e7a93ed3b83760706d9aec29e2bef56f4b23410519b00af7d0ca",
+          "05_numeric/outputs/amflow_20261229_164001_25d1d6/cache/softad2l_amflow/0/reduction": "f63dd5012b2fcb32f4dd5644a2160d84d5045ad1a58085a11bfa49bcb38abe02"
+        }
+      }
     }
   },
   "conventions": {

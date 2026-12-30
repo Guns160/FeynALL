@@ -1,10 +1,11 @@
 % ==============================================================================
-% FeynALL — Upstream Physics Packages & Benchmark Papers BibTeX Reference
+% FeynALL — Upstream Physics & Mathematics Packages BibTeX Reference
 %
-% FeynALL is an independent orchestration plugin (MIT license) that calls
-% user-installed upstream high-energy physics packages. When publishing results
-% computed with FeynALL, please cite the underlying physics packages and papers
-% corresponding to the tools you actually invoked.
+% FeynALL's original work is licensed under the standard OSI MIT License (SPDX: MIT).
+% FeynALL bundles source-only MIT Wolfram Language runtimes for SubTropica and
+% AMFlow 2.0 and orchestrates user-installed upstream HEP and mathematical
+% software packages. When publishing results computed with FeynALL, please cite
+% the underlying packages and papers you actually invoked.
 % ==============================================================================
 
 % --- Stage 1: Model & Feynman Rules ---
@@ -46,7 +47,8 @@
   doi           = {10.1016/j.cpc.2024.109357},
   eprint        = {2312.14089},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {GPL-3.0; https://github.com/FeynCalc/feyncalc}
 }
 
 @article{Shtabovenko:2016whf,
@@ -59,10 +61,11 @@
   doi           = {10.1016/j.cpc.2017.04.014},
   eprint        = {1611.06793},
   archivePrefix = {arXiv},
-  primaryClass  = {physics.comp-ph}
+  primaryClass  = {physics.comp-ph},
+  note          = {GPL-3.0; https://github.com/FeynCalc/feynhelpers}
 }
 
-% --- Stage 4: IBP Reduction ---
+% --- Stage 4: IBP Reduction & Finite-Field / CAS Engines ---
 
 @article{Klappert:2020nbg,
   author        = {Klappert, Jonas and Lange, Fabian and Maierh{\"o}fer, Philipp and Usovitsch, Johann},
@@ -74,7 +77,21 @@
   doi           = {10.1016/j.cpc.2021.108024},
   eprint        = {2008.06494},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {GPL-3.0; https://gitlab.com/kira-pyred/kira}
+}
+
+@article{Lange:2025kira3,
+  author        = {Lange, Fabian and Usovitsch, Johann and Wu, Zihao},
+  title         = {{Kira 3: integral reduction with efficient seeding and optimized equation selection}},
+  journal       = {Comput. Phys. Commun.},
+  volume        = {322},
+  pages         = {109999},
+  year          = {2026},
+  eprint        = {2505.20197},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-ph},
+  note          = {GPL-3.0; https://gitlab.com/kira-pyred/kira}
 }
 
 @article{Smirnov:2023yhb,
@@ -87,7 +104,18 @@
   doi           = {10.1016/j.cpc.2024.109261},
   eprint        = {2311.02370},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {GPL-2.0; https://gitlab.srcc.msu.ru/feynmanintegrals/fire}
+}
+
+@article{Smirnov:2025fire7,
+  author        = {Smirnov, Alexander V. and Zeng, Mao},
+  title         = {{FIRE 7: Automatic Reduction with Modular Approach}},
+  year          = {2025},
+  eprint        = {2510.07150},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-ph},
+  note          = {GPL-2.0; https://gitlab.srcc.msu.ru/feynmanintegrals/fire}
 }
 
 @article{Lee:2013mka,
@@ -100,7 +128,8 @@
   doi           = {10.1088/1742-6596/523/1/012059},
   eprint        = {1310.1145},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {GPL-2.0; https://www.inp.nsk.su/~lee/programs/LiteRed/}
 }
 
 @article{Guan:2024byi,
@@ -113,7 +142,29 @@
   doi           = {10.1016/j.cpc.2025.109538},
   eprint        = {2405.14621},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {MIT License; https://gitee.com/multiloop-pku/blade}
+}
+
+@article{Peraro:2019svx,
+  author        = {Peraro, Tiziano},
+  title         = {{FiniteFlow: multivariate functional reconstruction using finite fields and dataflow graphs}},
+  journal       = {JHEP},
+  volume        = {07},
+  pages         = {031},
+  year          = {2019},
+  doi           = {10.1007/JHEP07(2019)031},
+  eprint        = {1905.08019},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-ph},
+  note          = {MIT License; https://github.com/peraro/finiteflow}
+}
+
+@misc{Lewis:fermat,
+  author        = {Lewis, Robert H.},
+  title         = {{Computer Algebra System Fermat}},
+  howpublished  = {\url{http://home.bway.net/lewis/}},
+  note          = {Freeware with organizational restrictions (v6.21 source snapshot under GNU GPL)}
 }
 
 % --- Stage 5a: Analytic Evaluation (SubTropica) ---
@@ -125,7 +176,7 @@
   eprint        = {2604.20954},
   archivePrefix = {arXiv},
   primaryClass  = {hep-th},
-  note          = {MIT License; https://github.com/SubTropica/SubTropica}
+  note          = {MIT License (code); CC BY-NC-SA 4.0 No-ML (library-bundled data, excluded from FeynALL); https://github.com/SubTropica/SubTropica}
 }
 
 @article{Salvatori:2024nva,
@@ -150,7 +201,7 @@
   eprint        = {2201.11669},
   archivePrefix = {arXiv},
   primaryClass  = {hep-ph},
-  note          = {GPL-3.0; https://gitlab.com/multiloop-pku/amflow}
+  note          = {MIT License; https://gitlab.com/multiloop-pku/amflow}
 }
 
 @article{Liu:2022mfb,
@@ -163,16 +214,77 @@
   doi           = {10.1103/PhysRevD.105.074003},
   eprint        = {2201.11636},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {MIT License; https://gitlab.com/multiloop-pku/amflow}
 }
 
 @article{Liu:2026amflow2,
-  author        = {Liu, Xiao and Ma, Yan-Qing},
+  author        = {Huang, Rui-Jun and Liu, Xiao and Ma, Yan-Qing},
   title         = {{AMFlow 2.0: significant algorithmic and software improvements for Feynman integral evaluation}},
   year          = {2026},
   eprint        = {2607.08477},
   archivePrefix = {arXiv},
-  primaryClass  = {hep-ph}
+  primaryClass  = {hep-ph},
+  note          = {MIT License; https://gitlab.com/multiloop-pku/amflow}
+}
+
+% --- Mathematical & Symbolic Backend Libraries ---
+
+@incollection{Gawrilow:2000polymake,
+  author        = {Gawrilow, Ewgenij and Joswig, Michael},
+  title         = {{polymake: a framework for analyzing convex polytopes}},
+  booktitle     = {Polytopes---Combinatorics and Computation},
+  series        = {DMV Seminar},
+  volume        = {29},
+  pages         = {43--73},
+  publisher     = {Birkh{\"a}user},
+  address       = {Basel},
+  year          = {2000},
+  note          = {GPL-2.0-or-later; https://polymake.org}
+}
+
+@article{Assarf:2017polymake,
+  author        = {Assarf, Benjamin and Gawrilow, Ewgenij and Herr, Katrin and Joswig, Michael and Lorenz, Benjamin and Paffenholz, Andreas and Rehn, Thomas},
+  title         = {{Computing convex hulls and counting integer points with polymake}},
+  journal       = {Math. Program. Comput.},
+  volume        = {9},
+  number        = {1},
+  pages         = {1--38},
+  year          = {2017},
+  doi           = {10.1007/s12532-016-0104-z},
+  note          = {GPL-2.0-or-later; https://polymake.org}
+}
+
+@article{Bini:2014mpsolve,
+  author        = {Bini, Dario A. and Robol, Leonardo},
+  title         = {{Solving secular and polynomial equations: A multiprecision algorithm}},
+  journal       = {J. Comput. Appl. Math.},
+  volume        = {272},
+  pages         = {276--292},
+  year          = {2014},
+  doi           = {10.1016/j.cam.2013.04.037},
+  note          = {GPL-3.0; https://github.com/robol/MPSolve}
+}
+
+@misc{FLINT:team,
+  author        = {{The FLINT team}},
+  title         = {{FLINT: Fast Library for Number Theory}},
+  howpublished  = {\url{https://flintlib.org}},
+  note          = {LGPL-3.0-or-later; https://github.com/flintlib/flint}
+}
+
+@article{Bauer:2000cp,
+  author        = {Bauer, Christian W. and Frink, Alexander and Kreckel, Richard},
+  title         = {{Introduction to the GiNaC framework for symbolic computation within the C++ programming language}},
+  journal       = {J. Symb. Comput.},
+  volume        = {33},
+  number        = {1},
+  pages         = {1--12},
+  year          = {2002},
+  doi           = {10.1006/jsco.2001.0494},
+  eprint        = {cs/0004015},
+  archivePrefix = {arXiv},
+  note          = {GPL-2.0-or-later; https://www.ginac.de}
 }
 
 % --- Published Benchmark Papers Verified in benchmarks/papers/ ---

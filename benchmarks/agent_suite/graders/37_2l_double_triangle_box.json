@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "task_id": "37_2l_double_triangle_box",
+  "category": "feynman_integral_2l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["J. M. Henn"],
+      "title": "Multiloop integrals in dimensional regularization made simple",
+      "journal": "Phys. Rev. Lett. 110 (2013) 251601",
+      "year": 2013,
+      "arxiv": "1304.1806",
+      "doi": "10.1103/PhysRevLett.110.251601",
+      "equation_ref": "Planar double-box subsector master integral f_6 (5-propagator double triangle)"
+    },
+    {
+      "authors": ["V. A. Smirnov"],
+      "title": "Analytical result for dimensionally regularized massless on-shell double box",
+      "journal": "Phys. Lett. B 460 (1999) 397-404",
+      "year": 1999,
+      "arxiv": "hep-ph/9905323",
+      "doi": "10.1016/S0370-2693(99)00777-7",
+      "equation_ref": "Massless on-shell double-box family subtopology I_{1,1,0,0,0,0,1,1,1}"
+    }
+  ],
+  "observables": {
+    "dt4_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "-pi**2/4",
+      "reference_wolfram": "-Pi^2/4",
+      "reference_numeric": {"re": "-2.4674011002723396547086227499690377838284", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "dt4_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "-7*zeta(3)/4 - pi**2*log(2)/2",
+      "reference_wolfram": "(-7*Zeta[3])/4 - (Pi^2*Log[2])/2",
+      "reference_numeric": {"re": "-5.5241438124578482718732813596220855194886", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "dt4_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-17*pi**4/360 - 2*pi**2*log(2)**2/3 + log(2)**4/6 + 4*Li4(1/2)",
+      "reference_wolfram": "(-17*Pi^4)/360 - (2*Pi^2*Log[2]^2)/3 + Log[2]^4/6 + 4*PolyLog[4, 1/2]",
+      "reference_numeric": {"re": "-5.6527391006020442950637361191324527591996", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-2.467401",
+    "-5.524143",
+    "-5.652739",
+    "-pi**2/4",
+    "-Pi^2/4",
+    "-7*zeta(3)/4",
+    "-17*pi**4/360",
+    "4*Li4(1/2)",
+    "4*PolyLog[4, 1/2]"
+  ],
+  "notes": "Exact identity DT_4(1,1,1,1,1) = -f_6 / (2*eps^4) verified against both direct 1D Feynman-parameter integration (diff=0.0) and Bargiela (arXiv:2612.37797v1) Eq. (10) f_6_c(1,e) to 50 digits; canonical MSbar measure exp(2*EulerGamma*eps) at s=t=-1."
+}

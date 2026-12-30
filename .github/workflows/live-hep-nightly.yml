@@ -1,0 +1,303 @@
+name: Live HEP Verification (Nightly & Pre-Release)
+
+on:
+  schedule:
+    # Run nightly at 03:00 UTC on self-hosted Mathematica runner
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      run_amflow_blade:
+        description: "Run live AMFlow + Blade adapter tests (FEYNALL_LIVE_AMFLOW=1; requires compiled Blade)"
+        type: boolean
+        default: true
+      run_hqet:
+        description: "Run live 2-loop HQET / D.12 J9 verification (tests/test_hqet_live.py and verify_j9.py)"
+        type: boolean
+        default: true
+      run_live_cases:
+        description: "Run end-to-end live physics cases (mass, higgs, vector, magnetic) and benchmarks/live_cases/verify.py"
+        type: boolean
+        default: true
+      live_cases_target:
+        description: "Live physics case target for run.py ('all' runs full benchmarks/live_cases/verify.py)"
+        type: choice
+        default: "all"
+        options:
+          - all
+          - mass
+          - higgs
+          - vector
+          - magnetic
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-hep-nightly-${{ github.ref }}
+  # Never SIGKILL an in-flight Mathematica kernel on a self-hosted runner
+  cancel-in-progress: false
+
+jobs:
+  live-hep:
+    name: Live HEP Suite (Self-Hosted Mathematica)
+    runs-on: [self-hosted, mathematica]
+    timeout-minutes: 120
+    env:
+      FEYNALL_LIVE_HEP: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      VECLIB_MAXIMUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      FEYNALL_ARTIFACTS_DIR: "${{ runner.temp }}/feynall-live-ci-${{ github.run_id }}-${{ github.run_attempt }}"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare artifact directories & detect local HEP paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p \
+            "${FEYNALL_ARTIFACTS_DIR}/junit" \
+            "${FEYNALL_ARTIFACTS_DIR}/doctor" \
+            "${FEYNALL_ARTIFACTS_DIR}/bundles" \
+            "${FEYNALL_ARTIFACTS_DIR}/hqet" \
+            "${FEYNALL_ARTIFACTS_DIR}/live_cases"
+
+          # Resolve compiled Blade directory if FEYNALL_BLADE_DIR is not already configured on the runner
+          BLADE_FOUND="${FEYNALL_BLADE_DIR:-}"
+          if [[ -z "${BLADE_FOUND}" ]]; then
+            for cand in \
+              "${HOME}/.feynall/engines/blade/linux/blade" \
+              "${HOME}/.feynall/engines/blade/linux" \
+              "${HOME}/.feynall/engines/blade/apple-silicon/blade" \
+              "${HOME}/.feynall/engines/blade/apple-silicon" \
+              "${HOME}/.feynall/engines/blade"; do
+              if [[ -f "${cand}/Blade.wl" && -f "${cand}/install.m" ]]; then
+                BLADE_FOUND="${cand}"
+                break
+              fi
+            done
+          fi
+          if [[ -n "${BLADE_FOUND}" && -f "${BLADE_FOUND}/Blade.wl" && -f "${BLADE_FOUND}/install.m" ]]; then
+            echo "FEYNALL_BLADE_DIR=${BLADE_FOUND}" >> "${GITHUB_ENV}"
+            echo "Detected compiled Blade at: ${BLADE_FOUND}"
+          else
+            echo "Blade not detected on runner (FEYNALL_BLADE_DIR unset and no ~/.feynall/engines/blade checkout found)."
+          fi
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Sync MCP server environment
+        working-directory: plugins/feynall/mcp_server
+        run: uv sync --all-extras
+
+      - name: Run env_doctor(mode="verify") and save diagnostic artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --project plugins/feynall/mcp_server python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+          from feynall_mcp.doctor import run_doctor
+
+          report = run_doctor(mode="verify")
+          out_path = pathlib.Path(os.environ["FEYNALL_ARTIFACTS_DIR"]) / "doctor" / "doctor_verify.json"
+          out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+          tool_summary = {k: v.get("status") for k, v in report.get("tools", {}).items()}
+          print("env_doctor(verify) tool statuses:", json.dumps(tool_summary, indent=2))
+          if report.get("warnings"):
+              print("env_doctor warnings:")
+              for w in report["warnings"]:
+                  print(f"  - {w}")
+          if report.get("unsafe_alerts"):
+              print("env_doctor UNSAFE alerts:", file=sys.stderr)
+              for alert in report["unsafe_alerts"]:
+                  print(f"  - {alert}", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Export & verify platform bundles (Antigravity, Codex, Claude) and run bundle evals
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIST_OUT="${FEYNALL_ARTIFACTS_DIR}/bundles/dist"
+          python3 scripts/export_plugin.py --target all --out "${DIST_OUT}" --verify --zip
+          uv run --project plugins/feynall/mcp_server python evals/grade_blind_eval.py \
+            --grade-bundles "${DIST_OUT}" \
+            --json > "${FEYNALL_ARTIFACTS_DIR}/bundles/bundle_eval_scorecard.json"
+          cat "${FEYNALL_ARTIFACTS_DIR}/bundles/bundle_eval_scorecard.json"
+
+      - name: Run live HEP pytest suite
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RUN_AMFLOW_BLADE: ${{ inputs.run_amflow_blade }}
+          INPUT_RUN_HQET: ${{ inputs.run_hqet }}
+        run: |
+          set -euo pipefail
+          RUN_AMFLOW="false"
+          RUN_HQET="false"
+          if [[ "${EVENT_NAME}" == "schedule" || "${INPUT_RUN_AMFLOW_BLADE}" == "true" ]]; then
+            RUN_AMFLOW="true"
+          fi
+          if [[ "${EVENT_NAME}" == "schedule" || "${INPUT_RUN_HQET}" == "true" ]]; then
+            RUN_HQET="true"
+          fi
+
+          if [[ "${RUN_AMFLOW}" == "true" ]]; then
+            if [[ -n "${FEYNALL_BLADE_DIR:-}" && -f "${FEYNALL_BLADE_DIR}/Blade.wl" && -f "${FEYNALL_BLADE_DIR}/install.m" ]]; then
+              export FEYNALL_LIVE_AMFLOW="1"
+              echo "Enabled FEYNALL_LIVE_AMFLOW=1 with FEYNALL_BLADE_DIR=${FEYNALL_BLADE_DIR}"
+            else
+              echo "ERROR: run_amflow_blade=true requires compiled Blade (Blade.wl + install.m) via FEYNALL_BLADE_DIR or ~/.feynall/engines/blade." >&2
+              exit 1
+            fi
+          fi
+
+          PYTEST_ARGS=(-v --junitxml="${FEYNALL_ARTIFACTS_DIR}/junit/pytest-live.xml")
+          if [[ "${RUN_HQET}" != "true" ]]; then
+            PYTEST_ARGS+=(--ignore=tests/test_hqet_live.py)
+          fi
+
+          uv run --project plugins/feynall/mcp_server pytest "${PYTEST_ARGS[@]}" tests/ \
+            2>&1 | tee "${FEYNALL_ARTIFACTS_DIR}/junit/pytest-live.log"
+
+      - name: Run 2-loop HQET / D.12 J9 cross-check (verify_j9.py)
+        if: github.event_name == 'schedule' || inputs.run_hqet
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERIFY_J9="benchmarks/papers/04_linear_propagator_hqet/verify_j9.py"
+          if [[ ! -f "${VERIFY_J9}" ]]; then
+            echo "Skipping verify_j9.py (not present in checkout)."
+            exit 0
+          fi
+          if [[ -z "${FEYNALL_BLADE_DIR:-}" || ! -f "${FEYNALL_BLADE_DIR}/Blade.wl" ]]; then
+            echo "Skipping verify_j9.py because compiled Blade was not found on this runner."
+            exit 0
+          fi
+
+          HQET_WORK="${RUNNER_TEMP}/feynall-hqet-j9-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          rm -rf "${HQET_WORK}"
+          uv run --project plugins/feynall/mcp_server python "${VERIFY_J9}" \
+            --output "${HQET_WORK}" \
+            --blade-dir "${FEYNALL_BLADE_DIR}" \
+            2>&1 | tee "${FEYNALL_ARTIFACTS_DIR}/hqet/verify_j9.log"
+
+          # Stage compact JSON verification outputs for artifact upload (portable across Linux & macOS)
+          python3 - "${HQET_WORK}" "${FEYNALL_ARTIFACTS_DIR}/hqet/outputs" <<'PY'
+          import pathlib
+          import shutil
+          import sys
+
+          src_root = pathlib.Path(sys.argv[1])
+          dst_root = pathlib.Path(sys.argv[2])
+          for path in src_root.rglob("*.json"):
+              rel = path.relative_to(src_root)
+              if len(rel.parts) <= 4:
+                  target = dst_root / rel
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(path, target)
+          PY
+
+      - name: Run live physics cases & verify regressions
+        if: github.event_name == 'schedule' || inputs.run_live_cases
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_LIVE_CASES_TARGET: ${{ inputs.live_cases_target }}
+        run: |
+          set -euo pipefail
+          CASE_TARGET="all"
+          if [[ "${EVENT_NAME}" != "schedule" && -n "${INPUT_LIVE_CASES_TARGET}" ]]; then
+            CASE_TARGET="${INPUT_LIVE_CASES_TARGET}"
+          fi
+
+          LIVE_OUT="${RUNNER_TEMP}/feynall-live-cases-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          rm -rf "${LIVE_OUT}"
+
+          RUN_ARGS=(plugins/feynall/skills/feynall-run/scripts/run.py "${CASE_TARGET}" --output "${LIVE_OUT}")
+          if [[ -n "${FEYNALL_BLADE_DIR:-}" && -f "${FEYNALL_BLADE_DIR}/Blade.wl" ]]; then
+            RUN_ARGS+=(--blade-dir "${FEYNALL_BLADE_DIR}")
+          fi
+
+          uv run --locked --project plugins/feynall/mcp_server python -IB "${RUN_ARGS[@]}" \
+            2>&1 | tee "${FEYNALL_ARTIFACTS_DIR}/live_cases/run_live_cases.log"
+
+          if [[ "${CASE_TARGET}" == "all" ]]; then
+            uv run --project plugins/feynall/mcp_server python benchmarks/live_cases/verify.py "${LIVE_OUT}" \
+              2>&1 | tee "${FEYNALL_ARTIFACTS_DIR}/live_cases/verify_live_cases.log"
+            uv run --project plugins/feynall/mcp_server python evals/grade_blind_eval.py \
+              --grade-live-cases "${LIVE_OUT}" \
+              --json > "${FEYNALL_ARTIFACTS_DIR}/live_cases/live_cases_eval_scorecard.json"
+          else
+            uv run --project plugins/feynall/mcp_server python evals/grade_blind_eval.py \
+              --grade-live-cases "${LIVE_OUT}" \
+              --case "${CASE_TARGET}" \
+              --json > "${FEYNALL_ARTIFACTS_DIR}/live_cases/live_cases_eval_scorecard.json"
+          fi
+          cat "${FEYNALL_ARTIFACTS_DIR}/live_cases/live_cases_eval_scorecard.json"
+
+          # Stage compact JSON summaries & master evidence for artifact upload
+          python3 - "${LIVE_OUT}" "${FEYNALL_ARTIFACTS_DIR}/live_cases/outputs" <<'PY'
+          import pathlib
+          import shutil
+          import sys
+
+          src_root = pathlib.Path(sys.argv[1])
+          dst_root = pathlib.Path(sys.argv[2])
+          patterns = (
+              "summary.json",
+              "*/summary.json",
+              "*/result.json",
+              "*/jobs.json",
+              "masters/*/evidence.json",
+              "masters/*/jobs.json",
+          )
+          for pat in patterns:
+              for path in src_root.glob(pat):
+                  rel = path.relative_to(src_root)
+                  target = dst_root / rel
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(path, target)
+          PY
+
+      - name: Check for zero orphan WolframKernel processes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          sleep 2
+          CHECK_FILE="${FEYNALL_ARTIFACTS_DIR}/wolfram_process_check.txt"
+          mkdir -p "${FEYNALL_ARTIFACTS_DIR}"
+          ORPHANS="$(ps -u "$(id -u)" -o pid=,ppid=,etime=,args= | grep -E '([W]olframKernel|[M]athKernel)' || true)"
+          if [[ -n "${ORPHANS}" ]]; then
+            {
+              echo "FAIL: Orphan WolframKernel/MathKernel processes detected:"
+              echo "${ORPHANS}"
+            } | tee "${CHECK_FILE}" >&2
+            exit 1
+          else
+            echo "PASS: Zero orphan WolframKernel/MathKernel processes running for uid=$(id -u)." | tee "${CHECK_FILE}"
+          fi
+
+      - name: Upload live HEP artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feynall-live-hep-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/junit/
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/doctor/
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/bundles/bundle_eval_scorecard.json
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/bundles/dist/*/*.zip
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/hqet/
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/live_cases/
+            ${{ env.FEYNALL_ARTIFACTS_DIR }}/wolfram_process_check.txt

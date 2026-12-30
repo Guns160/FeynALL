@@ -15,3 +15,8 @@ FeynALL coordinates a complete six-stage theoretical high-energy physics workflo
 ## Data and Execution Privacy
 
 FeynALL runs its bundled MCP server (`feynall-mcp`) locally over stdio on your computer and executes calculations using your local Mathematica installation, WSL2 environment, or explicitly configured SSH/Slurm compute hosts. FeynALL itself sends no telemetry or physics files to any external service. If you optionally enable Wolfram's official Cloud MCP in your host client, expressions explicitly routed to Wolfram Cloud MCP are sent to Wolfram Research under your direct connection.
+
+## License
+
+- **FeynALL Original Work** (MCP server, skills, templates, agents, rules, packaging, and documentation): Licensed under the standard OSI **MIT License** (`SPDX-License-Identifier: MIT`), compatible with Google Antigravity, OpenAI Codex, and Claude plugins and matching the bundled MIT SubTropica and AMFlow runtimes. See `LICENSE`.
+- **Bundled Upstream Engines**: Source-only Wolfram Language runtimes under `engines/subtropica/` (SubTropica 1.2.16) and `engines/amflow/` (AMFlow 2.0) remain under their original verbatim **MIT** licenses (`engines/subtropica/LICENSE` and `engines/amflow/LICENSE.md`). Native binaries and SubTropica's CC BY-NC-SA 4.0 `library-bundled/` dataset are not distributed.

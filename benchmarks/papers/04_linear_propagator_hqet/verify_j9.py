@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import argparse
+from fractions import Fraction
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import sys
+import time
 
 import mpmath as mp
 
@@ -61,6 +64,53 @@ def resolve_blade_dir(
     return candidates[0].expanduser().resolve()
 
 
+_FORBIDDEN_SYMBOLIC_RE = re.compile(
+    r"(?:\$(?:Failed|Aborted|TimedOut)\b|"
+    r"(?<![A-Za-z0-9_])("
+    r"delta|HyperInt|NOLR|TryReduceZeroOnePeriod|STIntegrate|"
+    r"ZeroOnePeriod|ZeroOnePeriodReduced|ZeroInfPeriod|"
+    r"ZeroInfPeriodEval|ZeroInfPeriodAsMpl|ZeroInfPeriodRescale|"
+    r"Mpl|mzv|Inactive|Indeterminate|DirectedInfinity|ComplexInfinity|"
+    r"Missing|Failure|Integrate|NIntegrate|SeriesCoefficient|SeriesData|"
+    r"ConditionalExpression|Null|eps|a12|y"
+    r")(?![A-Za-z0-9_]))"
+)
+_VALID_HLOG_RE = re.compile(r"(?<![A-Za-z0-9_`])(?:[A-Za-z0-9_]+`)?Hlog\[\s*1\s*,\s*\{([^}]*)\}\s*\]")
+_RAT_RE = re.compile(r"^[+-]?\d+(?:/[1-9]\d*)?$")
+
+
+def _validate_symbolic_coefficients(sym_coeffs: dict[str, str]) -> None:
+    if set(sym_coeffs) != set(ORDERS):
+        raise ValueError('解析符号系数缺少阶次')
+    for order in ORDERS:
+        expr = sym_coeffs[order]
+        if not isinstance(expr, str) or not expr.strip():
+            raise ValueError(f'空解析符号系数：{order}')
+        bad = _FORBIDDEN_SYMBOLIC_RE.search(expr)
+        if bad is not None:
+            raise ValueError(f'解析符号系数 {order} 含未消去符号或未求值周期函数：{bad.group(0)}')
+
+        def _check_hlog(match: re.Match[str]) -> str:
+            raw_letters = [tok.strip() for tok in match.group(1).split(',') if tok.strip()]
+            if not raw_letters:
+                raise ValueError(f'解析符号系数 {order} 含空 Hlog 词')
+            letters: list[Fraction] = []
+            for tok in raw_letters:
+                if not _RAT_RE.fullmatch(tok):
+                    raise ValueError(f'解析符号系数 {order} 含非有理 Hlog 字母：{tok}')
+                val = Fraction(tok)
+                if 0 < val < 1:
+                    raise ValueError(f'解析符号系数 {order} 含路径内奇异 Hlog 字母：{tok}')
+                letters.append(val)
+            if letters[0] == 1 or letters[-1] == 0:
+                raise ValueError(f'解析符号系数 {order} 含端点发散 Hlog 词：{match.group(0)}')
+            return '0'
+
+        stripped = _VALID_HLOG_RE.sub(_check_hlog, expr)
+        if re.search(r'(?<![A-Za-z0-9_])Hlog(?![A-Za-z0-9_])', stripped):
+            raise ValueError(f'解析符号系数 {order} 含非法或未约化的 Hlog')
+
+
 def compare(analytic, numeric):
     if analytic.get('benchmark_id') != HERE.name:
         raise ValueError('不是本基准的输出')
@@ -74,6 +124,7 @@ def compare(analytic, numeric):
             or any(point[k] != v for k, v in POINT.items())
             or set(point['eps_coefficients_symbolic']) != set(ORDERS)):
         raise ValueError('解析积分目标、固定点或减除面不符')
+    _validate_symbolic_coefficients(point['eps_coefficients_symbolic'])
     item, = numeric['integrals']
     if (numeric['stage'] != 'amflow_numeric' or numeric['family_id'] != 'softad2l'
             or numeric['loop_order'] != 2 or numeric['D0'] != 4 or numeric['ibp_reducer'] != 'Blade'
@@ -95,10 +146,62 @@ def compare(analytic, numeric):
                 raise ValueError('解析数值化与独立领先项不一致')
             # 零系数以绝对误差判定，非零大系数以相对误差判定。
             err = abs(x-y) / max(1, abs(x), abs(y))
-            errors[order] = {'mixed_error': mp.nstr(err, 24), 'passed': bool(err < mp.mpf(10)**-DIGITS)}
+            digits = round(float(-mp.log10(err)), 2) if err > 0 else 60.0
+            errors[order] = {
+                'analytic_msbar': {'re': str(a[order]['re']), 'im': str(a[order]['im'])},
+                'numeric_msbar': {'re': str(b[order]['re']), 'im': str(b[order]['im'])},
+                'mixed_error': mp.nstr(err, 24),
+                'matched_digits': digits,
+                'passed': bool(err < mp.mpf(10)**-DIGITS),
+            }
     return {'master': 'J9', 'point': POINT, 'indices': INDICES, 'scope': 'fixed_point_poles_only',
             'measure': 'MSbar', 'target_digits': DIGITS, 'orders': errors,
             'target_verified': all(row['passed'] for row in errors.values())}
+
+
+def _run_job(ws, entry, jobs, server, write, *, stage, timeout_sec=2400, resources=None):
+    submission = server.submit_job(
+        str(ws), stage, str(entry), profile='local',
+        resources=resources or {'threads': 1, 'stage_inputs': True},
+    )
+    ticket = dict(workspace_dir=str(ws), job_id=submission['job_id'])
+    print(entry.name, ticket['job_id'], flush=True)
+    limit = time.monotonic() + timeout_sec
+    try:
+        while True:
+            state = server.job_status(**ticket, wait_seconds=15)['state']
+            if state in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
+                break
+            if time.monotonic() > limit:
+                raise TimeoutError(ticket)
+    except (KeyboardInterrupt, TimeoutError):
+        server.job_cancel(**ticket)
+        raise
+    fetched = server.job_fetch_outputs(**ticket)
+    dest = Path(fetched['dest_dir'])
+    jobs.append({
+        'id': ticket['job_id'],
+        'stage': stage,
+        'state': state,
+        'path': str(dest.relative_to(ws)),
+        'checksums_ok': fetched['checksums_ok'],
+    })
+    write(ws / 'jobs.json', jobs)
+    if state != 'SUCCEEDED' or not fetched['checksums_ok']:
+        raise RuntimeError((jobs[-1], server.job_logs(**ticket, tail_lines=15)))
+    return dest
+
+
+def _locate_j9_reduction_evidence(folder: Path) -> Path:
+    """Locate the AMFlow/Blade J9 reduction artifact after BlackBoxAMFlowLinear completes."""
+    candidates = (
+        folder / 'cache/softad2l_amflow/0/reduction',
+        folder / 'cache/softad2l_amflow/0/results/table',
+    )
+    for path in candidates:
+        if path.is_file() and 'j[softad2l,1,1,1,1,1,1,-1,0,0]->' in ''.join(path.read_text(encoding='utf-8').split()):
+            return path
+    raise ValueError('未回收到目标 J9 的 Blade 规则')
 
 
 def main():
@@ -106,15 +209,23 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='新建工作区；拒绝覆盖')
     parser.add_argument('--blade-dir', type=Path, default=None,
                         help='Built Blade directory containing Blade.wl and install.m')
+    parser.add_argument('--threads', type=int, default=1,
+                        help='AMFlow/Blade worker threads (default: 1)')
+    parser.add_argument('--timeout', type=int, default=2400,
+                        help='Per-job wall-clock timeout in seconds (default: 2400)')
     args = parser.parse_args()
+    if args.threads < 1:
+        parser.error('--threads must be >= 1')
     blade = resolve_blade_dir(args.blade_dir)
     if not _is_valid_blade_dir(blade):
         parser.error(f'需要已编译的 Blade 和 FiniteFlow：{blade}')
     ws = args.output.expanduser().resolve()
     ws.mkdir(parents=True, exist_ok=False)
     os.environ['FEYNALL_DATA_DIR'] = str(ws / 'data')
+    os.environ.setdefault('FEYNALL_PLUGIN_ROOT', str(PLUGIN))
+    os.environ.setdefault('OMP_NUM_THREADS', '1')
     sys.path.insert(0, str(PLUGIN/'skills/feynall-run/scripts'))
-    from run import run_job, server, write
+    from run import server, write
     from masters import validate
 
     # 两个输入目录分开暂存；AMFlow 不读取解析结果，也不读取基准答案。
@@ -127,7 +238,7 @@ def main():
     spec = ws/'family.json'
     write(spec, {'diagram_label': 'J9', 'families': [family]})
     validate(ws, spec, 'amplitude_family')
-    opts = dict(integrals=[INDICES], target_max_eps_order=-1, precision_digits=30, threads=1,
+    opts = dict(integrals=[INDICES], target_max_eps_order=-1, precision_digits=30, threads=args.threads,
                 ibp_reducer='Blade', blade_dir=str(blade), amflow_dir=str(PLUGIN/'engines/amflow'),
                 apply_msbar_factor=True, de_solver='MMA', output_json_path='./master_integrals_numeric.json')
     num_entry = Path(server.generate_script('amflow', str(ws), str(spec), opts)['entry_script_path'])
@@ -136,20 +247,21 @@ def main():
     shutil.copyfile(HERE/entry.name, entry)
     (entry.parent/'request_j9_numeric').touch()
     jobs = []
-    a = run_job(ws, entry, jobs, stage='subtropica')/'out_subtropica.json'
+    a = _run_job(ws, entry, jobs, server, write, stage='subtropica',
+                 timeout_sec=args.timeout, resources={'threads': 1, 'stage_inputs': True})/'out_subtropica.json'
     analytic = json.loads(a.read_text(encoding='utf-8'))
     if not analytic['companion_hqet_2loop'].get('fixed_point', {}).get('msbar_coefficients'):
         raise ValueError('解析固定点未完成，不启动独立数值作业')
-    folder = run_job(ws, num_entry, jobs, stage='amflow')
+    folder = _run_job(ws, num_entry, jobs, server, write, stage='amflow',
+                      timeout_sec=args.timeout, resources={'threads': args.threads, 'stage_inputs': True})
     b = folder/'master_integrals_numeric.json'
-    table = folder/'cache/softad2l_amflow/0/results/table'
-    if 'j[softad2l,1,1,1,1,1,1,-1,0,0]->' not in ''.join(table.read_text().split()):
-        raise ValueError('未回收到目标 J9 的 Blade 规则')
+    table = _locate_j9_reduction_evidence(folder)
     report = compare(analytic, validate(ws, b, 'master_integrals_numeric'))
     report['jobs'] = jobs
     report['sha256'] = {str(p.relative_to(ws)): sha256(p.read_bytes()).hexdigest()
                         for p in (spec, entry, num_entry, a, b, table)}
     write(ws/'verification_j9.json', report)
+    print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
     return 0 if report['target_verified'] else 1
 
 

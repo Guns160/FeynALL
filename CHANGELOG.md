@@ -1,0 +1,119 @@
+# Changelog
+
+All notable changes to **FeynALL** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+---
+
+## [0.4.0] - 2026-12-30
+
+### Added
+- **Linux Blade & AMFlow 2.0 Native Build Helper**: Added [`scripts/build_amflow_blade_linux.sh`](scripts/build_amflow_blade_linux.sh) and Linux Blade auto-discovery under `~/.feynall/engines/blade/linux`.
+- **Single-Source Laurent Consistency Audit (`L5b`)**: Added the general `L5b` verification rule in `plugins/feynall/skills/loop-verify-report/SKILL.md` requiring all Laurent orders to be generated from one unified script and spot-checked at small finite $\epsilon$ values.
+- **Zero-Leak Blind Evaluation & Ablation Harness (`benchmarks/agent_suite/`)**: Added the reusable 50-task zero-leak blind reproduction harness and 4-arm ablation runner (`tests/test_agent_eval_suite.py`, `tests/test_ablation_runner.py`).
+- **Independent Blind Published-Paper Reproduction Summary**: Added the 47-entry verified published-paper reproduction table (run with `gemini-flash-worker-agy`) in [`README.md`](README.md).
+- **Nightly Live HEP CI & 20-Check Evaluation Spec (Issue #9)**: Added `.github/workflows/live-hep-nightly.yml` and updated `evals/` (`evals/README.md`, `evals/blind_eval_prompts.md`, `evals/grade_blind_eval.py`, `evals/v0.3_eval_record.md`) to cover bundled engines and live cases.
+- **Citation & Release Metadata**: Added GitHub [`CITATION.cff`](CITATION.cff) (CFF v1.2.0), [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), and [`CHANGELOG.md`](CHANGELOG.md) covering `v0.1.0` through `v0.4.0`.
+
+### Changed
+- **Project License (`MIT`)**:
+  - Confirmed the standard OSI **MIT License** (`SPDX-License-Identifier: MIT`) for FeynALL's original work across [`LICENSE`](LICENSE), `plugins/feynall/LICENSE`, all three plugin manifests (`plugins/feynall/plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`), `plugins/feynall/mcp_server/pyproject.toml`, `plugins/feynall/README.md`, and [`CITATION.cff`](CITATION.cff) (`license: MIT`), keeping FeynALL compatible with Antigravity, Codex, and Claude plugins.
+  - Preserved original verbatim **MIT** licenses for the bundled source-only upstream engines (`plugins/feynall/engines/subtropica/` and `plugins/feynall/engines/amflow/`).
+- **Flagship Scientific README, Attribution & License Boundary (Issue #8)**:
+  - Restructured [`README.md`](README.md) into a flagship scientific software README featuring end-to-end architecture, 3-tier Wolfram MCP design, OS and AI client support matrix, 5-minute quickstart, published-paper and live-case verification matrix, documentation index, and dedicated **Upstream Forks, Acknowledgments & Academic Citations** section.
+  - Replaced the outdated `"does not vendor upstream source code"` claim with the exact source-only MIT bundle inventory in `plugins/feynall/engines/` (`SubTropica 1.2.16` patch v3 + `AMFlow 2.0` pure-WL `"MMA"` & path-neutral `ibp_interface/*`) and explicit non-distributed exclusions.
+  - Unified **AMFlow**'s license to **MIT** across `README.md` and [`CITATIONS.bib`](CITATIONS.bib) (AMFlow 1.0, Linear, and 2.0), updated AMFlow 2.0 authors (`Huang, Liu, Ma`), and added matching BibTeX entries for Kira 3, FIRE 7, FiniteFlow, Fermat, polymake, MPSolve, FLINT, and GiNaC.
+  - Updated [`docs/roadmap-3x-speedup.md`](docs/roadmap-3x-speedup.md) to clarify prominently that the 10×–170× measured speedups apply only to the optional `feynall-fast` fork channel (`feat/feynall-10x-accel` + native `HyperFLINT` / C++ `desolver`), whereas the default bundled engines are the `1.0×` upstream+patch baseline, and documented the Apple Silicon (`MacOSX-ARM64`) HyperFLINT LR search isolation (Issue #7).
+
+### Fixed
+- **Free Wolfram Engine License Guard (`NThread=1`)**: Added an automatic `If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, 1, ...]` guard on `AMFlowInfo["NThread"]` in `plugins/feynall/templates/amflow_solve.wl.j2` (with unit tests in `tests/test_live_wl_templates.py`).
+- **Blade Two-Master-Kernel Fix**: Updated `plugins/feynall/engines/amflow/ibp_interface/Blade/interface.m` to handle 2-master-kernel setups cleanly on Linux.
+- **Live Wolfram 14.3 Physics Validation (Issues #4, #5, #6)**: Fixed live script paths across `mass`, `higgs`, `vector`, and `magnetic`; regenerated the 20-digit `faOS` comparison report under `benchmarks/live_cases/masters/faOS/` (Issue #5); and resolved live 2-loop HQET `J9` verification in `benchmarks/papers/04_linear_propagator_hqet/` (Issue #6).
+- **Non-Aborting `brew` Fallback (Issue #12)**: Hardened `scripts/setup_deps.sh` so Homebrew formula failures do not abort the rest of the setup flow.
+
+---
+
+## [0.3.0] - 2026-12-29
+
+### Added
+- **Bundled Source-Only MIT Engines (`plugins/feynall/engines/`)** (PR #3):
+  - Bundled patched **SubTropica 1.2.16** (`patch_version: 3`, MIT: `SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m`) with functional `polymake` unit-square verification, validated 4-field geometry parsing, and native-header checks for optional `HyperFLINT` binaries; strictly excludes CC BY-NC-SA 4.0 `library-bundled/` data.
+  - Bundled **AMFlow 2.0** (MIT: `AMFlow.m` defaulting to pure Wolfram Language `"DESolver" -> "MMA"`, `diffeq_solver/DESolver.m`, and path-neutral `ibp_interface/{Blade,FIRE+LiteRed,FiniteFlow+LiteRed,Kira}/*` adapters); strictly excludes platform-specific `desolver`/`link` binaries and external reducer sources.
+- **Four Paired Live Physics Validation Cases**: Added `benchmarks/live_cases/{mass,higgs,vector,magnetic}` with `verify.py` and paired SubTropica + AMFlow/Blade master scripts (`plugins/feynall/skills/feynall-run/scripts/{masters.py,masters.wl}`).
+- **Apple Silicon Blade Builder**: Shipped `scripts/build_amflow_blade_macos.sh` to fetch pinned Blade and FiniteFlow sources and build locally under `~/.feynall/engines/blade/apple-silicon`.
+- **HQET D.12 `J9` Cross-Check & Live Tests**: Added fixed-point 4-pole comparison driver `benchmarks/papers/04_linear_propagator_hqet/verify_j9.py` and new test suites (`test_amflow_adapter.py`, `test_hqet_live.py`, `test_calculation_chain.py`, `test_engine_bench_fixes.py`, `test_live_wl_templates.py`, `test_runtime_doctor_fixes.py`, `test_verifier_polygamma.py`, `test_review_regressions.py`).
+
+### Changed
+- **Calculation Integrity Hardening (PR #2)**: Separated mock and production caches, isolated workspace profiles, preserved integral identities, tightened Kira probe verification, rejected incomplete numeric comparisons, tracked report inputs, and repaired Wolfram execution and amplitude assembly paths.
+- **Apple Silicon HyperFLINT LR Isolation**: Disabled crashing in-process `HyperFLINT` 1.2.16 LR order search on `MacOSX-ARM64`, defaulting LR search to `HyperIntica` with separate `lr_order_backend` recording while keeping library transport configurable.
+- **Strict Export Inventory Enforcement**: Updated `scripts/export_plugin.py` to copy only whitelisted source-only engine inventories and fail verification if native binaries (`desolver`, `link`, `.so`/`.dylib`/`.dll`/`.exe`), `library-bundled/`, or machine-specific private paths appear.
+
+### Fixed
+- **Wolfram 14.3 Live Execution & IBP Reducer Gates**:
+  - Enforced pre-`SolveIntegrals` file dependency gates in `amflow_solve.wl.j2` for all four IBP reducers (`Blade`, `FiniteFlow+LiteRed`, `FIRE+LiteRed`, `Kira`/`FERMATPATH`) unless `SkipReduction -> True`, eliminating silent false zeros.
+  - Added `Unprotect[System\`Commutator, System\`MatrixSymbol]` and `FR$Parallel = False` default in `feynrules_export.wl.j2` for Wolfram 14.x compatibility.
+  - Skipped Qt `Paint` PDF export on headless Unix sessions without a FrontEnd and wrapped GUI export in `TimeConstrained` in `feynarts_gen.wl.j2`.
+  - Allowed valid scaleless `0` and UV-finite `SeriesData`, simplified `PolyGamma` constants, guarded `mzv[n > 1]`, added tri-state `use_hyperflint` and OS-aware Blade fallback paths, and fixed `blade_run.wl.j2` threads/cuts/ASCII escaping.
+  - Expanded sandboxed high-precision `mpmath` evaluation in `verifier.py` and `pak_canon.py` (`PolyGamma`, `HarmonicNumber`, `Catalan`, `Glaisher`, `LogGamma`, multi-argument `Gamma`/`Beta`/`Zeta`/`PolyLog`/`ArcTan`/`Log`).
+  - Added process-group isolation and cleanup on timeout/cancel in `jobs.py` and `runners/local.py` (preventing orphan `WolframKernel` leaks while preserving partial stdout), POSIX `wolframscript` SIGSEGV fallback to direct kernel execution, bundled engine detection in `doctor.py`, and `stnsLedger` namespace registration in `SubTropica.wl`.
+
+---
+
+## [0.2.2] - 2026-12-28
+
+### Added
+- **macOS 26/27 Patched `polymake 4.15` Builder (`scripts/build_polymake_macos.sh`)** (Refs #1): Automated native source compilation via Homebrew `gcc` or `llvm@19` with `support/configure.pl` flag patching and GCC 14+ `lrs` compatibility flags to avoid Apple Clang 21 / libc++ 21 build failures.
+
+### Fixed
+- **macOS 26/27 / Apple Clang 21 Installer & Doctor Hardening (Refs #1)**:
+  - Updated `scripts/setup_deps.sh` to handle missing Homebrew `polymake`/`mpsolve` formulae gracefully, build `mpsolve`, `HyperFLINT`, and AMFlow `desolver` on Darwin with Homebrew `libomp`/`mimalloc`/static FLINT paths, and avoid aborting the full install when `polymake` is unavailable.
+  - Fixed `scripts/install_wl_packages.wl` `--dry-run` CLI handling and added `git clone` fallback when Mathematica `Import` fails on GitHub raw URLs.
+  - Updated `doctor.py`, `feynall-setup` (`macos-arm64.md`), `docs/installation.md`, and `tests/test_setup_scripts.py`.
+
+---
+
+## [0.2.1] - 2026-12-28
+
+### Added
+- **Zero-Docker Smart Incremental Installers**: Added `scripts/setup_deps.sh` (macOS/Linux/WSL2), `scripts/setup_deps.ps1` (Windows 10/11 PowerShell), and `scripts/install_wl_packages.wl` with `--dry-run` auto-detection of already-installed tools.
+- **Zero-History Blind Evaluation Harness (`evals/`)**: Added `evals/README.md`, `evals/blind_eval_prompts.md`, and `evals/grade_blind_eval.py` (12 objective checks) plus `tests/test_blind_regressions.py` and `tests/test_setup_scripts.py`.
+
+### Fixed
+- **7 Blind-Evaluation Regressions**: Fixed Wolfram `InputForm` parsing and normalization in `verifier.py`, convention conversion details in `conventions.py`, template generation guards in `templates.py` (`amflow_solve.wl.j2`, `subtropica_eval.wl.j2`, `kira_kinematics.yaml.j2`), MCP server wiring in `server.py`, and pipeline contract documentation.
+
+---
+
+## [0.2.0] - 2026-12-28
+
+### Added
+- **Phase 2 Acceleration Layer (`plugins/feynall/mcp_server/src/feynall_mcp/accel/`)**:
+  - Alexey Pak canonicalizer and Lee scaleless-zero pruner (`pak_canon.py`).
+  - Two-tier O(1) SQLite cache (`mi_cache.sqlite` + read-only runtime index over a user's local `SubTropica/library-bundled/`).
+  - Persistent warm `polymake` daemon (`polymake_daemon.py`) with `tropical_cache.sqlite`, Unix-socket / Windows↔WSL2 loopback RPC, and drop-in `$PolymakeCommand` shim.
+  - Parallel multi-MI orchestrator (`parallel_orchestrator.py`) and side-by-side `upstream`/`feynall-fast` fork switcher (`upstream_forks.py`), expanding the MCP server to 18 tools / 5 resources with full unit coverage in `tests/test_accel.py`.
+- **Tri-Platform Release Packaging**: Updated `scripts/export_plugin.py`, `.github/workflows/release-zip.yml`, and `tests/test_manifests.py` to build and verify isolated ZIP bundles for **Antigravity**, **Codex**, and **Claude**.
+
+### Fixed
+- Matched whitespace and payload handling in the `perl_mock` cold `polymake` benchmark for CI (`6ea3784`).
+
+---
+
+## [0.1.0] - 2026-12-28
+
+*(Initial repository commit `07adfb6`, prior to the first tagged release `v0.2.0`.)*
+
+### Added
+- Initial multi-loop Feynman diagram automation plugin (`plugins/feynall/`) supporting Google Antigravity, OpenAI Codex, Claude Code, and Claude Desktop Cowork.
+- Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
+- Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
+
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Guns160/FeynALL/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/Guns160/FeynALL/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/Guns160/FeynALL/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/Guns160/FeynALL/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/Guns160/FeynALL/compare/07adfb6...v0.2.0
+[0.1.0]: https://github.com/Guns160/FeynALL/commit/07adfb6

@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "task_id": "48_2l_hqet_sunrise",
+  "title": "Two-Loop HQET Massless-Bubble-Inserted Propagator Integral (eps^-2 .. eps^1)",
+  "category": "feynman_integral_hqet",
+  "loop_orders": [
+    2
+  ],
+  "difficulty": "standard",
+  "prompt_file": "48_2l_hqet_sunrise.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Heavy-Quark Effective Theory (three massless quadratic lines and one static linear line)",
+    "family_id": "hqet_2l_sun",
+    "loops": [
+      "k1",
+      "k2"
+    ],
+    "external_vectors": [
+      "v"
+    ],
+    "propagators_wl": [
+      "k1^2 + I*0",
+      "k2^2 + I*0",
+      "(k1 + k2)^2 + I*0",
+      "v*(k1 + k2) + omega + I*0"
+    ],
+    "propagator_types": [
+      "quadratic",
+      "quadratic",
+      "quadratic",
+      "linear"
+    ],
+    "target_integral": {
+      "name": "I_sun",
+      "indices": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "kinematics_general": [
+      "v^2 = 1",
+      "v^0 > 0"
+    ],
+    "parameters": {
+      "omega": "-1/2"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1,
+      1
+    ],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "I_sun(a1,a2,a3,a4) = int [exp(EulerGamma*eps) d^d k1 / (I * Pi^(d/2))] [exp(EulerGamma*eps) d^d k2 / (I * Pi^(d/2))] / (D1^a1 D2^a2 D3^a3 D4^a4)"
+  },
+  "requested_observables": [
+    {
+      "id": "hqet_2l_sun_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the Laurent expansion of I_sun(1,1,1,1) at v^2 = 1, omega = -1/2."
+    },
+    {
+      "id": "hqet_2l_sun_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the Laurent expansion of I_sun(1,1,1,1) at v^2 = 1, omega = -1/2."
+    },
+    {
+      "id": "hqet_2l_sun_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(0) in the Laurent expansion of I_sun(1,1,1,1) at v^2 = 1, omega = -1/2."
+    },
+    {
+      "id": "hqet_2l_sun_eps_p1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(1) in the Laurent expansion of I_sun(1,1,1,1) at v^2 = 1, omega = -1/2."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": [
+      "wolfram",
+      "amflow",
+      "subtropica"
+    ]
+  }
+}

@@ -13,10 +13,10 @@ assert["FeynCalc trace in SU(N)",Together[fcColor-(raw["cross"][[2]]/.{cf->(SUNN
 (* Renormalization group reconstructed from MS residues *)
 gammaM=-aa Coefficient[ct1,e,-1]-2 aa^2 Coefficient[ct2,e,-1];
 rg=Expand[Normal@Series[D[ratio,ell]-aa^2 b0 D[ratio,aa]+gammaM ratio,{aa,0,2}]];
-assert["scale RGE through two loops",rg===0];
+assert["scale RGE through two loops",With[{t=Expand[rg]},t===0||FullSimplify[t]===0]];
 assert["nontrivial gauge test",!FreeQ[redSV["AA"],h]&&!FreeQ[redSV["cross"],h]&&!FreeQ[redSV["Y"],h]];
 sv1s=val[#,1,1]&/@sv1;sv2s=val[#,0,2]&/@sv2;
-assert["separately expanded projections",Expand[Total[sv1s]-s1val]===0&&Expand[Total[sv2s]-s2val]===0];
+assert["separately expanded projections",With[{t=Expand[Total[sv1s]-s1val]},t===0||FullSimplify[t]===0]&&With[{t=Expand[Total[sv2s]-s2val]},t===0||FullSimplify[t]===0]];
 assert["MS local poles by color",FreeQ[z2,Indeterminate|ComplexInfinity]&&FreeQ[Expand[Coefficient[ct2,e,-1]/.nl->-1],tf]];
 (* Re-substitute each target's six total derivatives using a finite test d,
    including integrals occurring on the RHS but not in original amplitude. *)

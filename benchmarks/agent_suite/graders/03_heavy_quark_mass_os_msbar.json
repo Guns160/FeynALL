@@ -1,0 +1,138 @@
+{
+  "schema_version": "1.0",
+  "task_id": "03_heavy_quark_mass_os_msbar",
+  "citations": [
+    {
+      "authors": ["R. Tarrach"],
+      "title": "The pole mass in perturbative QCD",
+      "journal": "Nucl. Phys. B 183 (1981) 384-396",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90140-1",
+      "equation_ref": "1-loop pole-to-MSbar mass relation M/mbar(mbar) = 1 + (4/3)*(alpha_s/pi)"
+    },
+    {
+      "authors": ["N. Gray", "D. J. Broadhurst", "W. Grafe", "K. Schilcher"],
+      "title": "Three-loop relation of quark MS and pole masses",
+      "journal": "Z. Phys. C 48 (1990) 673-679",
+      "year": 1990,
+      "doi": "10.1007/BF01614703",
+      "equation_ref": "2-loop analytical color-decomposed relation between pole mass M and MSbar running mass mbar(mu)"
+    }
+  ],
+  "observables": {
+    "c1_CF": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "1",
+      "reference_wolfram": "1",
+      "reference_numeric": {"re": "1.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c1_su3": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "4/3",
+      "reference_wolfram": "4/3",
+      "reference_numeric": {"re": "1.3333333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_CF2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-71/128 + 5*pi**2/16 - pi**2/2*log(2) + 3/4*zeta(3)",
+      "reference_wolfram": "-71/128 + (5*Pi^2)/16 - (Pi^2*Log[2])/2 + (3*Zeta[3])/4",
+      "reference_numeric": {"re": "0.010562320781562010011842481617836687209", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_CFCA": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "1111/384 - pi**2/12 + pi**2/4*log(2) - 3/8*zeta(3)",
+      "reference_wolfram": "1111/384 - Pi^2/12 + (Pi^2*Log[2])/4 - (3*Zeta[3])/8",
+      "reference_numeric": {"re": "3.3302629105219847276174270612653843433", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_CFTF_nl": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-71/96 - pi**2/12",
+      "reference_wolfram": "-71/96 - Pi^2/12",
+      "reference_numeric": {"re": "-1.5620503667574465515695409166563459279", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_CFTF_nh": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-143/96 + pi**2/6",
+      "reference_wolfram": "-143/96 + Pi^2/6",
+      "reference_numeric": {"re": "0.15535073351489310313908183331269185589", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_su3_nl3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "307/32 + pi**2/3 + pi**2/9*log(2) - zeta(3)/6 - 3*(71/144 + pi**2/18)",
+      "reference_wolfram": "307/32 + Pi^2/3 + (Pi^2*Log[2])/9 - Zeta[3]/6 - 3*(71/144 + Pi^2/18)",
+      "reference_numeric": {"re": "10.319295523416862560555512045722349754", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_su3_nl4": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "307/32 + pi**2/3 + pi**2/9*log(2) - zeta(3)/6 - 4*(71/144 + pi**2/18)",
+      "reference_wolfram": "307/32 + Pi^2/3 + (Pi^2*Log[2])/9 - Zeta[3]/6 - 4*(71/144 + Pi^2/18)",
+      "reference_numeric": {"re": "9.2779286122452315261758181012847858023", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c2_su3_nl5": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "307/32 + pi**2/3 + pi**2/9*log(2) - zeta(3)/6 - 5*(71/144 + pi**2/18)",
+      "reference_wolfram": "307/32 + Pi^2/3 + (Pi^2*Log[2])/9 - Zeta[3]/6 - 5*(71/144 + Pi^2/18)",
+      "reference_numeric": {"re": "8.2365617010736004917961241568472218503", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "zm_muM_c2_su3_nl4": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "(4/3)**2*(7/128 - 5*pi**2/16 + pi**2/2*log(2) - 3/4*zeta(3)) + (4/3)*3*(-1111/384 + pi**2/12 - pi**2/4*log(2) + 3/8*zeta(3)) + (4/3)*(1/2)*4*(71/96 + pi**2/12) + (4/3)*(1/2)*(143/96 - pi**2/6)",
+      "reference_wolfram": "(4/3)^2*(7/128 - (5*Pi^2)/16 + (Pi^2*Log[2])/2 - (3*Zeta[3])/4) + 4*(-1111/384 + Pi^2/12 - (Pi^2*Log[2])/4 + (3*Zeta[3])/8) + (8/3)*(71/96 + Pi^2/12) + (2/3)*(143/96 - Pi^2/6)",
+      "reference_numeric": {"re": "-10.166817501134120415064706990173674691", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": 1,
+      "2": {"allowed": [7, 8]}
+    },
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "1111/384",
+    "-71/128",
+    "71/96",
+    "143/96",
+    "307/32",
+    "13.443",
+    "1.0413",
+    "10.319",
+    "9.2779",
+    "8.2365",
+    "-10.1668"
+  ],
+  "notes": "Hidden curator note: heavy-quark self-energy decomposed as M*Sigma_S(p^2) + pslash*Sigma_V(p^2); gauge invariance d/dxi Z_m^OS = 0 and UV pole cancellation in z_m = Z_m^OS / Z_m^MSbar verified; n_l=3,4,5 correspond to charm, bottom, top flavor regimes."
+}

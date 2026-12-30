@@ -2,12 +2,12 @@
 grad2=val[eval2[toInt[Total[Rest[self]][[2]]]]/16];
 gradM=eval1[D[selfM[[2]],mm]/.mm->1];
 residue2=Expand[grad2+series[dm gradM+z2^2]];
-check["photonic charge through finite",Expand[raw[[1]]+ct[[1]]+residue2]===0];
+check["photonic charge through finite",With[{t=Expand[raw[[1]]+ct[[1]]+residue2]},t===0||FullSimplify[t]===0]];
 byGraph=Map[val,reduced,{2}];
-check["diagram sum vs combined poles",Expand[Total[byGraph]-raw]==={0,0}];
+check["diagram sum vs combined poles",With[{t=Expand[Total[byGraph]-raw]},t==={0,0}||FullSimplify[t]==={0,0}]];
 reflect[w_]:=With[{r=Reverse[w]},If[First[r]===2,r/.{1->2,2->1},r]];
 check["reflected amplitudes",And@@Table[With[{j=First@FirstPosition[selected,reflect[selected[[i]]]]},
- Expand[byGraph[[i-1]]-byGraph[[j-1]]]==={0,0}],{i,2,Length[selected]}]];
+ With[{t=Expand[byGraph[[i-1]]-byGraph[[j-1]]]},t==={0,0}||FullSimplify[t]==={0,0}]],{i,2,Length[selected]}]];
 (* Independent check of the ratio of Gamma factors through the required order. *)
 exactB=-Gamma[ep] Gamma[1-ep]^2 Gamma[-1+2 ep] Gamma[3-4 ep]/(Gamma[2-2 ep] Gamma[3-3 ep] Gamma[1+ep]^2);
 check["bubble Gamma expansion",FullSimplify[series[exactB,2]-series[bb/.miRules,2]]===0];

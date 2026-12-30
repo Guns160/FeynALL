@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "task_id": "13_1l_equal_mass_bubble_eucl",
+  "title": "One-Loop Equal-Mass Bubble Integral I2(1,1) at m = 1, p^2 = -1 (eps^-1 .. eps^1)",
+  "category": "feynman_integral_1l",
+  "loop_orders": [1],
+  "difficulty": "standard",
+  "prompt_file": "13_1l_equal_mass_bubble_eucl.md",
+  "model_files": [],
+  "physics_spec": {
+    "family_id": "bub1l_eq_eucl",
+    "loops": ["k"],
+    "external_vectors": ["p"],
+    "propagators_wl": ["k^2 - m^2", "(k + p)^2 - m^2"],
+    "kinematics": {"p^2": "-1"},
+    "masses": {"m": "1"},
+    "target_integral": {"name": "I2", "indices": [1, 1]},
+    "scale_mu": "1"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescription": "+i0 on every denominator D_j = q_j^2 - m_j^2 + i0",
+    "loop_measure": "exp(EulerGamma*eps) / (I * Pi^(d/2))",
+    "wick_rotation_sign": "(-1)^Total[nu] relative to Euclidean propagators (q_E^2 + m_j^2)",
+    "integral_definition": "I_2(nu_1, nu_2) = int [e^(EulerGamma*eps) d^d k / (i pi^(d/2))] / ((k^2 - m^2 + i0)^{nu_1} ((k+p)^2 - m^2 + i0)^{nu_2})"
+  },
+  "requested_observables": [
+    {
+      "id": "i2e_eps_m1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar Laurent expansion of I2(1,1) at m = 1, p^2 = -1, mu = 1."
+    },
+    {
+      "id": "i2e_eps_0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^0 in the canonical MSbar Laurent expansion of I2(1,1) at m = 1, p^2 = -1, mu = 1."
+    },
+    {
+      "id": "i2e_eps_1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^1 in the canonical MSbar Laurent expansion of I2(1,1) at m = 1, p^2 = -1, mu = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "dual_backend_crosscheck": false,
+    "required_engines": ["wolfram"]
+  }
+}

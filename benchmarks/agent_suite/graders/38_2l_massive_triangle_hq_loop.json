@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "task_id": "38_2l_massive_triangle_hq_loop",
+  "category": "feynman_integral_2l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["U. Aglietti", "R. Bonciani"],
+      "title": "Master integrals with one massive propagator for the two-loop electroweak form factor",
+      "journal": "Nucl. Phys. B 668 (2003) 3-76",
+      "year": 2003,
+      "arxiv": "hep-ph/0304028",
+      "doi": "10.1016/j.nuclphysb.2003.07.004",
+      "equation_ref": "Two-loop vertex integrals with massless external legs and internal mass scale"
+    },
+    {
+      "authors": ["R. Bonciani", "P. Mastrolia", "E. Remiddi"],
+      "title": "QED vertex form factors at two loops",
+      "journal": "Nucl. Phys. B 676 (2004) 399-452",
+      "year": 2004,
+      "arxiv": "hep-ph/0307295",
+      "doi": "10.1016/j.nuclphysb.2003.10.031",
+      "equation_ref": "Two-loop vertex diagram with a massive fermion/scalar bubble insertion"
+    }
+  ],
+  "observables": {
+    "trihq_eps_m3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -3,
+      "reference_symbolic": "-1",
+      "reference_wolfram": "-1",
+      "reference_numeric": {"re": "-1.0000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "trihq_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "0",
+      "reference_wolfram": "0",
+      "reference_numeric": {"re": "0.0000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "trihq_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "0",
+      "reference_wolfram": "0",
+      "reference_numeric": {"re": "0.0000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "trihq_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-8 + 4*zeta(3) + 4*sqrt(3)*Cl2(pi/3)",
+      "reference_wolfram": "-8 + 4*Zeta[3] + 4*Sqrt[3]*ClausenCL[2, Pi/3]",
+      "reference_numeric": {"re": "3.8399493287067538134036395126626311703462", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "3.839949",
+    "4*zeta(3)",
+    "4*Zeta[3]",
+    "Cl2(pi/3)",
+    "ClausenCL[2, Pi/3]"
+  ],
+  "notes": "Derived via exact Mellin-Barnes representation (verified against 2D quadrature at Q2=0.5,1,2) and PSLQ exact identity -8 + 4*zeta(3) + 4*sqrt(3)*Cl2(pi/3) matching to 60+ digits; pending AMFlow+Blade cross-check."
+}

@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "task_id": "35_2l_massive_kite_2mass",
+  "title": "Two-Loop Two-Mass Kite Two-Point Integral at Euclidean Point (eps^0)",
+  "category": "feynman_integral_2l",
+  "loop_orders": [2],
+  "difficulty": "intermediate",
+  "prompt_file": "35_2l_massive_kite_2mass.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Scalar field theory with two equal-mass and three massless propagators in dimensional regularization",
+    "family_id": "kite_2mass_2l",
+    "loops": ["k1", "k2"],
+    "external_vectors": ["p"],
+    "propagators_wl": [
+      "k1^2 - m^2 + I*0",
+      "k2^2 - m^2 + I*0",
+      "(k1 - p)^2 + I*0",
+      "(k2 - p)^2 + I*0",
+      "(k1 - k2)^2 + I*0"
+    ],
+    "target_integral": {
+      "name": "K_2m",
+      "indices": [1, 1, 1, 1, 1]
+    },
+    "kinematics_general": [
+      "p^2 = -Q^2",
+      "m = 1"
+    ],
+    "kinematic_point": {
+      "p^2": "-1",
+      "m": "1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [1, 1],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "K_2m(a_1..a_5) = int [e^(EulerGamma*eps) d^d k_1 / (i pi^(d/2))] [e^(EulerGamma*eps) d^d k_2 / (i pi^(d/2))] / (D_1^{a_1} ... D_5^{a_5})"
+  },
+  "requested_observables": [
+    {
+      "id": "kite2m_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Finite coefficient of eps^(0) in the canonical MSbar Laurent expansion of K_2m(1,1,1,1,1) at p^2 = -1, m = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "requires_diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "subtropica", "amflow", "ibp_blade", "polymake"]
+  }
+}

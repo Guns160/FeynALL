@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0",
+  "task_id": "39_3l_massless_banana",
+  "category": "feynman_integral_3l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["K. G. Chetyrkin", "F. V. Tkachov"],
+      "title": "Integration by parts: The algorithm to calculate beta-functions in 4 loops",
+      "journal": "Nucl. Phys. B 192 (1981) 159-204",
+      "year": 1981,
+      "doi": "10.1016/0550-3213(81)90199-1",
+      "equation_ref": "Three-loop massless watermelon/banana integral via iterated G-function formula"
+    },
+    {
+      "authors": ["P. A. Baikov", "K. G. Chetyrkin"],
+      "title": "Four Loop Massless Propagators: an Algebraic Evaluation of All Master Integrals",
+      "journal": "Nucl. Phys. B 837 (2010) 186-220",
+      "year": 2010,
+      "arxiv": "1004.1153",
+      "doi": "10.1016/j.nuclphysb.2010.05.004",
+      "equation_ref": "Three-loop watermelon master integral expansion"
+    }
+  ],
+  "observables": {
+    "ban3l_eps_m2": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "0",
+      "reference_wolfram": "0",
+      "reference_numeric": {"re": "0.0000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ban3l_eps_m1": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "1/36",
+      "reference_wolfram": "1/36",
+      "reference_numeric": {"re": "0.0277777777777777777777777777777777777778", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ban3l_eps_0": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "71/216",
+      "reference_wolfram": "71/216",
+      "reference_numeric": {"re": "0.3287037037037037037037037037037037037037", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ban3l_eps_p1": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "3115/1296 - pi**2/144",
+      "reference_wolfram": "3115/1296 - Pi^2/144",
+      "reference_numeric": {"re": "2.3350104632640399478630320841057983331653", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "ban3l_eps_p2": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": 2,
+      "reference_symbolic": "109403/7776 - 71*pi**2/864 - 29*zeta(3)/36",
+      "reference_wolfram": "109403/7776 - (71*Pi^2)/864 - (29*Zeta[3])/36",
+      "reference_numeric": {"re": "12.2899483470051699123997942910714270424875", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "0.027777",
+    "0.328703",
+    "2.335010",
+    "12.289948",
+    "71/216",
+    "3115/1296",
+    "109403/7776"
+  ],
+  "notes": "Exact closed form at p^2 = -1: Exp[3*EulerGamma*eps]*Gamma[-2+3*eps]*Gamma[1-eps]^4/Gamma[4-4*eps]; cross-check against AMFlow+Blade."
+}

@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "task_id": "09_higgs_gg_2loop_matching",
+  "title": "Heavy-Top EFT Higgs-Gluon-Gluon Matching Coefficient C1 at 1-Loop and 2-Loop QCD",
+  "category": "higgs_eft_matching_2loop",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "09_higgs_gg_2loop_matching.md",
+  "model_files": [
+    "models/higgs_top_qcd.fr"
+  ],
+  "physics_spec": {
+    "theory": "SU(N_c) QCD with one heavy top quark of mass M_t coupled to the Higgs boson H via Yukawa interaction -(M_t/v) H tbar t, plus n_l massless quark flavors, matched onto the n_l-flavor heavy-top EFT",
+    "effective_lagrangian": "L_eff = -(1/4) * C_1^eff * (H / v) * G_{mu nu}^a * G^{a mu nu}",
+    "coupling_expansion_parameter": "a_s(mu) = alpha_s^(n_l)(mu) / pi in the n_l-flavor MSbar scheme",
+    "matching_coefficient_expansion": "C_1^eff = C_1^(1) * a_s + C_1^(2) * a_s^2 + O(a_s^3) = C_1^(1) * a_s * [ 1 + c1_nlo * a_s + O(a_s^2) ]",
+    "color_decomposition": "C_1^(1) = T_F * c1_lo_TF_pref; c1_nlo = C_1^(2) / C_1^(1) = C_A * c1_nlo_CA + C_F * c1_nlo_CF",
+    "limit": "Heavy-top limit M_H << 2 M_t (M_t -> infinity), evaluated at matching scale mu = M_t"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "MSbar for alpha_s^(n_l); on-shell or MSbar for M_t (identical at this order)",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3",
+      "C_A": 3,
+      "T_F": "1/2"
+    },
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "c1_lo_TF_pref",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient multiplying T_F * a_s in the 1-loop effective coupling C_1^eff in L_eff = -(1/4)*C_1^eff*(H/v)*G_{mu nu}^a G^{a mu nu}."
+    },
+    {
+      "id": "c1_lo_su3",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop SU(3) coefficient C_1^(1) multiplying a_s in C_1^eff."
+    },
+    {
+      "id": "c1_nlo_CA",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_A in the 2-loop relative QCD correction c1_nlo = C_1^(2)/C_1^(1) = C_A * c1_nlo_CA + C_F * c1_nlo_CF."
+    },
+    {
+      "id": "c1_nlo_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop relative QCD correction c1_nlo = C_1^(2)/C_1^(1) = C_A * c1_nlo_CA + C_F * c1_nlo_CF."
+    },
+    {
+      "id": "c1_nlo_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop relative QCD correction c1_nlo = C_1^(2)/C_1^(1) evaluated for SU(3) color (C_A = 3, C_F = 4/3)."
+    },
+    {
+      "id": "c1_nlo_eff_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop SU(3) coefficient C_1^(2) multiplying a_s^2 in C_1^eff."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": false,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc"]
+  }
+}

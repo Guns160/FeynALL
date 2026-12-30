@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0",
+  "task_id": "34_2l_sunrise_1mass_eucl",
+  "category": "feynman_integral_2l",
+  "requires_diagrams_manifest": false,
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": ["D. J. Broadhurst", "J. Fleischer", "O. V. Tarasov"],
+      "title": "Two-loop two-point functions with masses: asymptotic expansions and Taylor series, in any dimension",
+      "journal": "Z. Phys. C 60 (1993) 287-302",
+      "year": 1993,
+      "arxiv": "hep-ph/9304303",
+      "doi": "10.1007/BF01474625",
+      "equation_ref": "Two-loop one-mass sunrise self-energy integral at Euclidean momentum"
+    },
+    {
+      "authors": ["O. V. Tarasov"],
+      "title": "Generalized recurrence relations for two-loop propagator integrals with arbitrary masses",
+      "journal": "Nucl. Phys. B 502 (1997) 455-482",
+      "year": 1997,
+      "arxiv": "hep-ph/9703319",
+      "doi": "10.1016/S0550-3213(97)00376-3",
+      "equation_ref": "One-mass two-loop sunrise J(1,1,1; m,0,0) in terms of Gamma and Gauss hypergeometric 2F1"
+    }
+  ],
+  "observables": {
+    "sun1m_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "1/2",
+      "reference_wolfram": "1/2",
+      "reference_numeric": {"re": "0.5000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "sun1m_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "7/4",
+      "reference_wolfram": "7/4",
+      "reference_numeric": {"re": "1.7500000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "sun1m_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "37/8 + pi**2/6",
+      "reference_wolfram": "37/8 + Pi^2/6",
+      "reference_numeric": {"re": "6.2699340668482264364724151666460251892189", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "sun1m_eps_p1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "175/16 + 7*pi**2/12 - 19*zeta(3)/12",
+      "reference_wolfram": "175/16 + (7*Pi^2)/12 - (19*Zeta[3])/12",
+      "reference_numeric": {"re": "14.7915124706327682424372009942012923435551", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "6.269934",
+    "14.791512",
+    "37/8 + pi**2/6",
+    "37/8 + Pi^2/6",
+    "175/16",
+    "19*zeta(3)/12"
+  ],
+  "notes": "Exact closed form at p^2 = -m^2 = -1: Exp[2*EulerGamma*eps]*Gamma[1+2*eps]*Gamma[1-eps]^2*Gamma[1+eps/2]/(2*eps^2*(1-2*eps)*Gamma[2-3*eps/2]), verified against 2F1(-1+2*eps, eps; 2-eps; -1) and Cheng-Wu Symanzik integral."
+}

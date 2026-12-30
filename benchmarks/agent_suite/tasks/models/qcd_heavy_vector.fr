@@ -1,0 +1,88 @@
+(* ============================================================================
+   FeynRules Model: qcd_heavy_vector.fr
+   Input specification ONLY (zero reference answers).
+   SU(3) QCD with one massive heavy quark flavor hq (mass mQ) and an external
+   auxiliary vector source Vext coupled to the heavy-quark vector current:
+     j_mu(x) = hqbar(x) gamma_mu hq(x).
+   ============================================================================ *)
+
+M$ModelName = "QCDHeavyVector";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  gs == {
+    ParameterType    -> External,
+    Value            -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX              -> Subscript[g, s],
+    Description      -> "Strong coupling constant"
+  },
+  mQ == {
+    ParameterType -> External,
+    Value         -> 1.28,
+    TeX           -> Subscript[m, Q],
+    Description   -> "Heavy quark mass parameter"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> hq,
+    SelfConjugate   -> False,
+    Mass            -> {mQ, 1.28},
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    PropagatorLabel -> "Q",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  V[1] == {
+    ClassName       -> G,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  },
+  V[2] == {
+    ClassName       -> Vext,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    PropagatorLabel -> "Vext",
+    PropagatorType  -> Sine,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge   := -1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm    := I hqbar.Ga[mu].DC[hq, mu] - mQ hqbar.hq;
+LCurrent := Vext[mu] hqbar.Ga[mu].hq;
+
+LTotal := LGauge + LFerm + LCurrent;

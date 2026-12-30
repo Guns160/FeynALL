@@ -29,3 +29,12 @@ kira.db
 # Generated release archives
 release/
 *.zip
+
+# Unpublished private holdout blind benchmarks (never commit or push)
+benchmarks/private_holdout/
+
+# Local blind-evaluation & ablation result ledgers / scorecards (keep only summary table in README.md)
+benchmarks/agent_suite/results_*.json
+benchmarks/agent_suite/ablation_results*.json
+benchmarks/agent_suite/reports/
+benchmarks/agent_suite/ABLATION_STUDY.md

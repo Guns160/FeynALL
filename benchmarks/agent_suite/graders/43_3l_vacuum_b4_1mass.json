@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.0",
+  "task_id": "43_3l_vacuum_b4_1mass",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "D. J. Broadhurst"
+      ],
+      "title": "Three-loop on-shell charge renormalization without integration: Lambda_MS^QED to four loops",
+      "journal": "Z. Phys. C 54 (1992) 599-606",
+      "year": 1992,
+      "doi": "10.1007/BF01559486",
+      "equation_ref": "Three-loop single-mass-scale vacuum integrals"
+    },
+    {
+      "authors": [
+        "L. V. Avdeev"
+      ],
+      "title": "Recurrence relations for three-loop prototypes of bubble diagrams with a mass",
+      "journal": "Comput. Phys. Commun. 98 (1996) 15-19",
+      "year": 1996,
+      "arxiv": "hep-ph/9512442",
+      "doi": "10.1016/0010-4655(96)00090-2",
+      "equation_ref": "Three-loop single-mass-scale vacuum prototype reduction and boundary values"
+    },
+    {
+      "authors": [
+        "Y. Schr\u00f6der",
+        "A. Vuorinen"
+      ],
+      "title": "High-precision epsilon expansions of single-mass-scale four-loop vacuum bubbles",
+      "journal": "JHEP 06 (2005) 051",
+      "year": 2005,
+      "arxiv": "hep-ph/0503209",
+      "doi": "10.1088/1126-6708/2005/06/051",
+      "equation_ref": "Collected exact single-mass-scale three-loop vacuum expansions"
+    }
+  ],
+  "observables": {
+    "b4_1m_eps_m2": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "-1/12",
+      "reference_wolfram": "-1/12",
+      "reference_numeric": {
+        "re": "-0.0833333333333333333333333333333333333333333",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "b4_1m_eps_m1": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "-5/8",
+      "reference_wolfram": "-5/8",
+      "reference_numeric": {
+        "re": "-0.625",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "b4_1m_eps_0": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-145/48 - 5*pi**2/48",
+      "reference_wolfram": "-145/48 - 5*Pi^2/48",
+      "reference_numeric": {
+        "re": "-4.04891712511347485612859281248709907659518",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "b4_1m_eps_p1": {
+      "loop_order": 3,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "-385/32 - 25*pi**2/32 + 11*zeta(3)/12",
+      "reference_wolfram": "-385/32 - 25*Pi^2/32 + 11*Zeta[3]/12",
+      "reference_numeric": {
+        "re": "-18.6399929437880999926813527789344139162626",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-0.083333",
+    "-0.625000",
+    "-4.048917",
+    "-18.639992",
+    "-145/48",
+    "-385/32",
+    "11*zeta(3)/12",
+    "hep-ph/0503209",
+    "hep-ph/9512442",
+    "BF01559486"
+  ],
+  "notes": "Exact all-orders result: exp(3*EulerGamma*eps) * Gamma(1-eps)^3 * Gamma(-1+2*eps) * Gamma(-2+3*eps) / Gamma(2-eps). Verified independently via momentum-space massless bubble chain + radial tadpole, coordinate-space Bessel K_nu radial integral (rel_err 1.0e-61 at eps=0.8 and 4.3e-60 at eps=0.05), and exact power-series expansion to 70 digits."
+}

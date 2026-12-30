@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "task_id": "19_2l_equal_mass_vacuum",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "J. B. Tausk"
+      ],
+      "title": "Two-loop self-energy diagrams with different masses and the momentum expansion",
+      "journal": "Nucl. Phys. B 397 (1993) 123-142",
+      "year": 1993,
+      "doi": "10.1016/0550-3213(93)90338-P",
+      "equation_ref": "Two-loop vacuum scalar integral V(1,1,1; m1, m2, m3) and epsilon-expansion in terms of Clausen Cl2 / logarithms"
+    },
+    {
+      "authors": [
+        "C. Ford",
+        "I. Jack",
+        "D. R. T. Jones"
+      ],
+      "title": "The standard model effective potential at two loops",
+      "journal": "Nucl. Phys. B 387 (1992) 373-390; Erratum Nucl. Phys. B 504 (1997) 551-552",
+      "year": 1992,
+      "arxiv": "hep-ph/0111190",
+      "doi": "10.1016/0550-3213(92)90165-8",
+      "equation_ref": "Two-loop vacuum basis integral I(x,y,z) and special mass configurations"
+    },
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "M. Yu. Kalmykov"
+      ],
+      "title": "New results for the epsilon-expansion of certain one-, two- and three-loop Feynman diagrams",
+      "journal": "Nucl. Phys. B 605 (2001) 266-318",
+      "year": 2001,
+      "arxiv": "hep-th/0012189",
+      "doi": "10.1016/S0550-3213(01)00095-5",
+      "equation_ref": "Epsilon-expansions of two-loop vacuum and on-shell propagator integrals"
+    }
+  ],
+  "observables": {
+    "v111_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "3/2",
+      "reference_wolfram": "3/2",
+      "reference_numeric": {
+        "re": "1.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v111_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "9/2",
+      "reference_wolfram": "9/2",
+      "reference_numeric": {
+        "re": "4.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v111_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "21/2 + pi**2/4 - 2*sqrt(3)*Cl2(pi/3)",
+      "reference_wolfram": "21/2 + Pi^2/4 - 2*Sqrt[3]*ClausenCl[2, Pi/3]",
+      "reference_numeric": {
+        "re": "9.45154024223815131880627931666062218018532034",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "9.451540",
+    "2*Sqrt[3]*ClausenCl",
+    "2*sqrt(3)*Cl2",
+    "21/2 + pi**2/4",
+    "21/2 + Pi^2/4",
+    "S2"
+  ],
+  "notes": "Hidden curator note: exact value V(1,1,1; 1,1,1) = 3/(2*eps^2) + 9/(2*eps) + 21/2 + pi^2/4 - 2*sqrt(3)*Cl2(pi/3) + O(eps), verified to 4.0e-86 against DLMF 15.8.4 hypergeometric expansion."
+}

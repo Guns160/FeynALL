@@ -1,0 +1,111 @@
+(* ============================================================================
+   FeynRules Model: higgs_top_qcd.fr
+   Input specification ONLY (zero reference answers).
+   SU(3) QCD with one heavy top quark flavor (mass MT) coupled to a neutral
+   Higgs scalar H via Yukawa interaction -(MT/vev) H tqbar.tq, plus massless
+   light quarks lq (n_l flavors) and gluon G.
+   ============================================================================ *)
+
+M$ModelName = "HiggsTopQCD";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  gs == {
+    ParameterType    -> External,
+    Value            -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX              -> Subscript[g, s],
+    Description      -> "Strong coupling constant"
+  },
+  MT == {
+    ParameterType -> External,
+    Value         -> 173.0,
+    TeX           -> Subscript[M, t],
+    Description   -> "Heavy top quark mass"
+  },
+  MH == {
+    ParameterType -> External,
+    Value         -> 125.0,
+    TeX           -> Subscript[M, H],
+    Description   -> "Higgs boson mass"
+  },
+  vev == {
+    ParameterType -> External,
+    Value         -> 246.22,
+    TeX           -> v,
+    Description   -> "Electroweak vacuum expectation value"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> tq,
+    SelfConjugate   -> False,
+    Mass            -> {MT, 173.0},
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    PropagatorLabel -> "t",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  F[2] == {
+    ClassName       -> lq,
+    SelfConjugate   -> False,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    PropagatorLabel -> "q",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  S[1] == {
+    ClassName       -> H,
+    SelfConjugate   -> True,
+    Mass            -> {MH, 125.0},
+    Width           -> 0,
+    PropagatorLabel -> "H",
+    PropagatorType  -> Dashed,
+    PropagatorArrow -> None
+  },
+  V[1] == {
+    ClassName       -> G,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge  := -1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm   := I tqbar.Ga[mu].DC[tq, mu] - MT tqbar.tq + I lqbar.Ga[mu].DC[lq, mu];
+LHiggs  := 1/2 del[H, mu] del[H, mu] - 1/2 MH^2 H^2;
+LYukawa := -(MT/vev) H tqbar.tq;
+
+LTotal := LGauge + LFerm + LHiggs + LYukawa;

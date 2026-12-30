@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "task_id": "28_2l_sunset_zero_mom_equal_mass",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "J. B. Tausk"
+      ],
+      "title": "Two-loop self-energy diagrams with different masses and the momentum expansion",
+      "journal": "Nucl. Phys. B 397 (1993) 123-142",
+      "year": 1993,
+      "doi": "10.1016/0550-3213(93)90338-P",
+      "equation_ref": "Two-loop vacuum scalar integral V(1,1,1; m1, m2, m3) and epsilon-expansion in terms of Clausen Cl2 / logarithms"
+    },
+    {
+      "authors": [
+        "C. Ford",
+        "I. Jack",
+        "D. R. T. Jones"
+      ],
+      "title": "The standard model effective potential at two loops",
+      "journal": "Nucl. Phys. B 387 (1992) 373-390; Erratum Nucl. Phys. B 504 (1997) 551-552",
+      "year": 1992,
+      "arxiv": "hep-ph/0111190",
+      "doi": "10.1016/0550-3213(92)90165-8",
+      "equation_ref": "Two-loop vacuum basis integral I(x,y,z) and special mass configurations"
+    },
+    {
+      "authors": [
+        "O. V. Tarasov"
+      ],
+      "title": "Generalized recurrence relations for two-loop propagator integrals with arbitrary masses",
+      "journal": "Nucl. Phys. B 502 (1997) 455-482",
+      "year": 1997,
+      "arxiv": "hep-ph/9703319",
+      "doi": "10.1016/S0550-3213(97)00376-3",
+      "equation_ref": "Two-loop sunrise differential equations and master-integral recurrence relations"
+    }
+  ],
+  "observables": {
+    "v211_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "1/2",
+      "reference_wolfram": "1/2",
+      "reference_numeric": {
+        "re": "0.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v211_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "1/2",
+      "reference_wolfram": "1/2",
+      "reference_numeric": {
+        "re": "0.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v211_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "1/2 + pi**2/12 - 2*Cl2(pi/3)/sqrt(3)",
+      "reference_wolfram": "1/2 + Pi^2/12 - (2*ClausenCl[2, Pi/3])/Sqrt[3]",
+      "reference_numeric": {
+        "re": "0.150513414079383772935426438886874060061773446",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "-0.049486",
+    "1/2 + pi**2/12",
+    "1/2 + Pi^2/12",
+    "2*Cl2(pi/3)/sqrt(3)",
+    "ClausenCl[2, Pi/3]/Sqrt[3]"
+  ],
+  "notes": "Hidden curator note: by homogeneity I(2,1,1; 1,1,1) = ((d-3)/3)*V(1,1,1; 1,1,1) = ((1-2*eps)/3)*V(1,1,1; 1,1,1) = 1/(2*eps^2) + 1/(2*eps) + 1/2 + pi^2/12 - (2/sqrt(3))*Cl2(pi/3) + O(eps). Sign verified (+1 = (-1)^4)."
+}

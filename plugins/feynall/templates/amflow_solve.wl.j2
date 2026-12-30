@@ -22,7 +22,9 @@ If[CheckAbort[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]], $Fa
 Module[{reducer = {{ wl_str(ibp_reducer | default('', true)) }},
         bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %},
         bladeCandidates},
-  If[MemberQ[{"", "Blade"}, reducer] && (!StringQ[bladeDir] || StringTrim[bladeDir] === ""),
+  (* Unset FEYNALL_BLADE_DIR ($Failed) auto-discovers ~/.feynall/engines/blade;
+     explicit empty FEYNALL_BLADE_DIR="" disables auto-discovery. *)
+  If[MemberQ[{"", "Blade"}, reducer] && !StringQ[bladeDir],
     bladeCandidates = DeleteDuplicates @ Join[
       {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
       Switch[$SystemID,
@@ -50,8 +52,8 @@ Module[{reducer = {{ wl_str(ibp_reducer | default('', true)) }},
       ""
     ];
   ];
-  If[reducer === "" && StringQ[bladeDir] && bladeDir =!= "", reducer = "Blade"];
-  If[reducer === "Blade" && StringQ[bladeDir] && bladeDir =!= "",
+  If[reducer === "" && StringQ[bladeDir] && StringTrim[bladeDir] =!= "", reducer = "Blade"];
+  If[reducer === "Blade" && StringQ[bladeDir] && StringTrim[bladeDir] =!= "",
     Blade`$BladePath = ExpandFileName[bladeDir]];
   If[reducer =!= "" && (CheckAbort[SetReductionOptions["IBPReducer" -> reducer], $Failed] === $Failed ||
       AMFlow`Private`$IBPReducer =!= reducer),
@@ -84,7 +86,7 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     AMFlowInfo["Replacement"]  = {{ wl_list(replacement_wl) }};
     AMFlowInfo["Propagator"]   = {{ wl_list(propagators_wl) }};
     AMFlowInfo["Numeric"]      = {{ wl_list(numeric_wl) }};
-    AMFlowInfo["NThread"]      = {{ threads | default(4) }};
+    AMFlowInfo["NThread"]      = If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, 1, {{ threads | default(4) }}];
 
     {% if prescriptions_wl %}
     (* Prescription has length = Length[Loop], entries in {-1, 0, +1} *)

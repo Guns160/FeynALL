@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "task_id": "23_2l_onshell_sunset_m00",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "D. J. Broadhurst",
+        "J. Fleischer",
+        "O. V. Tarasov"
+      ],
+      "title": "Two-loop two-point functions with masses: asymptotic expansions and Taylor series, in any dimension",
+      "journal": "Z. Phys. C 60 (1993) 287-302",
+      "year": 1993,
+      "arxiv": "hep-ph/9304303",
+      "doi": "10.1007/BF01474625",
+      "equation_ref": "Two-loop massive sunrise and vacuum integral expansions in d = 4 - 2*eps"
+    },
+    {
+      "authors": [
+        "J. Fleischer",
+        "M. Yu. Kalmykov",
+        "A. V. Kotikov"
+      ],
+      "title": "Two-loop self-energy master integrals on shell",
+      "journal": "Phys. Lett. B 462 (1999) 169-177",
+      "year": 1999,
+      "arxiv": "hep-ph/9905249",
+      "doi": "10.1016/S0370-2693(99)00892-8",
+      "equation_ref": "Complete set of single-scale two-loop on-shell self-energy master integrals"
+    },
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "M. Yu. Kalmykov"
+      ],
+      "title": "New results for the epsilon-expansion of certain one-, two- and three-loop Feynman diagrams",
+      "journal": "Nucl. Phys. B 605 (2001) 266-318",
+      "year": 2001,
+      "arxiv": "hep-th/0012189",
+      "doi": "10.1016/S0550-3213(01)00095-5",
+      "equation_ref": "Epsilon-expansions of two-loop vacuum and on-shell propagator integrals"
+    }
+  ],
+  "observables": {
+    "s100_os_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "1/2",
+      "reference_wolfram": "1/2",
+      "reference_numeric": {
+        "re": "0.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s100_os_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "5/4",
+      "reference_wolfram": "5/4",
+      "reference_numeric": {
+        "re": "1.25",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "s100_os_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "11/8 + 5*pi**2/12",
+      "reference_wolfram": "11/8 + (5*Pi^2)/12",
+      "reference_numeric": {
+        "re": "5.48733516712056609118103791661506297304737475",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "5.487335",
+    "11/8 + 5*pi**2/12",
+    "11/8 + (5*Pi^2)/12",
+    "5*pi**2/12"
+  ],
+  "notes": "Hidden curator note: exact closed form S(1,1,1; 1,0,0, p^2=1) = -exp(2*EulerGamma*eps)*Gamma(-1+2*eps)*Gamma(3-4*eps)*Gamma(eps)*Gamma(1-eps)^2/(Gamma(3-3*eps)*Gamma(2-2*eps)), verified to 65 digits."
+}

@@ -1,0 +1,123 @@
+(* ============================================================================
+   FeynRules Model: higgs_top_qcd_qed.fr
+   Input specification ONLY (zero reference answers).
+   Heavy top quark coupled to Higgs scalar (Yukawa), photon (QED), and gluon
+   (QCD) for 1-loop LO and 2-loop NLO QCD H -> gamma gamma matching.
+   ============================================================================ *)
+
+M$ModelName = "HiggsTopQCDQED";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  U1EM == {
+    Abelian          -> True,
+    CouplingConstant -> ee,
+    GaugeBoson       -> A,
+    Charge           -> Q
+  },
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  ee == {
+    ParameterType    -> External,
+    Value            -> 0.30282212,
+    InteractionOrder -> {QED, 1},
+    TeX              -> e,
+    Description      -> "Electromagnetic coupling constant"
+  },
+  gs == {
+    ParameterType    -> External,
+    Value            -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX              -> Subscript[g, s],
+    Description      -> "Strong coupling constant"
+  },
+  MT == {
+    ParameterType -> External,
+    Value         -> 173.0,
+    TeX           -> Subscript[M, t],
+    Description   -> "Heavy top quark pole mass"
+  },
+  MH == {
+    ParameterType -> External,
+    Value         -> 125.0,
+    TeX           -> Subscript[M, H],
+    Description   -> "Higgs boson mass"
+  },
+  vev == {
+    ParameterType -> External,
+    Value         -> 246.22,
+    TeX           -> v,
+    Description   -> "Electroweak vacuum expectation value"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> tq,
+    SelfConjugate   -> False,
+    Mass            -> {MT, 173.0},
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    QuantumNumbers  -> {Q -> 2/3},
+    PropagatorLabel -> "t",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  S[1] == {
+    ClassName       -> H,
+    SelfConjugate   -> True,
+    Mass            -> {MH, 125.0},
+    Width           -> 0,
+    PropagatorLabel -> "H",
+    PropagatorType  -> Dashed,
+    PropagatorArrow -> None
+  },
+  V[1] == {
+    ClassName       -> A,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    PropagatorLabel -> "gamma",
+    PropagatorType  -> Sine,
+    PropagatorArrow -> None
+  },
+  V[2] == {
+    ClassName       -> G,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge  := -1/4 FS[A, mu, nu] FS[A, mu, nu] - 1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm   := I tqbar.Ga[mu].DC[tq, mu] - MT tqbar.tq;
+LHiggs  := 1/2 del[H, mu] del[H, mu] - 1/2 MH^2 H^2;
+LYukawa := -(MT/vev) H tqbar.tq;
+
+LTotal := LGauge + LFerm + LHiggs + LYukawa;

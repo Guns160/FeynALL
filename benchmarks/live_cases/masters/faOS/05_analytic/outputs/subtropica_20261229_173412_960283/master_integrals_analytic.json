@@ -1,0 +1,73 @@
+{
+	"schema_version":"1.0",
+	"stage":"subtropica_analytic",
+	"D0":4,
+	"family_id":"faOS",
+	"engine":"HyperIntica",
+	"lr_order_backend":"HyperIntica",
+	"method_polys_and_pairs":"Standard",
+	"apply_universal_sign":true,
+	"normalization_wl":"Automatic",
+	"order":2,
+	"integrals":[
+		{
+			"id":"M1",
+			"index":1,
+			"indices":[
+				1,
+				1,
+				0,
+				0,
+				1
+			],
+			"sign_factor":-1,
+			"sign_factor_applied":-1,
+			"order":2,
+			"expression_wl":"(660 + 240\/eps^2 + 600\/eps + 200*Pi^2 + 10*eps*(-165 + 50*Pi^2 + 176*Zeta[3]) + eps^2*(-14235 + 550*Pi^2 + 202*Pi^4 + 4400*Zeta[3]))\/480",
+			"eps_coefficients_symbolic":{
+				"-2":"1\/2",
+				"-1":"5\/4",
+				"0":"11\/8 + (5*Pi^2)\/12",
+				"1":"(-165 + 50*Pi^2 + 176*Zeta[3])\/48",
+				"2":"(-14235 + 550*Pi^2 + 202*Pi^4 + 4400*Zeta[3])\/480"
+			},
+			"timing_sec":3.5103119e1,
+			"phase_timings":{
+				"integrate_sec":3.5076767e1,
+				"postprocess_sec":2.6352e-2
+			}
+		},
+		{
+			"id":"M2",
+			"index":2,
+			"indices":[
+				0,
+				0,
+				1,
+				1,
+				1
+			],
+			"sign_factor":-1,
+			"sign_factor_applied":-1,
+			"order":2,
+			"expression_wl":"(59 + 12\/eps^2 + 34\/eps + 2*Pi^2 + eps*(65\/2 + (49*Pi^2)\/3 - 8*Zeta[3]) + eps^2*(-1117\/4 + (7*Pi^4)\/30 + Pi^2*(475\/6 - 64*Log[2]) + (604*Zeta[3])\/3))\/8",
+			"eps_coefficients_symbolic":{
+				"-2":"3\/2",
+				"-1":"17\/4",
+				"0":"(59 + 2*Pi^2)\/8",
+				"1":"65\/16 + (49*Pi^2)\/24 - Zeta[3]",
+				"2":"-1117\/32 + (7*Pi^4)\/240 + Pi^2*(475\/48 - 8*Log[2]) + (151*Zeta[3])\/6"
+			},
+			"timing_sec":1.6844306e1,
+			"phase_timings":{
+				"integrate_sec":1.6724787e1,
+				"postprocess_sec":0.119519
+			}
+		}
+	],
+	"timing_sec":5.1978814e1,
+	"phase_timings":{
+		"integrate_total_sec":5.1801553999999996e1,
+		"postprocess_total_sec":0.145871
+	}
+}

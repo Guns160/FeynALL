@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0",
+  "task_id": "04_higgs_gamma_gamma_2loop",
+  "title": "Heavy-Quark Induced H -> gamma gamma Matching at 1-Loop and 2-Loop QCD",
+  "category": "higgs_eft_matching_2loop",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "04_higgs_gamma_gamma_2loop.md",
+  "model_files": [
+    "models/higgs_top_qcd_qed.fr"
+  ],
+  "physics_spec": {
+    "theory": "Standard Model heavy top quark (pole mass M_t, charge Q_t = 2/3, Yukawa coupling -M_t/v) coupled to Higgs scalar H, photon, and QCD gluon",
+    "process": "On-shell Higgs decay H(p_1 + p_2) -> gamma(p_1, mu) + gamma(p_2, nu) with p_1^2 = p_2^2 = 0 and (p_1 + p_2)^2 = M_H^2",
+    "amplitude_normalization": "i M^{mu nu} = -i * (2 * N_c * alpha * Q_t^2 / (3 * pi * v)) * [(p_1.p_2) g^{mu nu} - p_2^mu p_1^nu] * [ F_0(tau) + (alpha_s / pi) * F_1(tau) + O(alpha_s^2) ]",
+    "heavy_mass_expansion_variable": "tau = M_H^2 / (4 * M_t^2) << 1",
+    "form_factor_series": "F_0(tau) = F0_tau0 + F0_tau1 * tau + F0_tau2 * tau^2 + O(tau^3); F_1(tau) = F1_tau0 + F1_tau1 * tau + F1_tau2 * tau^2 + O(tau^3)",
+    "mass_renormalization": "On-shell heavy-quark pole mass M_t (fixed electroweak VEV v)"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3"
+    },
+    "color_scaling_F1": "F_1(tau) = C_F * F_{1,CF}(tau)",
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "F0_tau0",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop heavy-top limit (M_t -> infinity, tau^0) form factor F_0(0)."
+    },
+    {
+      "id": "F0_tau1",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop O(tau^1) heavy-mass expansion coefficient of F_0(tau)."
+    },
+    {
+      "id": "F0_tau2",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop O(tau^2) heavy-mass expansion coefficient of F_0(tau)."
+    },
+    {
+      "id": "F1_tau0_CF",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 2-loop heavy-top limit (tau^0) QCD correction F_1(0) = C_F * F1_tau0_CF."
+    },
+    {
+      "id": "F1_tau0_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop heavy-top limit (tau^0) QCD amplitude correction F_1(0) for SU(3) color (C_F = 4/3)."
+    },
+    {
+      "id": "F1_tau1_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop O(tau^1) heavy-mass expansion coefficient of F_1(tau) for SU(3) color (on-shell top mass M_t)."
+    },
+    {
+      "id": "F1_tau2_su3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "2-loop O(tau^2) heavy-mass expansion coefficient of F_1(tau) for SU(3) color (on-shell top mass M_t)."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc", "ibp_blade", "subtropica", "amflow", "polymake"]
+  }
+}

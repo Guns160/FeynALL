@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "task_id": "02_qed_electron_g2",
+  "title": "QED Electron Anomalous Magnetic Moment a_e = (g_e - 2)/2 at 1-Loop and 2-Loop",
+  "category": "qed_on_shell_form_factor",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "02_qed_electron_g2.md",
+  "model_files": [
+    "models/qed_electron.fr"
+  ],
+  "physics_spec": {
+    "theory": "Single-flavor Quantum Electrodynamics (electron of pole mass m_e coupled to photon)",
+    "process": "On-shell electromagnetic vertex e(p_1) + gamma*(q) -> e(p_2) in the limit q^2 -> 0",
+    "form_factor_decomposition": "Gamma^mu(p_2, p_1) = gamma^mu F_1(q^2) + (i sigma^{mu nu} q_nu / (2 m_e)) F_2(q^2)",
+    "observable": "a_e = (g_e - 2)/2 = F_2(0) = A_1^(2) * (alpha/pi) + A_1^(4) * (alpha/pi)^2 + O((alpha/pi)^3)",
+    "renormalization_scheme": "On-shell scheme (pole mass m_e, on-shell wave function Z_2, Thomson fine-structure constant alpha = e^2/(4*pi) at q^2 = 0)"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "coupling_expansion_parameter": "a = alpha / pi",
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "a_e_1loop",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop (O(alpha/pi)) electron anomalous magnetic moment coefficient A_1^(2)."
+    },
+    {
+      "id": "a_e_2loop_total",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop (O((alpha/pi)^2)) universal electron anomalous magnetic moment coefficient A_1^(4)."
+    },
+    {
+      "id": "a_e_2loop_vp_electron",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Gauge-invariant 2-loop closed electron vacuum-polarization loop contribution A_{1,VP}^(4) to A_1^(4)."
+    },
+    {
+      "id": "a_e_2loop_photonic",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Gauge-invariant 2-loop quenched (photonic, no closed fermion loop) contribution A_{1,photonic}^(4) to A_1^(4)."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc", "ibp_blade", "subtropica", "amflow", "polymake"]
+  }
+}

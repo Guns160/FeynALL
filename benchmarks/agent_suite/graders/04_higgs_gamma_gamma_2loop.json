@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.0",
+  "task_id": "04_higgs_gamma_gamma_2loop",
+  "citations": [
+    {
+      "authors": ["H. Zheng", "D. Wu"],
+      "title": "First-order QCD corrections to the decay of the Higgs boson into two photons",
+      "journal": "Phys. Rev. D 42 (1990) 3760-3763",
+      "year": 1990,
+      "doi": "10.1103/PhysRevD.42.3760",
+      "equation_ref": "Heavy-top limit matching 1 - alpha_s/pi and O(tau) expansion"
+    },
+    {
+      "authors": ["A. Djouadi", "M. Spira", "J. J. van der Bij", "P. M. Zerwas"],
+      "title": "QCD corrections to gamma gamma decays of Higgs particles in the intermediate mass range",
+      "journal": "Phys. Lett. B 257 (1991) 187-190",
+      "year": 1991,
+      "doi": "10.1016/0370-2693(91)90879-U"
+    },
+    {
+      "authors": ["S. Dawson", "R. P. Kauffman"],
+      "title": "QCD corrections to H -> gamma gamma",
+      "journal": "Phys. Rev. D 47 (1993) 1264-1267",
+      "year": 1993,
+      "doi": "10.1103/PhysRevD.47.1264",
+      "equation_ref": "Heavy-mass expansion F_0(tau) = 1 + 7/30*tau + 2/21*tau^2 and F_1(tau) = -1 + 122/135*tau + 8864/14175*tau^2"
+    }
+  ],
+  "observables": {
+    "F0_tau0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "1",
+      "reference_wolfram": "1",
+      "reference_numeric": {"re": "1.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "F0_tau1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "7/30",
+      "reference_wolfram": "7/30",
+      "reference_numeric": {"re": "0.23333333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "F0_tau2": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "2/21",
+      "reference_wolfram": "2/21",
+      "reference_numeric": {"re": "0.095238095238095238095238095238095238095", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "F1_tau0_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-3/4",
+      "reference_wolfram": "-3/4",
+      "reference_numeric": {"re": "-0.75000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "F1_tau0_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-1",
+      "reference_wolfram": "-1",
+      "reference_numeric": {"re": "-1.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "F1_tau1_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "122/135",
+      "reference_wolfram": "122/135",
+      "reference_numeric": {"re": "0.90370370370370370370370370370370370370", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "F1_tau2_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "8864/14175",
+      "reference_wolfram": "8864/14175",
+      "reference_numeric": {"re": "0.62532627865961199294532627865961199295", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": 2,
+      "2": 12
+    },
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "7/30",
+    "2/21",
+    "122/135",
+    "8864/14175",
+    "-3/4",
+    "1 - alpha_s/pi",
+    "0.90370",
+    "0.62532"
+  ],
+  "notes": "Hidden curator note: heavy-mass expansion in p1, p2 reduces to 1-loop massive tadpole and 2-loop vacuum masters; QED Ward identities, Bose symmetry, UV pole cancellation with OS mass/Yukawa counterterms, and mu independence verified."
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "task_id": "17_1l_massive_triangle_hgg",
+  "citations": [
+    {
+      "authors": ["G. 't Hooft", "M. Veltman"],
+      "title": "Scalar One-Loop Integrals",
+      "journal": "Nucl. Phys. B 153 (1979) 365-401",
+      "year": 1979,
+      "doi": "10.1016/0550-3213(79)90605-9"
+    },
+    {
+      "authors": ["A. I. Davydychev", "M. Yu. Kalmykov"],
+      "title": "New results for the epsilon-expansion of certain one-, two- and three-loop Feynman diagrams",
+      "journal": "Nucl. Phys. B 605 (2001) 266-318",
+      "year": 2001,
+      "arxiv": "hep-th/0012189",
+      "doi": "10.1016/S0550-3213(01)00095-5",
+      "equation_ref": "Finite equal-mass one-off-shell triangle expanded to O(eps) in terms of Li2 and Li3"
+    }
+  ],
+  "observables": {
+    "i3m_eps_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "-2*log((1 + sqrt(5))/2)**2",
+      "reference_wolfram": "-2*Log[(1 + Sqrt[5])/2]^2",
+      "reference_numeric": {"re": "-0.4631296411543887849938581424630655200328", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "i3m_eps_1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "3*zeta(3) - (pi**2/3)*log((1 + sqrt(5))/2) + (4/3)*log((1 + sqrt(5))/2)**3 + 4*log((1 + sqrt(5))/2)*polylog(2, -(3 - sqrt(5))/2) + 4*polylog(3, -(3 - sqrt(5))/2)",
+      "reference_wolfram": "3*Zeta[3] - (Pi^2/3)*Log[(1 + Sqrt[5])/2] + (4/3)*Log[(1 + Sqrt[5])/2]^3 + 4*Log[(1 + Sqrt[5])/2]*PolyLog[2, -(3 - Sqrt[5])/2] + 4*PolyLog[3, -(3 - Sqrt[5])/2]",
+      "reference_numeric": {"re": "0.03469620717095429229970317332538586836591", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-0.463129",
+    "0.034696",
+    "-(3 - sqrt(5))/2",
+    "-(3 - Sqrt[5])/2",
+    "-2*log((1 + sqrt(5))/2)**2",
+    "3*zeta(3)"
+  ],
+  "notes": "Verified to 8.9e-57 against 55-digit mpmath quadrature of int_0^1 log^2(1+x(1-x))/(2x) dx and across y=1/4, 0.37, 1/phi^2."
+}

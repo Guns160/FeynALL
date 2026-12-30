@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "task_id": "05_hqet_2loop_j9",
+  "title": "Two-Loop HQET Linear-Propagator Soft-AD Master Integral J9 (eps^-4 .. eps^-1)",
+  "category": "hqet_linear_propagator_2loop",
+  "loop_orders": [2],
+  "difficulty": "frontier",
+  "prompt_file": "05_hqet_2loop_j9.md",
+  "model_files": [],
+  "physics_spec": {
+    "theory": "Heavy-Quark Effective Theory / Soft-Collinear Effective Theory (two timelike Wilson lines v_1, v_2 and one lightlike Wilson line beta)",
+    "family_id": "softad2l",
+    "loops": ["k1", "k2"],
+    "external_vectors": ["v1", "v2", "beta"],
+    "propagators_wl": [
+      "k1^2",
+      "k2^2",
+      "(k1 + k2)^2",
+      "v1*k1 - 1",
+      "v2*k2 - 1",
+      "-beta*(k1 + k2)",
+      "v2*k1",
+      "beta*k2",
+      "v1*k2"
+    ],
+    "propagator_types": [
+      "quadratic",
+      "quadratic",
+      "quadratic",
+      "linear",
+      "linear",
+      "linear",
+      "linear",
+      "linear",
+      "linear"
+    ],
+    "target_master_integral": {
+      "name": "J9",
+      "indices": [1, 1, 1, 1, 1, 1, -1, 0, 0]
+    },
+    "kinematics_general": [
+      "v1^2 = 1",
+      "v2^2 = 1",
+      "beta^2 = 0",
+      "v1.beta = -y",
+      "v2.beta = -1",
+      "v1.v2 = -(1/2) * (a12 + 1/a12)"
+    ],
+    "kinematic_point": {
+      "a12": "1/2",
+      "y": "1"
+    }
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [1, 1],
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "integral_definition": "G(a_1..a_9) = int [e^(EulerGamma*eps) d^d k_1 / (i pi^(d/2))] [e^(EulerGamma*eps) d^d k_2 / (i pi^(d/2))] / (D_1^{a_1} ... D_9^{a_9})"
+  },
+  "requested_observables": [
+    {
+      "id": "j9_eps_m4",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-4) in the canonical MSbar Laurent expansion of J9 = G(1,1,1,1,1,1,-1,0,0) at a12 = 1/2, y = 1."
+    },
+    {
+      "id": "j9_eps_m3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-3) in the canonical MSbar Laurent expansion of J9 = G(1,1,1,1,1,1,-1,0,0) at a12 = 1/2, y = 1."
+    },
+    {
+      "id": "j9_eps_m2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-2) in the canonical MSbar Laurent expansion of J9 = G(1,1,1,1,1,1,-1,0,0) at a12 = 1/2, y = 1."
+    },
+    {
+      "id": "j9_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar Laurent expansion of J9 = G(1,1,1,1,1,1,-1,0,0) at a12 = 1/2, y = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "dual_backend_crosscheck": true,
+    "required_engines": ["wolfram", "ibp_blade", "subtropica", "amflow", "polymake", "ginsh"]
+  }
+}

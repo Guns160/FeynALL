@@ -30,6 +30,43 @@ bladePath:=FileNameJoin[{$BladePath,"Blade.wl"}]//pathChange;
 $WolframPath:= If[wslQ,"WolframKernel",First[$CommandLine]];
 $Current = DirectoryName[$InputFileName];
 $CTX = $Context;
+(* Free Wolfram Engine limits concurrent master kernels to 2 ($MaxLicenseProcesses <= 2),
+   while AMFlow -> Blade -> BladeIBP otherwise nests 3 master kernels. Running Blade's
+   isolated script in a fresh subkernel consumes a subkernel slot (0 master slots), keeping
+   peak master kernels <= 2 without patching Blade or altering Mathematica Desktop (>= 4). *)
+useSubkernelQ := !wslQ && $KernelID === 0 && IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2;
+
+RunBladeScript[dir_, scriptName_, logName_] := Module[
+	{scriptPath = FileNameJoin[{dir, scriptName}], k, res},
+	If[!TrueQ[useSubkernelQ],
+		RunCommand[{wsl, $WolframPath, "-noprompt", "-script", fileNameJoin[{dir, scriptName}]}, "log" -> FileNameJoin[{dir, logName}]];
+		Return[Null]
+	];
+	k = LaunchKernels[1];
+	If[!ListQ[k] || Length[k] === 0,
+		Print["RunBladeScript: failed to launch isolated Blade subkernel for ", scriptPath];
+		Abort[]
+	];
+	res = CheckAbort[
+		With[{d = dir, s = scriptPath},
+			ParallelEvaluate[
+				Off[ParallelTable::subpar, ParallelDo::subpar, ParallelMap::subpar, LaunchKernels::subnopar];
+				CheckAbort[
+					SetDirectory[d];
+					If[Get[s] === $Failed, $Failed, "OK"],
+					$Aborted
+				],
+				k
+			]
+		],
+		Quiet[CloseKernels[k]]; Abort[]
+	];
+	Quiet[CloseKernels[k]];
+	If[res =!= {"OK"},
+		Print["RunBladeScript: Blade subkernel failed for ", scriptPath, " -> ", res];
+		Abort[]
+	];
+];
 
 
 Family := AMFlowInfo["Family"];
@@ -129,7 +166,7 @@ Get[\"topology.wl\"];",
 "BLMaximalCutMasters[\"Nthreads\" -> `nthreads`];
 masters =  Get[\"cache/`fam`_sectormappings/results/rawmasters\"]/. BL[a_, b_] :> j[a, Sequence @@ b];
 Put[masters, \"masters_mma\"];",
-"Quit[];"
+If[TrueQ[useSubkernelQ], Nothing, "Quit[];"]
 }];
 
 rule = <|"blade" -> ToStringInput[bladePath],
@@ -156,7 +193,7 @@ preferred = Get[\"preferred\"];",
 
 "res = BLReduce[target, preferred]/.BLFamilyInf[family][\"MastersRules\"];
 Put[Thread[target -> res] /. BL[a_, b_] :> j[a, Sequence @@ b], \"results/table\"];",
-"Quit[];"
+If[TrueQ[useSubkernelQ], Nothing, "Quit[];"]
 }];
 
 rule = <|"blade" -> ToStringInput[bladePath]|>;
@@ -180,7 +217,7 @@ Get[\"topology.wl\"];",
 "amfint[blint_]:=j[blint[[1]], Sequence@@blint[[2]]];
 {masters, invs, diffeq} = BLDifferentialEquation[`vars`, preferred];
 Put[{amfint/@masters, invs, diffeq}, \"results/diffeq\"];",
-"Quit[];"
+If[TrueQ[useSubkernelQ], Nothing, "Quit[];"]
 }];
 rule = <|"blade" -> ToStringInput[bladePath],
 "vars" -> ToStringInput[inv]|>;
@@ -217,7 +254,7 @@ ComplexMode = complexmode;
 TopologyTemplate[dir];
 PutFile[BladeIntegrals/@preferred, FileNameJoin[{dir, "preferred"}]];
 DetermineMasters[dir];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "masters.wl"}]}, "log" -> FileNameJoin[{dir, "masters.log"}]];
+RunBladeScript[dir, "masters.wl", "masters.log"];
 GetFile[FileNameJoin[{dir, "masters_mma"}]]
 ];
 
@@ -230,7 +267,7 @@ If[Length[masters] === 0, Return[{{}, {}}]];
 AnalyticReductionTemplate[dir];
 PutFile[BladeIntegrals/@target, FileNameJoin[{dir, "target"}]];
 CreateDir[FileNameJoin[{dir, "results"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "reductionAna.wl"}]}, "log" -> FileNameJoin[{dir, "reductionAna.log"}]];
+RunBladeScript[dir, "reductionAna.wl", "reductionAna.log"];
 rule = GetFile[FileNameJoin[{$ReductionDirectory, "results/table"}]];
 masters = AMFlow`Private`IntegralsIn[Values[rule]]; (*Blade doesn't accept preferred masters under maximal cuts, so here we can't perform check against masters obtained in IBPSystem*)
 {col, mat} = Normal[CoefficientArrays[Values[rule], masters]];
@@ -242,7 +279,7 @@ DifferentialEquation[inv_]:=Module[{dir, res},
 dir = $ReductionDirectory;
 DifferentialEquationTemplate[inv, dir];
 CreateDir[FileNameJoin[{dir, "results"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "reductionDe.wl"}]}, "log" -> FileNameJoin[{dir, "reductionDe.log"}]];
+RunBladeScript[dir, "reductionDe.wl", "reductionDe.log"];
 res = GetFile[FileNameJoin[{$ReductionDirectory, "results/diffeq"}]];
 {res[[1]], res[[2]], res[[3]]/.CompensateRule}
 ];

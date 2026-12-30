@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "task_id": "07_qcd_quark_mass_anom_dim",
+  "title": "QCD Quark Mass Anomalous Dimension at 1-Loop and 2-Loop in MSbar",
+  "category": "qcd_renormalization_2loop",
+  "loop_orders": [1, 2],
+  "difficulty": "standard",
+  "prompt_file": "07_qcd_quark_mass_anom_dim.md",
+  "model_files": [
+    "models/qcd_massive_nf.fr"
+  ],
+  "physics_spec": {
+    "theory": "SU(N_c) Quantum Chromodynamics with n_f total active Dirac quark flavors (one massive flavor of MSbar mass m_bar(mu) and n_f - 1 massless flavors)",
+    "coupling_expansion_parameter": "a_s(mu) = alpha_s(mu) / pi in the MSbar scheme",
+    "mass_anomalous_dimension_definition": "mu^2 * d m_bar(mu) / d mu^2 = -m_bar(mu) * [ gamma_0 * a_s(mu) + gamma_1 * a_s(mu)^2 + O(a_s^3) ]",
+    "color_decomposition_gamma0": "gamma_0 = C_F * gamma0_CF",
+    "color_decomposition_gamma1": "gamma_1 = C_F^2 * gamma1_CF2 + C_F * C_A * gamma1_CFCA + C_F * T_F * n_f * gamma1_CFTFnf"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "renormalization_scheme": "MSbar",
+    "color_factors_su3": {
+      "N_c": 3,
+      "C_F": "4/3",
+      "C_A": 3,
+      "T_F": "1/2"
+    },
+    "loop_measure": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+  },
+  "requested_observables": [
+    {
+      "id": "gamma0_CF",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F in the 1-loop quark mass anomalous dimension gamma_0 = C_F * gamma0_CF."
+    },
+    {
+      "id": "gamma0_su3",
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "description": "1-loop quark mass anomalous dimension gamma_0 evaluated for SU(3) color."
+    },
+    {
+      "id": "gamma1_CF2",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F^2 in the 2-loop quark mass anomalous dimension gamma_1."
+    },
+    {
+      "id": "gamma1_CFCA",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F * C_A in the 2-loop quark mass anomalous dimension gamma_1."
+    },
+    {
+      "id": "gamma1_CFTFnf",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of C_F * T_F * n_f in the 2-loop quark mass anomalous dimension gamma_1."
+    },
+    {
+      "id": "gamma1_su3_nf0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop gamma_1 evaluated for SU(3) color with n_f = 0."
+    },
+    {
+      "id": "gamma1_su3_nf3",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop gamma_1 evaluated for SU(3) color with n_f = 3."
+    },
+    {
+      "id": "gamma1_su3_nf4",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop gamma_1 evaluated for SU(3) color with n_f = 4."
+    },
+    {
+      "id": "gamma1_su3_nf5",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Total 2-loop gamma_1 evaluated for SU(3) color with n_f = 5."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": true,
+    "dual_backend_crosscheck": false,
+    "required_engines": ["wolfram", "feynrules", "feynarts", "feyncalc"]
+  }
+}

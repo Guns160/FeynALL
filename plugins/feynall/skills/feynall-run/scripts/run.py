@@ -5,6 +5,7 @@ One kernel at a time. No benchmark answers, old outputs or MI cache are inputs.
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -25,18 +26,28 @@ EVIDENCE = {'mass':['diagrams.json','reduced.m','relations.json','pivots.m'],
             'higgs':['amplitudes.m','bare.m','reductions.m'],
             'vector':['wick.json','vertices.json','all.m','reduction.json'],
             'magnetic':['reduction.m','metrics.m','count.json']}
+DEFAULT_TIMEOUT_SEC = 2400
+
+
+def _positive_int(raw: str) -> int:
+    value = int(raw)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("timeout must be a positive integer")
+    return value
 
 
 def write(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
 
 
-def run_job(ws, entry, jobs, resources=None, *, stage="custom_wl"):
+def run_job(ws, entry, jobs, resources=None, *, stage="custom_wl", timeout_sec=DEFAULT_TIMEOUT_SEC):
+    if isinstance(timeout_sec, bool) or not isinstance(timeout_sec, int) or timeout_sec <= 0:
+        raise ValueError("timeout_sec must be a positive integer")
     submission = server.submit_job(str(ws),stage,str(entry),profile='local',
                                    resources=resources or {'threads':1,'stage_inputs':True})
     ticket = dict(workspace_dir=str(ws),job_id=submission['job_id'])
     print(entry.name, ticket['job_id'], flush=True)
-    limit=time.monotonic()+600
+    limit=time.monotonic()+timeout_sec
     try:
         while True:
             state=server.job_status(**ticket,wait_seconds=15)['state']
@@ -110,7 +121,7 @@ def vector_amplitudes(ws, records, src, engine_root):
     return paths
 
 
-def calculate(case, ws, engine_root=None, shared=None):
+def calculate(case, ws, engine_root=None, shared=None, timeout_sec=DEFAULT_TIMEOUT_SEC):
     if case not in PROCESSES: raise ValueError(case)
     if ws.exists(): raise FileExistsError(ws)
     os.environ.update(FEYNALL_DATA_DIR=str(ws/'data'),OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',
@@ -125,10 +136,11 @@ def calculate(case, ws, engine_root=None, shared=None):
     src.mkdir()
     write(src/'insertions.json',records)
     jobs=[]
+    job_runner = partial(run_job, timeout_sec=timeout_sec)
     keys = masters.families_for(case)
     base = ws.parent/'masters'
     if shared is None:
-        shared = {key: masters.solve(base/key, key, run_job) for key in keys}
+        shared = {key: masters.solve(base/key, key, job_runner) for key in keys}
         os.environ['FEYNALL_DATA_DIR'] = str(ws/'data')
     shutil.copyfile(HERE/'masters.wl', src/'masters.wl')
     for key in keys:
@@ -139,12 +151,12 @@ def calculate(case, ws, engine_root=None, shared=None):
         aux=ws/'vacuum_polarization'
         aux.mkdir()
         stage(HERE/case/'fc.wl',aux)
-        out=run_job(ws,aux/'fc.wl',jobs)
+        out=job_runner(ws,aux/'fc.wl',jobs)
         shutil.copyfile(out/'metrics.m',src/'metrics.m')
         write(src/'count.json',qed_classes(records))
     for script in (HERE/case).glob('*.wl'):
         if script.name!='fc.wl': stage(script,src)
-    dest=run_job(ws,src/ENTRY[case],jobs, {'threads':1,'stage_inputs':True})
+    dest=job_runner(ws,src/ENTRY[case],jobs, {'threads':1,'stage_inputs':True})
     result=json.loads((dest/'physics.json').read_text(encoding='utf-8'))
     if not result['checks'] or not all(flag is True for flag in result['checks'].values()):
         raise ValueError(result['checks'])
@@ -190,6 +202,8 @@ def main():
     ap.add_argument('--output',type=Path,help='New output directory. Existing directories are refused.')
     ap.add_argument('--engine-root', type=Path, help='Wolfram Applications directory')
     ap.add_argument('--blade-dir', type=Path, help='Built Blade directory containing Blade.wl and install.m')
+    ap.add_argument('--timeout', type=_positive_int, default=DEFAULT_TIMEOUT_SEC,
+                    help=f'Per-job wall-clock timeout in seconds (positive integer, default: {DEFAULT_TIMEOUT_SEC})')
     args=ap.parse_args()
     if args.output:
         root=args.output.expanduser().resolve()
@@ -201,10 +215,11 @@ def main():
     os.environ.update(OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',VECLIB_MAXIMUM_THREADS='1',MKL_NUM_THREADS='1')
     # 只提交所选题目需要的族；同一次运行中每族只提交一次。
     keys = dict.fromkeys(key for case in selected for key in masters.families_for(case))
-    shared = {key: masters.solve(root/'masters'/key, key, run_job, args.blade_dir) for key in keys}
+    job_runner = partial(run_job, timeout_sec=args.timeout)
+    shared = {key: masters.solve(root/'masters'/key, key, job_runner, args.blade_dir) for key in keys}
     summaries=[]
     for name in selected:
-        summaries.append(calculate(name,root/name,args.engine_root,shared))
+        summaries.append(calculate(name,root/name,args.engine_root,shared,timeout_sec=args.timeout))
     write(root/'summary.json',summaries)
 
 

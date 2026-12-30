@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0",
+  "task_id": "21_2l_vacuum_m00",
+  "min_digits": 20,
+  "citations": [
+    {
+      "authors": [
+        "A. I. Davydychev",
+        "J. B. Tausk"
+      ],
+      "title": "Two-loop self-energy diagrams with different masses and the momentum expansion",
+      "journal": "Nucl. Phys. B 397 (1993) 123-142",
+      "year": 1993,
+      "doi": "10.1016/0550-3213(93)90338-P",
+      "equation_ref": "Two-loop vacuum scalar integral V(1,1,1; m1, m2, m3) and epsilon-expansion in terms of Clausen Cl2 / logarithms"
+    },
+    {
+      "authors": [
+        "C. Ford",
+        "I. Jack",
+        "D. R. T. Jones"
+      ],
+      "title": "The standard model effective potential at two loops",
+      "journal": "Nucl. Phys. B 387 (1992) 373-390; Erratum Nucl. Phys. B 504 (1997) 551-552",
+      "year": 1992,
+      "arxiv": "hep-ph/0111190",
+      "doi": "10.1016/0550-3213(92)90165-8",
+      "equation_ref": "Two-loop vacuum basis integral I(x,y,z) and special mass configurations"
+    },
+    {
+      "authors": [
+        "S. P. Martin"
+      ],
+      "title": "Evaluation of two-loop self-energy basis integrals using differential equations",
+      "journal": "Phys. Rev. D 68 (2003) 075002",
+      "year": 2003,
+      "arxiv": "hep-ph/0307101",
+      "doi": "10.1103/PhysRevD.68.075002",
+      "equation_ref": "Two-loop self-energy and vacuum basis integral definitions and limits"
+    }
+  ],
+  "observables": {
+    "v100_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "1/2",
+      "reference_wolfram": "1/2",
+      "reference_numeric": {
+        "re": "0.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v100_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "3/2",
+      "reference_wolfram": "3/2",
+      "reference_numeric": {
+        "re": "1.5",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v100_eps_0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "7/2 + pi**2/4",
+      "reference_wolfram": "7/2 + Pi^2/4",
+      "reference_numeric": {
+        "re": "5.96740110027233965470862274996903778382842485",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "v100_eps_1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "15/2 + 3*pi**2/4 - 4*zeta(3)/3",
+      "reference_wolfram": "15/2 + (3*Pi^2)/4 - (4*Zeta[3])/3",
+      "reference_numeric": {
+        "re": "13.2994607632708932502595507012251800304652928",
+        "im": "0"
+      },
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false
+  },
+  "forbidden_leak_tokens": [
+    "5.967401",
+    "13.299460",
+    "7/2 + pi**2/4",
+    "7/2 + Pi^2/4",
+    "15/2 + 3*pi**2/4 - 4*zeta(3)/3"
+  ],
+  "notes": "Hidden curator note: exact closed form V(1,1,1; 1,0,0) = -exp(2*EulerGamma*eps)*Gamma(-1+2*eps)*Gamma(eps)*Gamma(1-eps)/(1-eps), verified analytically and by 120-digit Cauchy extraction."
+}

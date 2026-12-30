@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "task_id": "26_2l_onshell_master_0mm0m",
+  "title": "Two-Loop On-Shell Five-Propagator Master Integral M(0,m,m,0,m) at p^2 = m^2 = 1 (eps^-1 .. eps^0)",
+  "category": "feynman_integral_2l",
+  "loop_orders": [
+    2
+  ],
+  "difficulty": "intermediate",
+  "prompt_file": "26_2l_onshell_master_0mm0m.md",
+  "model_files": [],
+  "physics_spec": {
+    "family_id": "os_0mm0m",
+    "loops": [
+      "k",
+      "l"
+    ],
+    "external_vectors": [
+      "p"
+    ],
+    "propagators_wl": [
+      "k^2",
+      "(k + p)^2 - 1",
+      "l^2 - 1",
+      "(l - p)^2",
+      "(k - l)^2 - 1"
+    ],
+    "masses": {
+      "m1": "0",
+      "m2": "1",
+      "m3": "1",
+      "m4": "0",
+      "m5": "1"
+    },
+    "kinematics": [
+      "p^2 = 1"
+    ],
+    "target_integral": {
+      "name": "os_0mm0m",
+      "indices": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "scale_mu": "1"
+  },
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "feynman_prescriptions": [
+      1,
+      1
+    ],
+    "feynman_prescription": "+i0 on every denominator D_j = q_j^2 - m_j^2 + i0",
+    "loop_measure": "exp(2*EulerGamma*eps) / (I * Pi^(d/2))^2",
+    "wick_rotation_sign": "(-1)^Total[nu] relative to Euclidean propagators (q_E^2 + m_j^2 - i0)",
+    "integral_definition": "I(nu_1, ..., nu_n) = int [e^(EulerGamma*eps) d^d k / (i pi^(d/2))] [e^(EulerGamma*eps) d^d l / (i pi^(d/2))] / (D_1^{nu_1} ... D_n^{nu_n})"
+  },
+  "requested_observables": [
+    {
+      "id": "m0mm0m_eps_m1",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^(-1) in the canonical MSbar expansion of M(0,m,m,0,m) at p^2 = m^2 = 1."
+    },
+    {
+      "id": "m0mm0m_eps_0",
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "description": "Coefficient of eps^0 in the canonical MSbar expansion of M(0,m,m,0,m) at p^2 = m^2 = 1."
+    }
+  ],
+  "required_evidence": {
+    "wolfram_runs": true,
+    "diagrams_manifest": false,
+    "dual_backend_crosscheck": false,
+    "required_engines": [
+      "wolfram",
+      "amflow"
+    ]
+  }
+}

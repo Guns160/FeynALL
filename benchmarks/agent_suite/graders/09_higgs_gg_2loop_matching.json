@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "task_id": "09_higgs_gg_2loop_matching",
+  "citations": [
+    {
+      "authors": ["T. Inami", "T. Kubota", "Y. Okada"],
+      "title": "Effective gauge theory and the effect of heavy quarks in Higgs boson decays",
+      "journal": "Z. Phys. C 18 (1983) 69-80",
+      "year": 1983,
+      "doi": "10.1007/BF01571710",
+      "equation_ref": "Heavy-quark EFT Hgg effective coupling C_1 = -(1/3) a_s [1 + (11/4) a_s]"
+    },
+    {
+      "authors": ["A. Djouadi", "M. Spira", "P. M. Zerwas"],
+      "title": "Production of Higgs bosons in proton colliders: QCD corrections",
+      "journal": "Phys. Lett. B 264 (1991) 440-446",
+      "year": 1991,
+      "doi": "10.1016/0370-2693(91)90375-Z"
+    },
+    {
+      "authors": ["S. Dawson"],
+      "title": "Radiative corrections to Higgs boson production",
+      "journal": "Nucl. Phys. B 359 (1991) 283-300",
+      "year": 1991,
+      "doi": "10.1016/0550-3213(91)90061-2"
+    },
+    {
+      "authors": ["K. G. Chetyrkin", "B. A. Kniehl", "M. Steinhauser"],
+      "title": "Decoupling Relations to O(alpha_s^3) and their Connection to Low-Energy Theorems",
+      "journal": "Nucl. Phys. B 510 (1998) 61-87",
+      "year": 1998,
+      "arxiv": "hep-ph/9708255",
+      "doi": "10.1016/S0550-3213(97)00649-4"
+    }
+  ],
+  "observables": {
+    "c1_lo_TF_pref": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "-2/3",
+      "reference_wolfram": "-2/3",
+      "reference_numeric": {"re": "-0.66666666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c1_lo_su3": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "-1/3",
+      "reference_wolfram": "-1/3",
+      "reference_numeric": {"re": "-0.33333333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c1_nlo_CA": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "5/4",
+      "reference_wolfram": "5/4",
+      "reference_numeric": {"re": "1.2500000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c1_nlo_CF": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-3/4",
+      "reference_wolfram": "-3/4",
+      "reference_numeric": {"re": "-0.75000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c1_nlo_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "11/4",
+      "reference_wolfram": "11/4",
+      "reference_numeric": {"re": "2.7500000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "c1_nlo_eff_su3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-11/12",
+      "reference_wolfram": "-11/12",
+      "reference_numeric": {"re": "-0.91666666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": {"min": 1, "max": 6},
+      "2": {"min": 5, "max": 30}
+    },
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-2/3",
+    "-1/3",
+    "11/4",
+    "-11/12",
+    "5/4",
+    "-3/4",
+    "2.75",
+    "-0.91666",
+    "-0.66666",
+    "-0.33333",
+    "1.25",
+    "-0.75"
+  ],
+  "notes": "Hidden curator note: heavy-top EFT matching Hgg via low-energy theorem from decoupling constant zeta_g^2 or direct 2-loop hard-mass expansion of H -> gg; C_1^eff = -(1/3) a_s (1 + 11/4 a_s) with 11/4 = 5/4 C_A - 3/4 C_F."
+}

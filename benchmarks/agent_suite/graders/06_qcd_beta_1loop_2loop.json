@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.0",
+  "task_id": "06_qcd_beta_1loop_2loop",
+  "citations": [
+    {
+      "authors": ["D. J. Gross", "F. Wilczek"],
+      "title": "Ultraviolet Behavior of Non-Abelian Gauge Theories",
+      "journal": "Phys. Rev. Lett. 30 (1973) 1343-1346",
+      "year": 1973,
+      "doi": "10.1103/PhysRevLett.30.1343",
+      "equation_ref": "1-loop non-Abelian gauge beta function beta_0 = (11/3 C_A - 4/3 T_F n_f)/4"
+    },
+    {
+      "authors": ["H. D. Politzer"],
+      "title": "Reliable Perturbative Results for Strong Interactions?",
+      "journal": "Phys. Rev. Lett. 30 (1973) 1346-1349",
+      "year": 1973,
+      "doi": "10.1103/PhysRevLett.30.1346"
+    },
+    {
+      "authors": ["W. E. Caswell"],
+      "title": "Asymptotic Behavior of Non-Abelian Gauge Theories to Two-Loop Order",
+      "journal": "Phys. Rev. Lett. 33 (1974) 244-246",
+      "year": 1974,
+      "doi": "10.1103/PhysRevLett.33.244",
+      "equation_ref": "2-loop beta function beta_1 = (34/3 C_A^2 - 20/3 C_A T_F n_f - 4 C_F T_F n_f)/16"
+    }
+  ],
+  "observables": {
+    "beta0_CA": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "11/12",
+      "reference_wolfram": "11/12",
+      "reference_numeric": {"re": "0.91666666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta0_TFnf": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "-1/3",
+      "reference_wolfram": "-1/3",
+      "reference_numeric": {"re": "-0.33333333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta1_CA2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "17/24",
+      "reference_wolfram": "17/24",
+      "reference_numeric": {"re": "0.70833333333333333333333333333333333333", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta1_CATFnf": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-5/12",
+      "reference_wolfram": "-5/12",
+      "reference_numeric": {"re": "-0.41666666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta1_CFTFnf": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "-1/4",
+      "reference_wolfram": "-1/4",
+      "reference_numeric": {"re": "-0.25000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta0_su3_nf0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "11/4",
+      "reference_wolfram": "11/4",
+      "reference_numeric": {"re": "2.7500000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta0_su3_nf3": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "9/4",
+      "reference_wolfram": "9/4",
+      "reference_numeric": {"re": "2.2500000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta0_su3_nf5": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "reference_symbolic": "23/12",
+      "reference_wolfram": "23/12",
+      "reference_numeric": {"re": "1.9166666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta1_su3_nf0": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "51/8",
+      "reference_wolfram": "51/8",
+      "reference_numeric": {"re": "6.3750000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta1_su3_nf3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "4",
+      "reference_wolfram": "4",
+      "reference_numeric": {"re": "4.0000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "beta1_su3_nf5": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "reference_symbolic": "29/12",
+      "reference_wolfram": "29/12",
+      "reference_numeric": {"re": "2.4166666666666666666666666666666666667", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": true,
+    "expected_diagram_counts": {
+      "1": {"min": 1, "max": 12},
+      "2": {"min": 2, "max": 60}
+    },
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "11/12",
+    "17/24",
+    "-5/12",
+    "11/4",
+    "23/12",
+    "51/8",
+    "29/12",
+    "0.91666",
+    "0.70833",
+    "1.91666",
+    "2.41666",
+    "6.375",
+    "153/24",
+    "102 - 38/3"
+  ],
+  "notes": "Hidden curator note: 1- and 2-loop beta-function coefficients in a_s = alpha_s/pi satisfy mu^2 da_s/dmu^2 = -beta0 a_s^2 - beta1 a_s^3 (also independently derived by D. R. T. Jones, Nucl. Phys. B 75 (1974) 531)."
+}

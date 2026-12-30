@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "task_id": "05_hqet_2loop_j9",
+  "citations": [
+    {
+      "authors": ["E. Gardi", "Z. Zhu"],
+      "title": "Computing the soft anomalous dimension with massless particles using the method of regions",
+      "journal": "arXiv:2509.18017 [hep-ph]",
+      "year": 2025,
+      "arxiv": "2509.18017",
+      "equation_ref": "Appendix D.3.1 Eqs. (D.11)-(D.12): 2-loop mixed timelike-lightlike master integral J9 = G(1,1,1,1,1,1,-1,0,0)"
+    },
+    {
+      "authors": ["M. Giroux", "S. Mizera", "G. Salvatori"],
+      "title": "SubTropica",
+      "journal": "arXiv:2604.20954 [hep-th]",
+      "year": 2026,
+      "arxiv": "2604.20954",
+      "equation_ref": "Sec. 4.2 / PaperChecks.wl Listing 22: tropical subtraction for 2-loop eikonal soft-AD family"
+    },
+    {
+      "authors": ["A. Grozin", "J. M. Henn", "G. P. Korchemsky", "P. Marquard"],
+      "title": "The three-loop cusp anomalous dimension in QCD and its supersymmetric extensions",
+      "journal": "JHEP 01 (2016) 140",
+      "year": 2016,
+      "arxiv": "1510.07803",
+      "doi": "10.1007/JHEP01(2016)140",
+      "equation_ref": "HQET Wilson-line linear-propagator cusp formalism"
+    }
+  ],
+  "observables": {
+    "j9_eps_m4": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -4,
+      "reference_symbolic": "-1/4",
+      "reference_wolfram": "-1/4",
+      "reference_numeric": {"re": "-0.2500000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "j9_eps_m3": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -3,
+      "reference_symbolic": "log(2)",
+      "reference_wolfram": "Log[2]",
+      "reference_numeric": {"re": "0.6931471805599453094172321214581765680755", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "j9_eps_m2": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -2,
+      "reference_symbolic": "-5*pi**2/8 - 5*log(2)**2/2",
+      "reference_wolfram": "(-5*Pi^2)/8 - (5*Log[2]^2)/2",
+      "reference_numeric": {"re": "-7.3696352854763526984393131907392568888974", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    },
+    "j9_eps_m1": {
+      "loop_order": 2,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": null,
+      "reference_wolfram": "Weight-3 real-path rational GPL sum reduced via HyperIntica + GiNaC ginsh and converted from -(4*Exp[EulerGamma])^(2*eps) to canonical MSbar measure",
+      "reference_numeric": {"re": "31.1107983728693264046951458586426205941486", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": false
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": true,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "-0.250000",
+    "0.693147",
+    "-7.369635",
+    "31.110798",
+    "-5*Pi^2/8",
+    "-5*pi**2/8"
+  ],
+  "notes": "Hidden curator note: dual-backend check via SubTropica + GiNaC ginsh (eliminating delta and period placeholders) vs AMFlow linear-propagator differential equations + Blade IBP; convert from -(4*exp(EulerGamma))^(2*eps) to canonical MSbar measure."
+}

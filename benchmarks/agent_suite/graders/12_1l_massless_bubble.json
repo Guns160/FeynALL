@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "task_id": "12_1l_massless_bubble",
+  "citations": [
+    {
+      "authors": ["G. 't Hooft", "M. Veltman"],
+      "title": "Scalar One-Loop Integrals",
+      "journal": "Nucl. Phys. B 153 (1979) 365-401",
+      "year": 1979,
+      "doi": "10.1016/0550-3213(79)90605-9"
+    },
+    {
+      "authors": ["R. K. Ellis", "G. Zanderighi"],
+      "title": "Scalar one-loop integrals for QCD",
+      "journal": "JHEP 02 (2008) 002",
+      "year": 2008,
+      "arxiv": "0712.1851",
+      "doi": "10.1088/1126-6708/2008/02/002",
+      "equation_ref": "Massless bubble I_2(1,1) = exp(gamma_E eps) Gamma(eps) Gamma(1-eps)^2 / Gamma(2-2eps) (-p^2)^(-eps)"
+    }
+  ],
+  "observables": {
+    "i2_eps_m1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": -1,
+      "reference_symbolic": "1",
+      "reference_wolfram": "1",
+      "reference_numeric": {"re": "1.000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "i2_eps_0": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 0,
+      "reference_symbolic": "2",
+      "reference_wolfram": "2",
+      "reference_numeric": {"re": "2.000000000000000000000000000000000000000", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "i2_eps_1": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 1,
+      "reference_symbolic": "4 - pi**2/12",
+      "reference_wolfram": "4 - Pi^2/12",
+      "reference_numeric": {"re": "3.177532966575886781763792416676987405391", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    },
+    "i2_eps_2": {
+      "loop_order": 1,
+      "ope_dimension": 0,
+      "eps_power": 2,
+      "reference_symbolic": "8 - pi**2/6 - 7*zeta(3)/3",
+      "reference_wolfram": "8 - Pi^2/6 - (7*Zeta[3])/3",
+      "reference_numeric": {"re": "3.550266492446053564261529123160591498996", "im": "0"},
+      "required_digits": 20,
+      "require_symbolic": true
+    }
+  },
+  "evidence_requirements": {
+    "min_wolfram_runs": 1,
+    "requires_diagrams": false,
+    "requires_crosscheck": false,
+    "min_crosscheck_digits": 20
+  },
+  "forbidden_leak_tokens": [
+    "3.177532",
+    "3.550266",
+    "Pi^2/12",
+    "pi**2/12",
+    "7*Zeta[3]/3",
+    "7*zeta(3)/3"
+  ],
+  "notes": "Exact closed form exp(EulerGamma*eps)*Gamma(eps)*Gamma(1-eps)^2/Gamma(2-2*eps) at -p^2 = 1."
+}

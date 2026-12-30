@@ -1,0 +1,113 @@
+(* ============================================================================
+   FeynRules Model: qcd_rho_vector.fr
+   Input specification ONLY (zero reference answers).
+   QCD with light quark flavors (u, d, s) and an external auxiliary vector
+   source Vrho coupled to the unit-normalized isovector rho-meson current:
+     J_mu^(rho) = (1/Sqrt[2]) (ubar gamma_mu u - dbar gamma_mu d).
+   ============================================================================ *)
+
+M$ModelName = "QCDRhoVector";
+
+M$Information = {
+  Authors      -> {"FeynALL Agent Eval Suite"},
+  Version      -> "1.0",
+  Date         -> "2026-12-29",
+  Institutions -> {"FeynALL"},
+  Emails       -> {"maintainers@feynall.org"}
+};
+
+IndexRange[Index[Gluon]]  = NoUnfold[Range[8]];
+IndexRange[Index[Colour]] = NoUnfold[Range[3]];
+
+IndexStyle[Gluon,  a];
+IndexStyle[Colour, i];
+
+M$GaugeGroups = {
+  SU3C == {
+    Abelian           -> False,
+    CouplingConstant  -> gs,
+    GaugeBoson        -> G,
+    StructureConstant -> f,
+    Representations   -> {T, Colour},
+    SymmetricTensor   -> dSUN
+  }
+};
+
+M$Parameters = {
+  gs == {
+    ParameterType    -> External,
+    Value            -> 1.2177,
+    InteractionOrder -> {QCD, 1},
+    TeX              -> Subscript[g, s],
+    Description      -> "Strong coupling constant"
+  },
+  mq == {
+    ParameterType -> External,
+    Value         -> 0.005,
+    TeX           -> Subscript[m, q],
+    Description   -> "Common light-quark mass in SU(2) isospin limit (m_u = m_d = m_q)"
+  }
+};
+
+M$ClassesDescription = {
+  F[1] == {
+    ClassName       -> uq,
+    SelfConjugate   -> False,
+    Mass            -> {mq, 0.005},
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    QuantumNumbers  -> {Q -> 2/3},
+    PropagatorLabel -> "u",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  F[2] == {
+    ClassName       -> dq,
+    SelfConjugate   -> False,
+    Mass            -> {mq, 0.005},
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    QuantumNumbers  -> {Q -> -1/3},
+    PropagatorLabel -> "d",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  F[3] == {
+    ClassName       -> sq,
+    SelfConjugate   -> False,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Colour]},
+    QuantumNumbers  -> {Q -> -1/3},
+    PropagatorLabel -> "s",
+    PropagatorType  -> Straight,
+    PropagatorArrow -> Forward
+  },
+  V[1] == {
+    ClassName       -> G,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    Indices         -> {Index[Gluon]},
+    PropagatorLabel -> "g",
+    PropagatorType  -> Curly,
+    PropagatorArrow -> None
+  },
+  V[2] == {
+    ClassName       -> Vrho,
+    SelfConjugate   -> True,
+    Mass            -> 0,
+    Width           -> 0,
+    PropagatorLabel -> "Vrho",
+    PropagatorType  -> Sine,
+    PropagatorArrow -> None
+  }
+};
+
+LGauge   := -1/4 FS[G, mu, nu, a] FS[G, mu, nu, a];
+LFerm    := I uqbar.Ga[mu].DC[uq, mu] - mq uqbar.uq
+          + I dqbar.Ga[mu].DC[dq, mu] - mq dqbar.dq
+          + I sqbar.Ga[mu].DC[sq, mu];
+LCurrent := (1/Sqrt[2]) Vrho[mu] (uqbar.Ga[mu].uq - dqbar.Ga[mu].dq);
+
+LTotal := LGauge + LFerm + LCurrent;
