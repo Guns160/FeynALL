@@ -12,7 +12,7 @@ Every pipeline stage emits standalone, human-readable Wolfram Language (`.wl`) s
 
 ## Core Design Principles
 
-- **Deterministic Convention & Normalization Engine**: Automated translation of metric signatures, `SFAD` mass signs, SubTropica's universal $(-1)^{\sum_i \nu_i}$ sign factor, AMFlow's $\overline{\text{MS}}$ $e^{L\gamma_E\epsilon}$ measure factor, safe `epsorder = K + 2L + 2` truncation headroom, and `"RecursionMode" -> "AMF"` guards for physical-region and linear/HQET propagators.
+- **Deterministic Convention & Normalization Engine**: Automated translation of metric signatures, `SFAD` mass signs, SubTropica's universal $(-1)^{\sum_i \nu_i}$ Form-2 sign contract (version-aware: external `(-1)^Total[a]` on `v1.2.x`, built-in `stPropagatorSignPhase` on `v2.0.0+`), 50k-leaf `Simplify` guard, AMFlow's $\overline{\text{MS}}$ $e^{L\gamma_E\epsilon}$ measure factor, safe `epsorder = K + 2L + 2` truncation headroom, and `"RecursionMode" -> "AMF"` guards for physical-region and linear/HQET propagators.
 - **Independent Dual-Backend Verification**: Cross-checks analytic master integrals (**SubTropica**) against high-precision numerical evaluations (**AMFlow 2.0**) order-by-order in $\epsilon$ using sandboxed arbitrary-precision `mpmath` arithmetic, with strict pre-reduction dependency gates that eliminate silent false zeros.
 - **Reproducible Scientific Artifacts**: Every calculation produces standalone `.wl` scripts, process-isolated job logs, checksummed JSON contracts, and LaTeX / Mathematica `.nb` verification summaries.
 - **Built-in Acceleration + Optional Native Channel**: Ships an $O(1)$ Alexey Pak canonicalizer, Lee scaleless-zero pruner, SQLite MI cache, and persistent warm `polymake` daemon out of the box, with an optional `feynall-fast` fork channel for native C++ `HyperFLINT` and `desolver` speedups.
@@ -55,6 +55,10 @@ Lagrangian / Process Spec (.fr / JSON)
 | **Tier B (Recommended)** | **Wolfram Official Cloud MCP** (user-connected remote HTTP) | Stateless Wolfram Language documentation lookup (`WolframContext`), PolyLog/MZV numerical checks, and rapid symbolic sanity checks while local kernels are busy. |
 | **Tier C (Optional)** | **Wolfram Official Local MCP** (`Wolfram/AgentTools`, Mathematica 15+) | Interactive `.nb` notebook authoring and inspection (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, and `TestReport`. |
 
+### Hardened Local Execution (`feynall-mcp` Supervisor)
+
+Local jobs run under a detached, hardened supervisor (`procs.py`, `runners/local.py`) with `VmRSS+VmSwap` (Linux) / `ri_phys_footprint` (macOS) memory-limit tracking, disk pre-flight and runtime free-space checks (`min_free_disk_gb`, default `0.5` GB), Wolfram `no_license_seat` exhaustion classification, `python3 -I` isolated supervisor execution with SHA-256 config verification, and safe `PATH` filtering (`filter_safe_path_env`, stripping workspace, active virtualenv, temp, and relative directories unless `FEYNALL_ALLOW_UNSAFE_LOCATIONS=1`). Local library lookups use pure-Python read-only `CNickelIndex` (`accel/cnickel.py`) with strict untrusted-data boundaries (symlink refusal, 4 MB/64 MB file caps, ANSI/control/bidi stripping, and `UNTRUSTED_DATA_NOTICE`).
+
 ---
 
 ## Platform & Client Support
@@ -85,6 +89,10 @@ Lagrangian / Process Spec (.fr / JSON)
 - **Claude Code**:
   ```bash
   claude plugin marketplace add Guns160/FeynALL
+  claude plugin install feynall@feynall-plugins
+
+  # Lightweight sparse checkout (manifest + plugin only)
+  claude plugin marketplace add Guns160/FeynALL --sparse .claude-plugin plugins/feynall
   claude plugin install feynall@feynall-plugins
   ```
 - **Claude Desktop (Cowork)**: Open **Customize → Plugins → Add → Add marketplace**, enter `https://github.com/Guns160/FeynALL`, and install **FeynALL** (or upload `feynall-claude-v<version>.zip` from [GitHub Releases](https://github.com/Guns160/FeynALL/releases)).
@@ -158,7 +166,7 @@ See [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-m
 | `feynrules-model` | `.fr` model authoring, auxiliary-field operator insertion, and `CheckHermiticity` |
 | `feynarts-feyncalc` | Diagram generation, topology filtering, Dirac/color traces, and `SFAD`/`GLI` family extraction |
 | `ibp-reduction` | Kira 2/3 YAML, FIRE 6/7, Blade, and LiteRed reduction job generation and verification |
-| `subtropica-analytic` | Tropical subtraction, `STIntegrate`, linear/eikonal propagators, and `(-1)^Total[a]` sign guard |
+| `subtropica-analytic` | Tropical subtraction (`"Subtraction" -> Automatic \| "Damped" \| "Undamped"`), `$STLastRoute`, `STAssembleNumeric`, linear/eikonal propagators, version-aware Form-2 sign guard (`v1.2.x` external `(-1)^Total[a]` vs `v2.0.0+` built-in `stPropagatorSignPhase`), and 50k-leaf `Simplify` guard |
 | `amflow-numeric` | High-precision numerical evaluation via AMFlow 1.x/2.0 (`epsorder` headroom, `"AMF"` vs. `"FT"` guard) |
 | `loop-verify-report` | Order-by-order `mpmath` verification, pole/weight/gauge audits, and LaTeX / `.wl` / `.nb` reporting |
 
@@ -166,7 +174,7 @@ See [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-m
 
 | Channel | Engine Configuration | Measured Performance & Scope |
 |---|---|---|
-| **Default Bundled (`1.0×` baseline)** | Source-only MIT **SubTropica 1.2.16** (patch v3) + **AMFlow 2.0** (`"DESolver" -> "MMA"`) in `plugins/feynall/engines/`, plus FeynALL's built-in MCP acceleration layer (`pak_canon`, SQLite cache, warm `polymake` daemon). | Portable across Linux, macOS, and Windows with zero prebuilt binaries. Built-in MCP cache (`308×` library lookup) and warm `polymake` daemon (`28.5×` uncached / `113.5×` cached) work out of the box. On Apple Silicon, in-process `HyperFLINT` LR search is isolated to `HyperIntica` by default. |
+| **Default Bundled (`1.0×` baseline)** | Source-only MIT **SubTropica 2.0.0** (`patch_version: 4`, 9 MIT source/metadata files; `arXiv:2604.20954` + `arXiv:2612.17265`) + **AMFlow 2.0** (`"DESolver" -> "MMA"`) in `plugins/feynall/engines/`, plus FeynALL's built-in MCP acceleration layer (`pak_canon`, read-only `CNickelIndex` SQLite cache, warm `polymake` daemon) and hardened `feynall-mcp` supervisor. | Portable across Linux, macOS, and Windows with zero prebuilt binaries. Built-in MCP cache (`308×` library lookup) and warm `polymake` daemon (`28.5×` uncached / `113.5×` cached) work out of the box. Includes `"Subtraction" -> Automatic \| "Damped" \| "Undamped"`, `$STLastRoute`, `STAssembleNumeric`, built-in `stPropagatorSignPhase` Form-2 sign fix with auto `v1.2.x`/`v2.0.0+` detection, and 50k-leaf `Simplify` guard. Retains the `MacOSX-ARM64` `1.2.16` `stIsolateHFLRQ` helper for backward safety while `subtropica_eval.wl.j2` guards Apple Silicon LR search to `HyperIntica` when `use_hyperflint` is unset. |
 | **Optional `feynall-fast` (`10×–170×`)** | Separate MIT forks [`Guns160/SubTropica@feat/feynall-10x-accel`](https://github.com/Guns160/SubTropica/tree/feat/feynall-10x-accel) + locally compiled native `HyperFLINT`, and [`Guns160/AMFlow@feat/feynall-10x-accel`](https://github.com/Guns160/AMFlow/tree/feat/feynall-10x-accel) + locally compiled native C++ `desolver`. | Measured on 4-core Linux x86_64: **10.8×–17.8×** `HyperFLINT` LR search & `serve-ndjson`, **172×** 6-gauge projective polytopes (15/15 CTests), and **9.6×–21.9×** C++ `desolver` (**9.92×** 8-$\epsilon$ 12×12 2-loop transport at **177+ exact digits**). See [docs/roadmap-3x-speedup.md](docs/roadmap-3x-speedup.md). |
 
 ---
@@ -274,13 +282,13 @@ FeynALL maintains two dedicated **MIT-licensed** upstream forks — preserving c
 
 | Upstream Project | FeynALL Fork | Bundled in `plugins/feynall/engines/` (Source-Only, MIT) | Upstream License |
 |---|---|---|---|
-| [**SubTropica**](https://github.com/SubTropica/SubTropica) (`arXiv:2604.20954`) | [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica) (`feat/feynall-10x-accel`) | **SubTropica 1.2.16** (`patch_version: 3`): `SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m` (+ `LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`). Runs as the `1.0×` baseline with Apple Silicon `HyperFLINT` in-process LR isolation. | **MIT** (software code); `library-bundled/` data is **CC BY-NC-SA 4.0 No-ML** and **excluded** |
+| [**SubTropica**](https://github.com/SubTropica/SubTropica) (`arXiv:2604.20954`, `arXiv:2612.17265`) | [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica) (`feat/feynall-10x-accel`) | **SubTropica 2.0.0** (`patch_version: 4`, 9 MIT source/metadata files): `SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m` (+ `LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`). Runs as the `1.0×` baseline with `"Subtraction" -> Automatic \| "Damped" \| "Undamped"`, `$STLastRoute`, `STAssembleNumeric`, built-in `stPropagatorSignPhase` Form-2 sign fix (auto `v1.2.x`/`v2.0.0+` detection), 50k-leaf `Simplify` guard, and `MacOSX-ARM64` `1.2.16` helper retained alongside template LR isolation. | **MIT** (software code); `library-bundled/` data is **CC BY-NC-SA 4.0 No-ML** and **excluded** |
 | [**AMFlow**](https://gitlab.com/multiloop-pku/amflow) (`arXiv:2201.11669`, `arXiv:2201.11636`, `arXiv:2607.08477`) | [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow) (`feat/feynall-10x-accel`) | **AMFlow 2.0**: `AMFlow.m` (defaulting to pure Wolfram Language `"DESolver" -> "MMA"`), `diffeq_solver/DESolver.m`, and path-neutral `ibp_interface/{Blade,FIRE+LiteRed,FiniteFlow+LiteRed,Kira}/*` adapters (+ `LICENSE.md`, `PATCH_VERSION.json`, `README.md`, `README-upstream.md`). | **MIT** (across AMFlow 1.0, Linear, and 2.0) |
 
 **Strictly NOT distributed by FeynALL** (installed or built separately by the user, and enforced by `scripts/export_plugin.py --verify`):
 - **Compiled native binaries**: AMFlow `diffeq_solver/desolver`, `diffeq_solver/link`, and `HyperFLINT` executables / LibraryLink shared libraries (`.so`, `.dylib`, `.dll`, `.exe`).
 - **External IBP reducers & CAS engines**: **Blade**, **FiniteFlow** / `LiteIBP`, **LiteRed**, **Kira**, **FIRE**, **Fermat**, and **Ratracer** (`ibp_interface/*` contains path-neutral Wolfram adapter glue only; `scripts/build_amflow_blade_macos.sh` is an optional local build helper script only).
-- **SubTropica integral library data (`library-bundled/`, `ui/library.json`)**: licensed upstream under **CC BY-NC-SA 4.0 (with No Machine Learning restriction)**; never distributed in FeynALL or any exported bundle (when separately installed by the user, FeynALL's optional SQLite cache indexes it locally in read-only mode only).
+- **SubTropica integral library data (`library-bundled/`, `ui/library.json`)**: licensed upstream under **CC BY-NC-SA 4.0 (with No Machine Learning restriction)**; never distributed in FeynALL or any exported bundle (when separately installed by the user, FeynALL's optional SQLite cache and pure-Python `CNickelIndex` reader in `accel/cnickel.py` index it locally in read-only mode with untrusted-data boundaries: symlink refusal, 4 MB/64 MB file caps, ANSI/control/bidi stripping, and `UNTRUSTED_DATA_NOTICE`).
 - **External runtimes & libraries**: **Wolfram Mathematica / Wolfram Engine**, **FeynCalc**, **FeynHelpers**, **FeynArts**, **FeynRules**, **polymake**, **MPSolve**, **FLINT**, and **GiNaC**.
 
 ### (b) External Non-Bundled Packages, Papers & Licenses
@@ -311,7 +319,7 @@ Use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITA
 ## License, Notices & Changelog
 
 - **FeynALL Original Work**: Licensed under the standard OSI **MIT License** (`SPDX-License-Identifier: MIT`) — see [LICENSE](LICENSE). Compatible with Google Antigravity, OpenAI Codex, and Claude plugins, and aligned with the bundled MIT-licensed SubTropica and AMFlow runtimes.
-- **Bundled Upstream Engines**: The source-only Wolfram Language runtimes bundled under `plugins/feynall/engines/subtropica/` (SubTropica 1.2.16) and `plugins/feynall/engines/amflow/` (AMFlow 2.0) remain strictly under their original verbatim **MIT** licenses (`engines/subtropica/LICENSE` and `engines/amflow/LICENSE.md`).
+- **Bundled Upstream Engines**: The source-only Wolfram Language runtimes bundled under `plugins/feynall/engines/subtropica/` (SubTropica 2.0.0, `patch_version: 4`) and `plugins/feynall/engines/amflow/` (AMFlow 2.0) remain strictly under their original verbatim **MIT** licenses (`engines/subtropica/LICENSE` and `engines/amflow/LICENSE.md`).
 - **Third-Party Notices**: Full verbatim MIT notices for bundled engines and complete external dependency license details — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Release History**: See [CHANGELOG.md](CHANGELOG.md).
 
@@ -331,6 +339,10 @@ Use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITA
    - **Claude Code**：
      ```bash
      claude plugin marketplace add Guns160/FeynALL
+     claude plugin install feynall@feynall-plugins
+
+     # 轻量级稀疏检出（仅拉取清单与插件目录）
+     claude plugin marketplace add Guns160/FeynALL --sparse .claude-plugin plugins/feynall
      claude plugin install feynall@feynall-plugins
      ```
    - **OpenAI Codex**：
@@ -361,7 +373,7 @@ Use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITA
 ### 许可证边界、加速通道与学术致谢
 
 - **FeynALL 原创部分许可证（`MIT`）**：FeynALL 的原创代码、技能、模板、基准与文档采用标准 OSI **MIT 许可证**（`SPDX-License-Identifier: MIT`，兼容 Google Antigravity、OpenAI Codex 与 Claude 插件，并与打包的 MIT 许可 SubTropica 及 AMFlow 运行时一致；详见 [LICENSE](LICENSE)）。
-- **默认打包的上游引擎（原始 MIT 协议，`1.0×` 基线）**：`plugins/feynall/engines/` 中打包的 **SubTropica 1.2.16**（补丁 v3，Apple Silicon 默认将进程内 HyperFLINT LR 搜索隔离回 `HyperIntica`）与 **AMFlow 2.0**（默认纯 Wolfram `"DESolver" -> "MMA"` 与路径中立 `ibp_interface/*` 接口）源码严格保持其各自原始 **MIT** 许可证不变；严禁分发任何编译二进制（`desolver`/`link`/`HyperFLINT`）、外部 IBP 约化器本体或 **CC BY-NC-SA 4.0（禁止机器学习）** 的 `SubTropica/library-bundled/` 数据集。
+- **默认打包的上游引擎（原始 MIT 协议，`1.0×` 基线）**：`plugins/feynall/engines/` 中打包的 **SubTropica 2.0.0**（`patch_version: 4`，9 个 MIT 源码/元数据文件，`arXiv:2604.20954` + `arXiv:2612.17265`；支持 `"Subtraction" -> Automatic | "Damped" | "Undamped"`、`$STLastRoute`、`STAssembleNumeric`、内置 `stPropagatorSignPhase` Form-2 符号修正与 `v1.2.x`/`v2.0.0+` 自动检测及 50k 叶子节点 `Simplify` 保护；保留 `MacOSX-ARM64` `1.2.16` `stIsolateHFLRQ` 兼容辅助，且模板在 `use_hyperflint` 未设置时仍将 Apple Silicon LR 搜索隔离回 `HyperIntica`）与 **AMFlow 2.0**（默认纯 Wolfram `"DESolver" -> "MMA"` 与路径中立 `ibp_interface/*` 接口）源码严格保持其各自原始 **MIT** 许可证不变；严禁分发任何编译二进制（`desolver`/`link`/`HyperFLINT`）、外部 IBP 约化器本体或 **CC BY-NC-SA 4.0（禁止机器学习）** 的 `SubTropica/library-bundled/` 数据集。本地作业由加固的 `feynall-mcp` 监管器运行（`VmRSS+VmSwap`/`ri_phys_footprint` 内存上限、磁盘预检、`no_license_seat` 分类、`python3 -I` 隔离、安全 `PATH` 过滤，以及带非受信数据边界的只读 `CNickelIndex` 本地库检索）。
 - **可选加速通道（`feynall-fast`）**：`10×–170×` 原生引擎实测加速仅适用于另行安装编译的 MIT 加速分支（`Guns160/SubTropica@feat/feynall-10x-accel` 与 `Guns160/AMFlow@feat/feynall-10x-accel`，并计划向上游提交 PR）。
 - **独立盲测论文复现汇总（`v0.4.0`）**：详见上方 [Independent Blind Published-Paper Reproductions](#independent-blind-published-paper-reproductions) 汇总表，记录了模型 `gemini-flash-worker-agy`（Gemini）在零泄露隔离上下文下独立复现的 **47** 项已发表多圈计算结果。
 - **详细文档**：[安装指南](docs/installation.md) · [加速通道说明](docs/roadmap-3x-speedup.md) · [基准测试](benchmarks/README.md) · [第三方许可证声明](THIRD_PARTY_NOTICES.md) · [更新日志](CHANGELOG.md) · [引用信息 (`CITATION.cff`)](CITATION.cff) · [BibTeX (`CITATIONS.bib`)](CITATIONS.bib)。

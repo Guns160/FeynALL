@@ -17,9 +17,9 @@ When reviewing a workspace, `project.json`, `amplitude_family.json`, `ibp_reduct
    - QFT Feynman rules: $\prod_{l=1}^L \mu^{2\epsilon} \int \frac{d^d k_l}{(2\pi)^d} = \frac{i^L e^{-L\gamma_E\epsilon}}{(4\pi)^{Ld/2}} \left[e^{L\gamma_E\epsilon}\prod_{l=1}^L\int\frac{d^d k_l}{i\pi^{d/2}}\right]$. Watch the $i^L$ sign ($i^2 = -1$ at two loops!).
    - Canonical $\overline{\text{MS}}$ target: $e^{L\gamma_E\epsilon} \prod_{l=1}^L \int \frac{d^d k_l}{i\pi^{d/2}}$.
    - AMFlow uses **bare** $\prod_{l=1}^L \frac{d^d k_l}{i\pi^{d/2}}$ (NO $e^{L\gamma_E\epsilon}$), so $I_{\text{Mink}}^{\overline{\text{MS}}} = e^{L\gamma_E\epsilon} I_{\text{AMFlow}}$.
-3. **SubTropica Form 2 Universal Sign Theorem**:
-   - Raw `STIntegrate` Form 2 with `"Normalization" -> Automatic` applies $e^{L\gamma_E\epsilon}$ but omits $(-1)^{\sum_i \nu_i}$ (Euclidean Schwinger sign + numerator differentiation sign).
-   - Verify that `I_Mink_MSbar = (-1)^Total[a] * raw` is applied unless denominators were pre-negated or a paper-specific custom `"Normalization"` explicitly absorbs the sign.
+3. **SubTropica Form 2 Universal Sign Theorem (version-aware)**:
+   - Both v1.2.x and v2.0.0+ apply $e^{L\gamma_E\epsilon}$ with `"Normalization" -> Automatic`, but **v1.2.x** omits $(-1)^{\sum_i \nu_i}$ while **v2.0.0+** includes `SubTropica`Private`stPropagatorSignPhase[Total[combinedExponents]]` directly inside `STSymanzik`.
+   - Verify **v1.2.x** scripts apply `(-1)^Total[a]` externally (`external_sign_multiplier = (-1)^Total[a]`) and **v2.0.0+** scripts do **not** double-apply it (`external_sign_multiplier = 1`, `subtropica_builtin_propagator_sign = true`), or auto-detect `stPropagatorSignPhase` at runtime. Skip external sign if denominators were pre-negated or a paper-specific custom `"Normalization"` explicitly absorbs it.
    - Verify `"LoopMomenta" -> {k1, ...}` is explicitly passed, `eps = SubTropica`eps` is bound to prevent `Global`eps` shadowing, `CenterDot` is used for scalar products, and `"MethodPolysAndPairs" -> "Standard"` is set for linear propagators.
 4. **AMFlow 1.x / 2.0 Safety Guards**:
    - Verify `amflow_epsorder >= target_max_eps_order + 2*L + 2` (2-order edge headroom above $K + 2L$) and that $e^{L\gamma_E\epsilon}$ is multiplied **before** truncating to $\epsilon^K$.

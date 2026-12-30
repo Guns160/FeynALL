@@ -12,6 +12,26 @@
    ============================================================================ *)
 $CharacterEncoding = "UTF-8";
 
+feynallMsgLog = {};
+feynallCleanStr[feynallS_String, feynallMax_Integer : 600] :=
+  StringTake[StringReplace[feynallS, RegularExpression["[^\\x20-\\x7E]"] -> " "], UpTo[feynallMax]];
+Internal`AddHandler["Message",
+  Function[feynallMsg,
+    If[MatchQ[feynallMsg, Hold[_, True]],
+      With[{feynallTag = First[
+          Cases[feynallMsg,
+            HoldPattern[MessageName[feynallMsgSym_, feynallMsgTag_]] :>
+              ToString[Unevaluated[feynallMsgSym]] <> "::" <> ToString[Unevaluated[feynallMsgTag]],
+            {1, 3}, 1],
+          None]},
+        If[StringQ[feynallTag], AppendTo[feynallMsgLog, feynallTag]]
+      ]
+    ]
+  ]
+];
+feynallCollectMessages[] :=
+  (feynallCleanStr[ToString[#[[1]]] <> " (" <> ToString[#[[2]]] <> ")"] &) /@ Tally[feynallMsgLog];
+
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
@@ -248,6 +268,7 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     "ibp_reducer" -> AMFlow`Private`$IBPReducer,
     "de_solver" -> {{ wl_str(de_solver | default("MMA")) }},
     "msbar_factor_applied" -> applyMsbar,
+    "wolfram_messages" -> feynallCollectMessages[],
     "integrals" -> resultsList,
     "timing_sec" -> N[AbsoluteTime[] - tStart],
     "phase_timings" -> <|

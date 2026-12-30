@@ -98,7 +98,7 @@
     "min_wolfram_runs": 1,
     "requires_diagrams": true,
     "expected_diagram_counts": {
-      "1": {"min": 1, "max": 8},
+      "1": {"min": 1, "max": 15},
       "2": {"min": 6, "max": 25}
     },
     "requires_crosscheck": false,

@@ -382,6 +382,13 @@ def generate_stage_scripts(
                 st_dir = str(bundled)
         polymake_path = opts.get("polymake_path") or (None if target_ws else os.environ.get("FEYNALL_POLYMAKE_PATH"))
         ascii_escaped = ascii_escaped or has_non_ascii(str(st_dir or "")) or has_non_ascii(str(polymake_path or ""))
+        raw_sub = opts.get("subtraction")
+        subtraction = "Automatic" if raw_sub is None else str(raw_sub).strip()
+        if subtraction not in {"Automatic", "Damped", "Undamped"}:
+            raise ValueError(
+                f"Unsupported SubTropica subtraction mode {raw_sub!r}. "
+                "Expected 'Automatic', 'Damped', or 'Undamped'."
+            )
         ctx = {
             "header_comment": header,
             "d0": _dimension_base(opts, spec, fam, ws),
@@ -394,6 +401,7 @@ def generate_stage_scripts(
             "exponents_list": ["{" + ", ".join(str(a) for a in vec) + "}" for vec in targets],
             "order": int(opts.get("order", 0)),
             "method_polys_and_pairs": opts.get("method_polys_and_pairs", "Standard"),
+            "subtraction": subtraction,
             "normalization_wl": opts.get("normalization_wl") or conv.get("subtropica_custom_normalization_wl") or "Automatic",
             "gauge_wl": opts.get("gauge_wl") or conv.get("subtropica_gauge_wl") or "",
             "apply_universal_sign": bool(

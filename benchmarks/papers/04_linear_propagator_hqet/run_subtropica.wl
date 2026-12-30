@@ -196,7 +196,7 @@ fixedPointPoles[props_, kin_, powers_, gauge_, norm_, e_, leading_] := Module[
 ];
 
 companion[] := Module[{props, kin, powers, sym, gauge, vars, measure, pref, faces, records,
-    orders, lowest, leading, result, norm, e = SubTropica`eps, x, residue, check, poles},
+    orders, lowest, leading, result, hasBuiltinPropSign, norm, e = SubTropica`eps, x, residue, check, poles},
   props = {CenterDot[k[1], k[1]], CenterDot[k[2], k[2]],
     CenterDot[k[1]+k[2], k[1]+k[2]], CenterDot[v[1], k[1]]-1,
     CenterDot[v[2], k[2]]-1, -CenterDot[beta, k[1]+k[2]],
@@ -205,8 +205,10 @@ companion[] := Module[{props, kin, powers, sym, gauge, vars, measure, pref, face
     CenterDot[v[1], beta] -> -y, CenterDot[v[2], beta] -> -1,
     CenterDot[beta, beta] -> 0, CenterDot[v[1], v[2]] -> -(1/a12 + a12)/2};
   powers = {1, 1, 1, 1, 1, 1, -1, 0, 0};
-  (* This custom normalization already includes the numerator sign. *)
-  norm = -(4 Exp[EulerGamma])^(2 e);
+  (* Total[powers] = 5 (odd): v1.2.x omitted (-1)^5 and needed the leading minus in norm,
+     while v2.0.0+ STSymanzik already includes stPropagatorSignPhase[5] = -1. *)
+  hasBuiltinPropSign = (Names["SubTropica`Private`stPropagatorSignPhase"] =!= {});
+  norm = If[hasBuiltinPropSign, 1, -1] * (4 Exp[EulerGamma])^(2 e);
   sym = SubTropica`STSymanzik[props, "Exponents" -> powers, "Substitutions" -> kin,
     "LoopMomenta" -> {k[1], k[2]}, "Dimension" -> 4 - 2 e, "Output" -> "Integrand"];
   If[!MatchQ[sym, {_, _, {__Symbol}, _List}] || Length[sym[[3]]] != 6 ||

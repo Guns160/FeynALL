@@ -410,7 +410,7 @@ def translate_family_to_subtropica(
     custom_normalization_wl: str | None = None,
     apply_universal_sign: bool = True,
 ) -> dict[str, Any]:
-    """Translate an integral family into SubTropica v1.2.16 Form-2 STIntegrate inputs."""
+    """Translate an integral family into SubTropica v1.2.16 / v2.0.0 Form-2 STIntegrate inputs."""
     loops: list[str] = list(family["loops"])
     ext: list[str] = list(family.get("external_momenta", []))
     props_wl: list[str] = list(family["propagators_wl"])
@@ -458,7 +458,7 @@ def translate_family_to_subtropica(
         "sign_factor": primary_sign,
         "measure_notes": [
             'SubTropica Form 2 "Normalization" -> Automatic already includes exp(L*EulerGamma*eps) per L loops.',
-            "Universal Sign Theorem (SubTropica.wl v1.2.16): I_Mink^MSbar(nu) = (-1)^Sum[nu] * STIntegrate_Form2.",
+            "Universal Sign Theorem (SubTropica.wl): v1.2.x omits (-1)^Sum[nu] (apply externally); v2.0.0+ includes stPropagatorSignPhase built into STSymanzik (auto-detected at runtime so external_sign_multiplier = 1).",
         ],
         "warnings": warnings,
     }

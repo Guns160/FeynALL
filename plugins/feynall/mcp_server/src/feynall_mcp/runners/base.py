@@ -24,6 +24,8 @@ class JobSubmissionResult:
     pgid: int | None = None
     remote_id: str | None = None
     status_file: str | None = None
+    failure_reason: str | None = None
+    error_summary: str | None = None
 
 
 @dataclass
@@ -37,6 +39,8 @@ class JobStatusResult:
     progress: dict[str, Any] = field(default_factory=dict)
     resource_usage: dict[str, Any] = field(default_factory=dict)
     error_summary: str | None = None
+    failure_reason: str | None = None
+    memory_mb: float | None = None
 
 
 @dataclass

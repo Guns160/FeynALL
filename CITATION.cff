@@ -52,9 +52,26 @@ references:
     repository-code: "https://github.com/SubTropica/SubTropica"
     license: MIT
     notes: >-
-      Software code is MIT-licensed (source-only runtime v1.2.16 bundled in
-      FeynALL); integral library data (library-bundled/) is CC BY-NC-SA 4.0
-      No-ML and excluded from FeynALL.
+      Software code is MIT-licensed (source-only runtime v2.0.0, patch_version 4,
+      bundled in FeynALL; see also arXiv:2612.17265 for undamped subtraction);
+      integral library data (library-bundled/) is CC BY-NC-SA 4.0 No-ML and
+      excluded from FeynALL.
+  - type: article
+    title: "The Tropical Subtraction Scheme"
+    authors:
+      - family-names: Salvatori
+        given-names: Giulio
+    year: 2026
+    identifiers:
+      - type: other
+        value: "arXiv:2612.17265"
+        description: "arXiv preprint (hep-th)"
+    repository-code: "https://github.com/SubTropica/SubTropica"
+    license: MIT
+    notes: >-
+      Undamped tropical subtraction formula implemented in SubTropica 2.0.0
+      (source-only runtime v2.0.0 bundled in FeynALL; library-bundled/ data
+      is CC BY-NC-SA 4.0 No-ML and excluded from FeynALL).
   - type: article
     title: "AMFlow: A Mathematica package for Feynman integrals computation via auxiliary mass flow"
     authors:

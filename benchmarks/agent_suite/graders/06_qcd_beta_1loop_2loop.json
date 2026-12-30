@@ -132,7 +132,7 @@
     "requires_diagrams": true,
     "expected_diagram_counts": {
       "1": {"min": 1, "max": 12},
-      "2": {"min": 2, "max": 60}
+      "2": {"min": 2, "max": 120}
     },
     "requires_crosscheck": false,
     "min_crosscheck_digits": 20

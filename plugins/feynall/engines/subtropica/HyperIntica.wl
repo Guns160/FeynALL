@@ -70,30 +70,30 @@ Special cases:
   Hlog[z, {0}]   = Log[z]
   Hlog[z, {1}]   = -Log[1-z]
   Hlog[z, {0,1}] = -PolyLog[2, z]";
-
+  
 Mpl::usage = "Mpl[{n1,...,nk}, {z1,...,zk}] represents Li_{n1,...,nk}(z1,...,zk)";
 
 
-ZeroInfPeriod::usage = "ZeroInfPeriod[word] represents the regularized period
+ZeroInfPeriod::usage = "ZeroInfPeriod[word] represents the regularized period 
 integral from 0 to \[Infinity].
 
   ZeroInfPeriod[w] = Reg\[Infinity] Reg\:2080 \[Integral]_0^\[Infinity] \[Omega]_w
 
 For words with letters in {-1, 0}, this evaluates to MZVs.";
 
-ZeroOnePeriod::usage = "ZeroOnePeriod[word] represents the regularized period
+ZeroOnePeriod::usage = "ZeroOnePeriod[word] represents the regularized period 
 integral from 0 to 1.
 
   ZeroOnePeriod[w] = Reg\:2081 Reg\:2080 Hlog[1; w]
 
 For words with letters in {-1, 0, 1}, this evaluates to MZVs.";
 
-delta::usage = "delta[var] represents the sign of the imaginary part when
+delta::usage = "delta[var] represents the sign of the imaginary part when 
 approaching the real axis during analytic continuation.
 
   delta[var] = sign(Im(var + i*\[CurlyEpsilon])) = \[PlusMinus]1
 
-Used to track contour deformation around singularities on the
+Used to track contour deformation around singularities on the 
 integration path [0, \[Infinity]).";
 
 mzv::usage = "mzv[n1, n2, ...] represents a multiple zeta value.
@@ -108,7 +108,7 @@ Examples:
   mzv[-1]   = -Log[2]
   mzv[1,2]  = \[Zeta](3)
   mzv[-1,2] = -3/2 Log[2] \[Zeta](2) + \[Zeta](3)";
-
+  
 $HyperVerbosity::usage = "Controls verbosity level (0=silent, 1=normal, 2+=debug).";
 
 $HyperInticaCheckDivergences::usage = "If True, check that boundary divergences cancel.";
@@ -122,13 +122,13 @@ $HyperSplittingField::usage = "Algebraic extension field used for factorization 
 
 $QuietPrint::usage = "If True (default), suppresses informational Print[] output from HyperIntica internals. Set to False to see verbose internal prints.";
 
-$HyperAlgebraicRoots::usage = "Allows algebraic roots to appear in LinearFactor[].
+$HyperAlgebraicRoots::usage = "Allows algebraic roots to appear in LinearFactor[]. 
 	The default option is False.";
-
-$NoAlgebraicRootsContributions::usage = "Given a linear order of integration, this variable sets wether or
-	not the algebraic roots to appear in LinearFactor[] should be set to zero.
+	
+$NoAlgebraicRootsContributions::usage = "Given a linear order of integration, this variable sets wether or 
+	not the algebraic roots to appear in LinearFactor[] should be set to zero. 
 	The default is True.";
-
+	
 
 $HyperWarnZeroed::usage = "If True (default), print a reminder whenever LinearFactors[] sets a contribution to zero due to a non-linear factor, asking you to confirm a linearly reducible ordering was passed to HyperInt[]. Set to False to suppress these reminders.";
 
@@ -136,7 +136,10 @@ $HyperIntroduceAlgebraicLetters::usage = "If True, LinearFactors[p, var] introdu
 $HyperAlgebraicLetterCounter::usage = "Monotone counter for algebraic letters introduced by LinearFactors when $HyperIntroduceAlgebraicLetters is True. Reset with ClearAlgebraicLetters[].";
 $HyperAlgebraicLetterTable::usage = "Association mapping each algebraic-letter index i to a metadata record with keys Polynomial, Variable, LC, Sum, Product, Discriminant, WmValue, WpValue.";
 ClearAlgebraicLetters::usage = "ClearAlgebraicLetters[] resets $HyperAlgebraicLetterCounter and $HyperAlgebraicLetterTable.";
-GetAlgebraicBackSubRules::usage = "GetAlgebraicBackSubRules[] returns rules {Wm[i] -> r_minus, Wp[i] -> r_plus} for every letter i in $HyperAlgebraicLetterTable.";
+GetAlgebraicBackSubRules::usage = "GetAlgebraicBackSubRules[] returns rules {Wm[i] -> r_minus, Wp[i] -> r_plus} for every letter i in $HyperAlgebraicLetterTable, the table of the most recent integration.  GetAlgebraicBackSubRules[expr] returns the rules that belong to expr, a result of any integration of this session or a part of one: every integration numbers its letters from 1, so the letters of an earlier result are not those of the table.";
+GetAlgebraicBackSubRules::unknown = "The expression is not a recorded result of this session, and the letters Wm[i], Wp[i] in it have different roots in different results.  The rules are those of the last integration.";
+GetAlgebraicBackSubRules::ambiguous = "The expression could belong to `1` results of this session whose letters Wm[i], Wp[i] have the same numbers and different roots.  The rules are those of the most recent one.";
+RememberAlgebraicLetters::usage = "RememberAlgebraicLetters[expr, rules] records that the letters Wm[i], Wp[i] of expr have the roots given by rules, for a later GetAlgebraicBackSubRules[expr], and returns expr.  STIntegrate calls it with every result that has letters.";
 SimplifyWithVieta::usage = "SimplifyWithVieta[expr] reduces expr to at-most-linear form in each Wm[i], Wp[i] pair via Wm*Wp -> product, Wm^2 -> s*Wm - p, etc. Symmetric combinations collapse to rational expressions; antisymmetric residues keep Wm[i] - Wp[i].";
 CanonicalizeAlgebraicLetters::usage = "CanonicalizeAlgebraicLetters[results_:None] prunes $HyperAlgebraicLetterTable to indices that actually appear in `results` (when given), dedupes survivors up to the mirror-swap equivalence Sort[{Together[WmValue], Together[WpValue]}], renumbers survivors 1..k consecutively (mutating the table in place), and returns a rule list {Wm[old] -> Wm[new], Wp[old] -> Wp[new], ...} (or the swapped pair when the group's survivor used the opposite sign convention) to apply to any expression carrying the letters. Pass the final result so that Fubini-intermediate letters that cancelled in the end are dropped from the on-disk metadata.";
 Wm::usage = "Wm[i] is the i-th algebraic root letter with the '-Sqrt' branch; introduced by LinearFactors[] when $HyperIntroduceAlgebraicLetters is True. Metadata in $HyperAlgebraicLetterTable[i].";
@@ -172,7 +175,7 @@ and its instrumentation can never fire (same binding-bug class as SPQRPolynomial
 
 (*Conversion.*)
 
-HlogAsMpl::usage = "HlogAsMpl[z, {w1,...,wn}] expresses a hyperlogarithm as a
+HlogAsMpl::usage = "HlogAsMpl[z, {w1,...,wn}] expresses a hyperlogarithm as a 
 multiple polylogarithm.
 
   Hlog[z, word] = (-1)^depth * Mpl[{n1,...,nk}, {z1,...,zk}]
@@ -183,22 +186,22 @@ The conversion reads the word from right to left:
 
 Example:
   HlogAsMpl[z, {0, 0, 1}] returns -Mpl[{3}, {z}] = -Li\:2083(z)";
+  
 
 
-
-ConvertToHlogRegInf::usage = "ConvertToHlogRegInf[expr] converts a mathematical
+ConvertToHlogRegInf::usage = "ConvertToHlogRegInf[expr] converts a mathematical 
 expression to the internal wordlist format.
 
 Handles:
   \[Bullet] Hlog expressions
-  \[Bullet] Log and PolyLog functions
+  \[Bullet] Log and PolyLog functions  
   \[Bullet] Products (via shuffle product)
   \[Bullet] Sums
   \[Bullet] Powers with positive integer exponents
 
 Returns:
   Internal format {{coef, shuffleKey}, ...} suitable for IntegrationStep.";
-
+  
 ConvertZeroOne::usage = "ConvertZeroOne[wordlist] converts zero-to-infinity
 integrals to zero-to-one integrals via z \[RightTeeArrow] 1/(1+z).";
 
@@ -216,7 +219,7 @@ zero-letter branch and a 1/w_i-letter branch with opposite sign.
 ZeroInfPeriodEval::usage = "ZeroInfPeriodEval[word] evaluates a zero-to-infinity
 period, handling positive letters via contour deformation.";
 
-TryReduceZeroOnePeriod::usage = "TryReduceZeroOnePeriod[word] attempts to reduce
+TryReduceZeroOnePeriod::usage = "TryReduceZeroOnePeriod[word] attempts to reduce 
 a ZeroOnePeriod to known MZVs using various transformations.";
 
 
@@ -225,24 +228,24 @@ mzvAllReductions::usage = "Association of MZV reduction rules to the standard ba
 Contains rules like mzv[1,2] :> mzv[3] to reduce MZVs to the minimal basis
 {mzv[2], mzv[3], mzv[5], mzv[7], ...} plus products.";
 
-MplAsHlog::usage = "MplAsHlog[{n1,...,nk}, {z1,...,zk}] expresses a multiple
+MplAsHlog::usage = "MplAsHlog[{n1,...,nk}, {z1,...,zk}] expresses a multiple 
 polylogarithm as a hyperlogarithm.
 
   Li_{n1,...,nk}(z1,...,zk) = (-1)^k Hlog[1; word]
 
 where word encodes the indices and arguments.";
 
-ZeroInfPeriodAsMpl::usage = "ZeroInfPeriodAsMpl[word] converts a ZeroInfPeriod
+ZeroInfPeriodAsMpl::usage = "ZeroInfPeriodAsMpl[word] converts a ZeroInfPeriod 
 to Mpl (multiple polylogarithm) notation.
 Example:
   ZeroInfPeriodAsMpl[{X13/X24}] returns -Log[-X13/X24]
   ZeroInfPeriodAsMpl[{X13/X24, -1}] returns Mpl[{2}, {1 + X13/X24}]";
 
 
-$HyperIgnoreNonlinearPolynomials::usage = "If True, silently discard nonlinear
+$HyperIgnoreNonlinearPolynomials::usage = "If True, silently discard nonlinear 
 polynomial factors instead of throwing an error. The default is False.";
 
-$NonlinearFactorsCache::usage = "Association caching information about nonlinear
+$NonlinearFactorsCache::usage = "Association caching information about nonlinear 
 polynomial factors encountered during LinearFactors[].
 
 Each entry has the form:
@@ -274,7 +277,7 @@ Returns:
 
 Example:
   HyperInt[1/(1+x)/(1+y), {x, y}]  returns  mzv[2]";
-
+  
 HyperIntica::usage = "HyperIntica[f, vars] integrates the expression f over the
 variables vars from 0 to \[Infinity].
 Option: \"Monitor\" -> False. If True, prints progress to stdout as each integration variable is processed.
@@ -294,7 +297,7 @@ Returns:
 Example:
   HyperIntica[1/(1+x)/(1+y), {x, y}]  returns  mzv[2]";
 
-IntegrationStep::usage = "IntegrationStep[wordlist, var] performs one integration
+IntegrationStep::usage = "IntegrationStep[wordlist, var] performs one integration 
 step, integrating var from 0 to \[Infinity].
 
 Arguments:
@@ -306,12 +309,12 @@ Returns:
 
 This is the core function implementing the integration algorithm. It:
   1. Transforms words via TransformShuffle
-  2. Integrates rational prefactors
+  2. Integrates rational prefactors 
   3. Computes boundary expansions at 0 and \[Infinity]
   4. Checks divergence cancellation
-  5. Handles analytic continuation for positive letters";
-
-FibrationBasis::usage = "FibrationBasis[wordlist, vars] transforms wordlist into
+  5. Handles analytic continuation for positive letters";  
+  
+FibrationBasis::usage = "FibrationBasis[wordlist, vars] transforms wordlist into 
 a fibration basis representation.
 
 Arguments:
@@ -326,22 +329,22 @@ Returns:
 (*Auxiliary Functions*)
 
 
-ShuffleProduct::usage = "ShuffleProduct[a, b] computes the shuffle product of
+ShuffleProduct::usage = "ShuffleProduct[a, b] computes the shuffle product of 
 two wordlists.
 
 The shuffle product is the sum over all interleavings that preserve
 the relative order of letters within each word.
 
 Example:
-  ShuffleProduct[{{1, {a}}}, {{1, {b}}}]
+  ShuffleProduct[{{1, {a}}}, {{1, {b}}}] 
   returns {{1, {a,b}}, {1, {b,a}}}";
-
-EvaluatePeriods::usage = "EvaluatePeriods[result] evaluates all symbolic periods
+  
+EvaluatePeriods::usage = "EvaluatePeriods[result] evaluates all symbolic periods 
 in the result to numerical/algebraic values.
 
 Converts ZeroInfPeriod[word] expressions to combinations of MZVs.";
 
-BreakUpContour::usage = "BreakUpContour[wordlist, onAxis] handles positive letters
+BreakUpContour::usage = "BreakUpContour[wordlist, onAxis] handles positive letters 
 by decomposing the contour integral.
 
 Arguments:
@@ -351,25 +354,25 @@ Arguments:
 
 Returns:
   Wordlist with no positive letters (contour deformed to avoid them).";
-
-TransformShuffle::usage = "TransformShuffle[wordlist, var] transforms a shuffle
-product of words into integration constants plus (simpler!) words in var.
+  
+TransformShuffle::usage = "TransformShuffle[wordlist, var] transforms a shuffle 
+product of words into integration constants plus (simpler!) words in var. 
 This is the basis function for FibrationBasis[].";
 
-TransformWord::usage = "TransformWord[word, var] transforms a single word,
+TransformWord::usage = "TransformWord[word, var] transforms a single word, 
 extracting the dependence on var and computing integration constants.";
 
-ReglimWord::usage = "ReglimWord[word, var] computes the regularized limit of
+ReglimWord::usage = "ReglimWord[word, var] computes the regularized limit of 
 a word as var \[RightArrow] 0.";
 
 
 
 
-GetFatalNonlinearFactors::usage = "GetFatalNonlinearFactors[] returns only the
-nonlinear factors that were fatal (i.e., caused $Failed to be returned rather
+GetFatalNonlinearFactors::usage = "GetFatalNonlinearFactors[] returns only the 
+nonlinear factors that were fatal (i.e., caused $Failed to be returned rather 
 than being silently ignored via $HyperIgnoreNonlinearPolynomials).";
 
-PrintNonlinearSummary::usage = "PrintNonlinearSummary[] prints a human-readable
+PrintNonlinearSummary::usage = "PrintNonlinearSummary[] prints a human-readable 
 summary of all nonlinear polynomial factors encountered during computation.
 
 Output format:
@@ -381,10 +384,10 @@ Output format:
 
 
 
-HyperD::usage = "HyperD[expr, var] computes the derivative of expr with respect to var,
+HyperD::usage = "HyperD[expr, var] computes the derivative of expr with respect to var, 
 correctly handling Hlog and Mpl functions.
 
-Unlike the built-in D[], HyperD properly differentiates through Hlog and Mpl
+Unlike the built-in D[], HyperD properly differentiates through Hlog and Mpl 
 in complex expressions where these functions appear with var-dependent arguments.
 
 Examples:
@@ -392,7 +395,7 @@ Examples:
   HyperD[Hlog[z, {a, b}], a]
   HyperD[Log[x] * Mpl[{1,2}, {x, y}], x]";
 
-DiffHlog::usage = "DiffHlog[arg, word, var] computes the derivative of Hlog[arg, word]
+DiffHlog::usage = "DiffHlog[arg, word, var] computes the derivative of Hlog[arg, word] 
 with respect to var.
 
 Implements the standard formula for differentiating iterated integrals:
@@ -404,14 +407,14 @@ Implements the standard formula for differentiating iterated integrals:
 
 This is the core differentiation routine called by HyperD for Hlog terms.";
 
-DiffMpl::usage = "DiffMpl[ns, zs, var] computes the derivative of Mpl[ns, zs]
+DiffMpl::usage = "DiffMpl[ns, zs, var] computes the derivative of Mpl[ns, zs] 
 with respect to var.
 
 Uses the recursive structure of multiple polylogarithms:
-  d/dvar Li_{n1,...,nk}(z1,...,zk)
+  d/dvar Li_{n1,...,nk}(z1,...,zk) 
 involves lowering indices and merging adjacent arguments.
 
-Supports only positive integer indices. This is the core differentiation
+Supports only positive integer indices. This is the core differentiation 
 routine called by HyperD for Mpl terms.
 
 Example:
@@ -446,10 +449,10 @@ MplSum::usage = "MplSum[ns, zs, maxN] computes the defining partial sum of Mpl[n
 Used internally by MplSeries and HyperSeries.";
 
 
-(*HlogDerivative::usage = "HlogDerivative[arg, word, var] computes the derivative
+(*HlogDerivative::usage = "HlogDerivative[arg, word, var] computes the derivative 
 of Hlog[arg, word] with respect to var.";
 
-MplDerivative::usage = "MplDerivative[ns, zs, var] computes the derivative
+MplDerivative::usage = "MplDerivative[ns, zs, var] computes the derivative 
 of Mpl[ns, zs] with respect to var.";*)
 
 
@@ -499,12 +502,12 @@ Anchored at var = 0 (primitive vanishes when all Hlog vanish, e.g., var -> 0 for
 
 IntegrateII::usage = "IntegrateII[wordlist, var] finds an unevaluated primitive of wordlist with respect to var, returning a new wordlist whose differentiation with respect to var via DifferentiateWordlist[] recovers the original.";
 
-DifferentiateWordlist::usage = "DifferentiateWordlist[wordlist, var] differentiates
-a flat wordlist {{coef, word}, ...} with respect to var. Used to verify IntegrateII
+DifferentiateWordlist::usage = "DifferentiateWordlist[wordlist, var] differentiates 
+a flat wordlist {{coef, word}, ...} with respect to var. Used to verify IntegrateII 
 via DifferentiateWordlist[IntegrateII[wl, x], x] == wl.";
 
 
-ConvertToSymbol::usage = "ConvertToSymbol[expr, opts] converts an expression
+ConvertToSymbol::usage = "ConvertToSymbol[expr, opts] converts an expression 
 containing hyperlogarithms to its symbol representation.
 
 Options:
@@ -519,8 +522,8 @@ Sym::usage = "Sym[{a1, a2, ...}] represents a symbol tensor a1 \[CircleTimes] a2
   Sym[{}] = 1 (empty tensor)";
 
 
-
-
+  
+  
 RegTail::usage = "RegTail[wordlist, letter, substitute] regularizes words in wordlist by stripping trailing occurrences of letter and replacing them with the regulator value substitute (default 0).
 
 Used internally to compute the regularized limit Reg_0 Hlog[z; w] as z -> 0.
@@ -2347,23 +2350,6 @@ $InfExpansionCache = <||>;
 $SeriesExpansionCache = <||>;
 
 $NonlinearFactorsCache = <||>;
-$PositiveRealQCache = <||>;
-
-(* FeynALL Phase 2 (S6): Fast rational zero & letter simplification guards.
-   Avoids full Mathematica Simplify[] inside inner Hlog/symbol loops when the
-   expression is purely rational (no Sqrt, fractional powers, or algebraic
-   letters Wm/Wp/Root), falling back to Simplify[] only on algebraic extensions. *)
-hyFastZeroQ[0] := True;
-hyFastZeroQ[expr_] := If[
-    FreeQ[expr, Sqrt | Power[_, _Rational] | _Wm | _Wp | _Root],
-    Expand[Together[expr]] === 0,
-    Simplify[expr] === 0
-];
-hyFastSimplifyLetter[expr_] := If[
-    FreeQ[expr, Sqrt | Power[_, _Rational] | _Wm | _Wp | _Root],
-    Cancel[Together[expr]],
-    Simplify[expr]
-];
 
 
 ForgetAllMemo[] := (
@@ -2371,8 +2357,7 @@ ForgetAllMemo[] := (
   $PartialFractionsCache = <||>; $PoleDegreeCache = <||>;
   $LinearFactorsCache = <||>; $ReglimWordCache = <||>;
   $RegzeroWordCache = <||>; $ZeroExpansionCache = <||>;
-  $InfExpansionCache = <||>; $SeriesExpansionCache = <||>;
-  $NonlinearFactorsCache = <||>; $PositiveRealQCache = <||>;)
+  $InfExpansionCache = <||>; $SeriesExpansionCache = <||>; $NonlinearFactorsCache = <||>;)
 
 ForgetExpansions[] := ($ZeroExpansionCache = <||>; $InfExpansionCache = <||>; $SeriesExpansionCache = <||>;)
 
@@ -2436,7 +2421,7 @@ ZeroExpansion[word_List, minOrder_Integer] := Module[{key, cached},
     If[cached[[2]] >= minOrder, Return[cached[[1]]]]];
   cached = {ExpandZeroWord[word, minOrder], minOrder};
   $ZeroExpansionCache[key] = cached; cached[[1]]]
-
+  
 ExpandZeroWord[{}, _] := {{1}}
 ExpandZeroWord[word_List, minOrder_Integer] /; minOrder < 0 := {}
 ExpandZeroWord[word_List, minOrder_Integer] := Module[
@@ -2452,27 +2437,27 @@ ExpandZeroWord[word_List, minOrder_Integer] := Module[
       maxpowers[[logpower + 2]] = Max[maxpowers[[logpower + 2]], 0]];
     Do[If[w1 =!= 0,
         p = 0;
-        Do[If[ii + 1 <= Length[sub[[logpower + 1]]],
+        Do[If[ii + 1 <= Length[sub[[logpower + 1]]], 
           p -= sub[[logpower + 1, ii + 1]] / w1^(power - ii + 1)],
           {ii, 0, Min[power, Length[sub[[logpower + 1]]] - 1]}],
-        If[power + 2 <= Length[sub[[logpower + 1]]],
+        If[power + 2 <= Length[sub[[logpower + 1]]], 
           p = sub[[logpower + 1, power + 2]], p = 0]];
       If[p =!= 0, p = -p;
         Do[p = -p / (power + 1); result[[jj + 1, power + 2]] += p;
-          maxpowers[[jj + 1]] = Max[maxpowers[[jj + 1]], power + 1],
+          maxpowers[[jj + 1]] = Max[maxpowers[[jj + 1]], power + 1], 
           {jj, logpower, 0, -1}]],
       {power, 0, minOrder - 1}], {logpower, 0, maxlog - 1}];
-
+  
   (*Build result table keeping empty lists for intermediate log powers*)
   resultTable = Table[If[maxpowers[[logpower + 1]] >= 0,
     Take[result[[logpower + 1]], maxpowers[[logpower + 1]] + 1], {}],
     {logpower, 0, Length[maxpowers] - 1}];
-
+  
   (*Remove only TRAILING empty lists ; single Drop instead of O(n) While loop*)
   resultTable = Drop[resultTable, -LengthWhile[Reverse[resultTable], # === {} &]];
-
+  
   resultTable]
-
+  
   InfExpansion[{}, _] := {{1}}
 InfExpansion[word_List, minOrder_Integer] /; minOrder < 0 := {}
 InfExpansion[word_List, minOrder_Integer] := Module[{key, cached},
@@ -2496,40 +2481,40 @@ ExpandInfWord[word_List, minOrder_Integer] := Module[
   Do[If[logpower + 1 <= Length[sub] && Length[sub[[logpower + 1]]] >= 1,
       result[[logpower + 2, 1]] -= sub[[logpower + 1, 1]];
       maxpowers[[logpower + 2]] = Max[maxpowers[[logpower + 2]], 0]];
-    Do[If[power + 2 <= Length[sub[[logpower + 1]]],
+    Do[If[power + 2 <= Length[sub[[logpower + 1]]], 
         p = -sub[[logpower + 1, power + 2]], p = 0];
       If[w1 =!= 0,
-        Do[If[ii + 1 <= Length[sub[[logpower + 1]]],
+        Do[If[ii + 1 <= Length[sub[[logpower + 1]]], 
           p -= sub[[logpower + 1, ii + 1]] * w1^(power - ii + 1)],
           {ii, 0, Min[power, Length[sub[[logpower + 1]]] - 1]}]];
       If[p =!= 0, p = -p;
         Do[p = -p / (power + 1); result[[jj + 1, power + 2]] += p;
-          maxpowers[[jj + 1]] = Max[maxpowers[[jj + 1]], power + 1],
+          maxpowers[[jj + 1]] = Max[maxpowers[[jj + 1]], power + 1], 
           {jj, logpower, 0, -1}]],
       {power, 0, minOrder - 1}], {logpower, 0, maxlog - 1}];
-
+  
   (*Build result table keeping empty lists for intermediate log powers*)
   resultTable = Table[If[maxpowers[[logpower + 1]] >= 0,
     Take[result[[logpower + 1]], maxpowers[[logpower + 1]] + 1], {}],
     {logpower, 0, Length[maxpowers] - 1}];
-
+  
   (*Remove only TRAILING empty lists ; single Drop instead of O(n) While loop*)
   resultTable = Drop[resultTable, -LengthWhile[Reverse[resultTable], # === {} &]];
-
+  
   resultTable]
 
 Reg0[wordlist_List] := Module[{result = <||>, w, v},
   Do[Do[result[v[[2]]] = Lookup[result, Key[v[[2]]], 0] + v[[1]] * w[[1]],
     {v, RegzeroWord[w[[2]]]}], {w, wordlist}];
   Select[KeyValueMap[{QuickCancel[#2], #1} &, result], #[[1]] =!= 0 &]]
-
+  
   (*Convert words with only {0,-1} letters to periods*)
 WordToPeriodCoef[word_List] := Module[{},
   If[word === {}, Return[{1, {}}]];
   If[Union[word] === {0} || Union[word] === {-1}, Return[{0, {}}]];
   If[SubsetQ[{-1, 0}, Union[word]], Return[{ZeroInfPeriod[word], {}}]];
   {1, word}]
-
+  
   RegzeroWord[{}] := {{1, {}}}
 RegzeroWord[word_List] := Module[{key, n, i, result},
   key = word;
@@ -2544,27 +2529,27 @@ RegzeroWord[word_List] := Module[{key, n, i, result},
     ShuffleProduct[{{(-1)^n, Table[0, {n}]}}, {{1, Take[word, Length[word] - n - 1]}}]];
   $RegzeroWordCache[key] = result;
   result]
-
+  
 RegTail[wordlist_List, letter_, substitute_: 0] := Module[
   {res = {}, w, n, i, wlen, ii, prefac},
   Do[
     wlen = Length[w[[2]]];
     If[wlen === 0, AppendTo[res, w]; Continue[]];
-    n = 0;
+    n = 0; 
     For[i = wlen, i >= 1, i--, If[w[[2, i]] === letter, n++, Break[]]];
-    If[n === wlen,
+    If[n === wlen, 
       (*Handle 0^0: when n=0, substitute^n/n! = 1*)
       prefac = If[n === 0, 1, substitute^n / n!];
-      AppendTo[res, {w[[1]] * prefac, {}}];
+      AppendTo[res, {w[[1]] * prefac, {}}]; 
       Continue[]];
     Do[
       (*Handle 0^0: when n=ii, substitute^(n-ii)/(n-ii)! = 1*)
       prefac = If[n === ii, 1, substitute^(n - ii) / (n - ii)!];
       res = Join[res, ConcatMul[
-        ShuffleProduct[{{(-1)^ii, Table[letter, {ii}]}},
+        ShuffleProduct[{{(-1)^ii, Table[letter, {ii}]}}, 
           {{w[[1]], w[[2, 1 ;; wlen - n - 1]]}}],
-        {{prefac, {w[[2, wlen - n]]}}}]],
-      {ii, 0, n}],
+        {{prefac, {w[[2, wlen - n]]}}}]], 
+      {ii, 0, n}], 
     {w, wordlist}];
   CollectWords[res]]
 
@@ -2572,21 +2557,21 @@ RegHead[wordlist_List, letter_, substitute_: 0] := Module[
   {res = {}, w, n, i, ii, prefac},
   Do[
     If[Length[w[[2]]] === 0, AppendTo[res, w]; Continue[]];
-    n = 0;
+    n = 0; 
     For[i = 1, i <= Length[w[[2]]], i++, If[w[[2, i]] === letter, n++, Break[]]];
-    If[n === Length[w[[2]]],
+    If[n === Length[w[[2]]], 
       (*Handle 0^0: when n=0, substitute^n/n! = 1*)
       prefac = If[n === 0, 1, substitute^n / n!];
-      AppendTo[res, {w[[1]] * prefac, {}}];
+      AppendTo[res, {w[[1]] * prefac, {}}]; 
       Continue[]];
     Do[
       (*Handle 0^0: when n=ii, substitute^(n-ii)/(n-ii)! = 1*)
       prefac = If[n === ii, 1, substitute^(n - ii) / (n - ii)!];
       res = Join[res, ConcatMul[
         {{prefac, {w[[2, n + 1]]}}},
-        ShuffleProduct[{{(-1)^ii, Table[letter, {ii}]}},
-          {{w[[1]], w[[2, n + 2 ;;]]}}]]],
-      {ii, 0, n}],
+        ShuffleProduct[{{(-1)^ii, Table[letter, {ii}]}}, 
+          {{w[[1]], w[[2, n + 2 ;;]]}}]]], 
+      {ii, 0, n}], 
     {w, wordlist}];
   CollectWords[res]]
 
@@ -2606,21 +2591,21 @@ TransformShuffle[{}, _] := {{{{1, {}}}, {{1, {}}}}}
 TransformShuffle[wordlist_List, var_] := MaybeQuiet[Module[
   {resultTable, word, count, tempFactor, pair, letter, sub,
    countTemp, temp, i, combinedWords, failed = False},
-
+  
   DebugPrint["[TS] Called with ", Length[wordlist], " words"];
-
+  
   count = <||>;
   combinedWords = {};
   tempFactor = 1;
   pair = False;
-
+  
   Do[
-    If[word === {},
-      Print["Error: empty word in shuffle product list"];
+    If[word === {}, 
+      Print["Error: empty word in shuffle product list"]; 
       Continue[]
     ];
     letter = word[[1]];
-
+    
     If[word === Table[letter, {Length[word]}],
       tempFactor = tempFactor / Factorial[Length[word]];
       If[KeyExistsQ[count, letter],
@@ -2632,46 +2617,46 @@ TransformShuffle[wordlist_List, var_] := MaybeQuiet[Module[
     ],
     {word, wordlist}
   ];
-
+  
   If[pair,
-    combinedWords = Join[combinedWords,
+    combinedWords = Join[combinedWords, 
       KeyValueMap[Table[#1, {#2}] &, count]];
     tempFactor = tempFactor * Apply[Times, Factorial /@ Values[count]];
     sub = TransformShuffle[combinedWords, var];
-    If[sub === $Failed,
+    If[sub === $Failed, 
       DebugPrint["[TS] Recursive TransformShuffle returned $Failed"];
       Return[$Failed]
     ];
     Return[Map[
-      {#[[1]], Map[{#[[1]] * tempFactor, #[[2]]} &, #[[2]]]} &,
+      {#[[1]], Map[{#[[1]] * tempFactor, #[[2]]} &, #[[2]]]} &, 
       sub
     ]]
   ];
-
+  
   resultTable = <|1 -> {{{1, {}}}, {{1, {}}}}|>;
   count = 1;
-
+  
   Do[
     DebugPrint["[TS] Processing word: ", Short[word], " failed=", failed];
     If[failed, DebugPrint["[TS] Breaking due to failed"]; Break[]];
-
+    
     sub = TransformWord[word, var];
     DebugPrint["[TS] TransformWord returned: ", If[sub === $Failed, "$Failed", "OK with " <> ToString[Length[sub]] <> " entries"]];
-
+    
     If[sub === $Failed,
       DebugPrint["[TS] *** DETECTED $Failed ***"];
       failed = True;
       Break[]
     ];
-
-    If[sub === {},
+    
+    If[sub === {}, 
       count = 0;
       Break[]
     ];
-
+    
     countTemp = 0;
     temp = <||>;
-
+    
     Do[
       Do[
         countTemp++;
@@ -2683,21 +2668,21 @@ TransformShuffle[wordlist_List, var_] := MaybeQuiet[Module[
       ],
       {i, count}
     ];
-
+    
     resultTable = temp;
     count = countTemp,
     {word, wordlist}
   ];
-
+  
   DebugPrint["[TS] After Do loop: failed=", failed, " count=", count];
-
-  If[failed,
+  
+  If[failed, 
     DebugPrint["[TS] *** RETURNING $Failed ***"];
     Return[$Failed]
   ];
-
+  
   If[count === 0, Return[{}]];
-
+  
   DebugPrint["[TS] Returning result with count=", count];
   Table[resultTable[i], {i, count}]
 ]]
@@ -2705,25 +2690,25 @@ TransformShuffle[wordlist_List, var_] := MaybeQuiet[Module[
 TransformWord[{}, _] := {{{{1, {}}}, {{1, {}}}}}
 
 TransformWord[word_List, var_] := MaybeQuiet[Module[
-  {key, resultTable, sub, subResult, i, p, facts, s, coef, wrd, pole,
+  {key, resultTable, sub, subResult, i, p, facts, s, coef, wrd, pole, 
    newWord, finalResult, wordPairs, reginfsKey, failed = False},
-
+  
   key = {word, var};
-  If[KeyExistsQ[$TransformWordCache, key],
+  If[KeyExistsQ[$TransformWordCache, key], 
     DebugPrint["[TW] Cache hit for ", Short[word]];
     Return[$TransformWordCache[key]]
   ];
-
+  
   DebugPrint["[TW] Processing word: ", Short[word], " var: ", var];
-
+  
   resultTable = <||>;
   sub = ReglimWord[word, var];
-
+  
   If[Length[sub] > 0 && !FreeQ[word, var],
     If[!KeyExistsQ[resultTable, sub], resultTable[sub] = <||>];
     resultTable[sub][{}] = Lookup[resultTable[sub], Key[{}], 0] + 1
   ];
-
+  
   If[FreeQ[word, var],
     If[Length[sub] > 0,
       $TransformWordCache[key] = {{{{1, {}}}, sub}};
@@ -2732,13 +2717,13 @@ TransformWord[word_List, var_] := MaybeQuiet[Module[
       Return[{}]
     ]
   ];
-
-  If[Length[word] > 0 && word[[-1]] === 0,
+  
+  If[Length[word] > 0 && word[[-1]] === 0, 
     DebugPrint["[TW] Trailing zero detected, returning $Failed"];
-    $TransformWordCache[key] = $Failed;
+    $TransformWordCache[key] = $Failed; 
     Return[$Failed]
   ];
-
+  
   Do[
     DebugPrint["[TW] i=", i, " failed=", failed];
     If[failed, DebugPrint["[TW] Breaking due to failed flag"]; Break[]];
@@ -2746,18 +2731,18 @@ TransformWord[word_List, var_] := MaybeQuiet[Module[
     p = If[i < Length[word], word[[i]] - word[[i + 1]], word[[i]]];
     p = (*Together[*)p(*]*);
     If[p === 0, Continue[]];
-
+    
     DebugPrint["[TW] Calling LinearFactors on: ", Short[p]];
     facts = LinearFactors[p, var];
     DebugPrint["[TW] LinearFactors returned: ", If[facts === $Failed, "$Failed", Short[facts]]];
-
+    
     If[facts === $Failed,
       DebugPrint["[TW] *** DETECTED $Failed from LinearFactors ***"];
       failed = True;
       Break[]
     ];
     If[Length[facts] === 0, Continue[]];
-
+    
     (*First recursive call*)
     If[i < Length[word],
       sub = Join[Take[word, i], Drop[word, i + 1]];
@@ -2776,16 +2761,16 @@ TransformWord[word_List, var_] := MaybeQuiet[Module[
             Do[
               newWord = Prepend[wrd[[2]], pole[[2]]];
               coef = pole[[1]] * wrd[[1]] * 1;
-              resultTable[s[[2]]][newWord] =
+              resultTable[s[[2]]][newWord] = 
                 Lookup[resultTable[s[[2]]], Key[newWord], 0] + coef,
               {pole, facts}],
             {wrd, s[[1]]}],
           {s, subResult}]
       ]
     ];
-
+    
     If[failed, DebugPrint["[TW] Breaking after first recursive"]; Break[]];
-
+    
     (*Second recursive call*)
     sub = Join[Take[word, i - 1], Drop[word, i]];
     If[Length[sub] === 0 || sub[[-1]] =!= 0,
@@ -2803,7 +2788,7 @@ TransformWord[word_List, var_] := MaybeQuiet[Module[
           Do[
             newWord = Prepend[wrd[[2]], pole[[2]]];
             coef = pole[[1]] * wrd[[1]] * (-1);
-            resultTable[s[[2]]][newWord] =
+            resultTable[s[[2]]][newWord] = 
               Lookup[resultTable[s[[2]]], Key[newWord], 0] + coef,
             {pole, facts}],
           {wrd, s[[1]]}],
@@ -2811,15 +2796,15 @@ TransformWord[word_List, var_] := MaybeQuiet[Module[
     ],
     {i, Length[word]}
   ];
-
+  
   DebugPrint["[TW] After Do loop: failed=", failed];
-
+  
   If[failed,
     DebugPrint["[TW] *** RETURNING $Failed ***"];
     $TransformWordCache[key] = $Failed;
     Return[$Failed]
   ];
-
+  
   finalResult = {};
   Do[
     wordPairs = KeyValueMap[{QuickCancel[#2], #1} &, resultTable[reginfsKey]];
@@ -2829,18 +2814,18 @@ TransformWord[word_List, var_] := MaybeQuiet[Module[
     ],
     {reginfsKey, Keys[resultTable]}
   ];
-
+  
   DebugPrint["[TW] Returning finalResult with ", Length[finalResult], " entries"];
   $TransformWordCache[key] = finalResult;
   finalResult
 ]]
-
+ 
 
 CombineShuffleKeys[a_, b_] := Module[{aW, bW},
   aW = Which[a === {}, {}, WordQ[a], {a}, True, a];
   bW = Which[b === {}, {}, WordQ[b], {b}, True, b];
   Sort[Join[aW, bW]]]
-
+  
 (*Normalize shuffle key to always be a list of words*)
 NormalizeShuffleKey[L_] := Which[
   L === {}, {},
@@ -2854,36 +2839,36 @@ ZeroOnePeriod[{}] := 1
 
 ZeroOnePeriod[word_List] := Module[{letters, sorted, ratio},
   letters = Complement[Union[word], {0}];
-
+  
   Which[
     (*All zeros regularize to 0*)
     Union[word] === {0} && Length[word] > 0,
     0,
-
+    
     (*Regularize trailing zeros*)
     word[[-1]] === 0,
     Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, Reg0[{{1, word}}]]],
-
+    
     (*Regularize leading 1's*)
     word[[1]] === 1,
     Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, RegHead[{{1, word}}, 1]]],
-
+   
     (*MZVs: letters in {-1, 0, 1}*)
     SubsetQ[{-1, 0, 1}, Union[word]],
     ToMZV[{{1, word}}] //. mzvAllReductions // Cancel,
-
+    
     (*Necessary? Handle words with 1/2 letters (from z -> 1-z transformation)*)
     SubsetQ[{-1, 0, 1/2, 1}, Union[word]],
     (*Transform via z -> 1-z to get letters in {-1, 0, 1/2, 1} -> {0, 1/2, 1, 2}*)
     (*Then use the standard conversions*)
-    Total[Map[#[[1]] * ZeroOnePeriodReduced[#[[2]]] &,
+    Total[Map[#[[1]] * ZeroOnePeriodReduced[#[[2]]] &, 
       TransformZeroOne[{{1, word}}]]],
-
+    
     (*General case: try to reduce via standard transformations*)
     True,
     Module[{result},
       result = TryReduceZeroOnePeriod[word];
-      If[FreeQ[result, ZeroOnePeriod | Hlog | TryReduceZeroOnePeriod],
+      If[FreeQ[result, ZeroOnePeriod] && FreeQ[result, Hlog],
         result,
         (*If can't reduce, return symbolic but log a warning...*)
         If[$HyperVerbosity > 0,
@@ -2903,7 +2888,7 @@ ZeroOnePeriod[word_List] := Module[{letters, sorted, ratio},
 HYleadingLaurentOrder[expr_,x_]:=Module[{s=Series[expr,{x,0,0}(*?x->0*)]},If[Head[s]===SeriesData,s[[4]],Exponent[Together[expr],x,Min](*Abort[];*)]]
 PoleDegree[p_, var_] := Module[{key, f, num, den, degNum, degDen},
   If[!FreeQ[p, List], Return[0]];
-  If[p === 0, Return[Infinity]];
+  If[p === 0, Return[Infinity]];  
   key = {p, var};
   If[KeyExistsQ[$PoleDegreeCache, key], Return[$PoleDegreeCache[key]]];
   If[FreeQ[p, var], $PoleDegreeCache[key] = 0; Return[0]];
@@ -2913,7 +2898,7 @@ PoleDegree[p_, var_] := Module[{key, f, num, den, degNum, degDen},
 
 (*PoleDegree[p_, var_] := Module[{key, f, num, den, degNum, degDen},
   If[!FreeQ[p, List], Return[0]];
-  If[p === 0, Return[Infinity]];
+  If[p === 0, Return[Infinity]];  
   key = {p, var};
   If[KeyExistsQ[$PoleDegreeCache, key], Return[$PoleDegreeCache[key]]];
   If[FreeQ[p, var], $PoleDegreeCache[key] = 0; Return[0]];
@@ -2946,12 +2931,12 @@ LinearFactors[p_, var_] := MaybeQuiet[Module[
   If[FreeQ[p, var], $LinearFactorsCache[key] = {}; Return[{}]];
   facts = FactorList[p, Extension -> $HyperSplittingField];
 
-
+  
   Do[
     If[failed, Break[]];
     If[Exponent[sub[[1]], var] === 0, Continue[]];
     deg = Exponent[sub[[1]], var];
-
+    
     If[deg === 1,
       zero = -Coefficient[sub[[1]], var, 0] / Coefficient[sub[[1]], var, 1];
       AppendTo[result, {sub[[2]], Together[zero]}],
@@ -2989,7 +2974,7 @@ LinearFactors[p_, var_] := MaybeQuiet[Module[
         ],
 
         If[$HyperIgnoreNonlinearPolynomials,
-          If[$HyperVerbosity > 0,
+          If[$HyperVerbosity > 0, 
             Print["discarding nonlinear ", sub[[1]]]];
           $NonlinearFactorsCache[{sub[[1]], var}] = <|
             "Polynomial" -> sub[[1]],
@@ -3038,7 +3023,7 @@ GetNonlinearFactors[] := $NonlinearFactorsCache
 HasNonlinearFactors[] := Length[$NonlinearFactorsCache] > 0
 (*Get only the fatal (non-ignored) nonlinear factors*)
 GetFatalNonlinearFactors[] := Select[
-  $NonlinearFactorsCache,
+  $NonlinearFactorsCache, 
   Lookup[#, "Fatal", False] &
 ]
 (*Print a summary of nonlinear factors encountered*)
@@ -3047,8 +3032,8 @@ PrintNonlinearSummary[] := Module[{},
     Print["No nonlinear factors encountered."],
     Print["Nonlinear factors encountered: ", Length[$NonlinearFactorsCache]];
     Do[
-      Print["  ", key[[1]], " in variable ", key[[2]],
-        If[Lookup[$NonlinearFactorsCache[key], "Fatal", False],
+      Print["  ", key[[1]], " in variable ", key[[2]], 
+        If[Lookup[$NonlinearFactorsCache[key], "Fatal", False], 
           " [FATAL]", " [ignored]"]],
       {key, Keys[$NonlinearFactorsCache]}
     ]
@@ -3067,6 +3052,50 @@ ClearNonlinearCache[] := ($NonlinearFactorsCache = <||>;)
 GetAlgebraicBackSubRules[] := Flatten @ KeyValueMap[
   {Wm[#1] -> #2["WmValue"], Wp[#1] -> #2["WpValue"]} &,
   $HyperAlgebraicLetterTable]
+
+(* The letters of an earlier result.  Every integration clears the table and numbers its
+   letters from 1, so Wm[1] of an earlier result is undefined after the next integration, or
+   means another root.  The archive keeps the rules of the last 200 results with letters.  A
+   result, its Normal form and its coefficients are recognized by their hashes.  Another
+   expression is taken for a part of the only recorded result, or of the only group of
+   results with the same roots, that contains all its functions with letters. *)
+$algebraicLetterArchive = {};
+lettersIn[expr_] := Union[Cases[expr, (Wm | Wp)[_], {0, Infinity}]];
+letterFunctionHashes[expr_] := Union[Hash /@ Union[
+  Cases[expr, h : (_Hlog | _Mpl | _Log | _PolyLog) /; ! FreeQ[h, Wm | Wp], {0, Infinity}]]];
+resultPartHashes[expr_] := Union[Hash /@ Select[
+  Join[{expr}, If[Head[expr] === SeriesData, Prepend[expr[[3]], Normal[expr]], {}]], ! FreeQ[#, Wm | Wp] &]];
+
+RememberAlgebraicLetters[expr_, rules_List] := (
+  If[rules =!= {} && ! FreeQ[expr, Wm | Wp],
+    With[{parts = resultPartHashes[expr]},
+      $algebraicLetterArchive = Take[Prepend[
+        Select[$algebraicLetterArchive, #["Parts"] =!= parts || #["Rules"] =!= rules &],
+        <|"Parts" -> parts, "Functions" -> letterFunctionHashes[expr], "Rules" -> rules|>], UpTo[200]]]];
+  expr)
+
+GetAlgebraicBackSubRules[expr_] := GetAlgebraicBackSubRules[expr, GetAlgebraicBackSubRules[]]
+(* default: the rules for an expression that the archive does not explain *)
+GetAlgebraicBackSubRules[expr_, default_List] := Module[
+  {letters = lettersIn[expr], hash = Hash[expr], functions, known, distinct, last},
+  If[letters === {}, Return[default]];
+  distinct[entries_] := DeleteDuplicates[Select[#["Rules"], MemberQ[letters, First[#]] &] & /@ entries];
+  known = Select[$algebraicLetterArchive, MemberQ[#["Parts"], hash] &];
+  If[known =!= {},
+    If[Length[distinct[known]] > 1, Message[GetAlgebraicBackSubRules::ambiguous, Length[distinct[known]]]];
+    Return[First[known]["Rules"]]];
+  functions = letterFunctionHashes[expr];
+  (* an expression that the archive does not explain has the letters of the last integration;
+     with other roots for the same letters in the archive this can be wrong *)
+  last := (If[Length[distinct[Select[$algebraicLetterArchive, SubsetQ[#["Rules"][[All, 1]], letters] &]]] > 1,
+     Message[GetAlgebraicBackSubRules::unknown]]; default);
+  If[functions === {}, Return[last]];
+  known = Select[$algebraicLetterArchive,
+    SubsetQ[#["Rules"][[All, 1]], letters] && SubsetQ[#["Functions"], functions] &];
+  Switch[Length[distinct[known]],
+    0, last,
+    1, First[known]["Rules"],
+    _, Message[GetAlgebraicBackSubRules::ambiguous, Length[distinct[known]]]; First[known]["Rules"]]]
 
 (* STShowAlgebraicLetters[]: pretty inspection of $HyperAlgebraicLetterTable.
    Usage: after STIntegrate[..., "FindRoots" -> True] returns a SeriesData that
@@ -3309,7 +3338,8 @@ STPartialFractions[f_, var_, opts:OptionsPattern[]] := Module[
         "Polynomial" -> fac[[1]],
         "Variable"   -> var,
         "Degree"     -> Exponent[fac[[1]], var],
-        "Fatal"      -> ($NoAlgebraicRootsContributions =!= True)
+        "Fatal"      -> ($NoAlgebraicRootsContributions =!= True),
+        "Site"       -> "PartialFractions"   (* SubTropica v2 reads this: the fraction is set to zero below *)
       |>;
       If[$NoAlgebraicRootsContributions === True && TrueQ[$HyperWarnZeroed],
         Message[LinearFactors::zeroed, var]
@@ -3380,7 +3410,7 @@ STPartialFractions[f_, var_, opts:OptionsPattern[]] := Module[
   Do[
       m = poles[[i, 2]];           (*Pole order*)
       coef = {poles[[i, 1]]};      (*Start with pole location*)
-
+      
       Module[{expr, a, derivs, derivOrder},
         a = poles[[i, 1]];
         (*Remove the pole by multiplying by (var - a)^m*)
@@ -3391,7 +3421,7 @@ STPartialFractions[f_, var_, opts:OptionsPattern[]] := Module[
         (*Extract coefficients for 1/(var-a)^1, 1/(var-a)^2, ..., 1/(var-a)^m*)
         Do[
           derivOrder = m - j;  (*j=1: order m-1; j=m: order 0*)
-          AppendTo[coef,
+          AppendTo[coef, 
             flag6[(*Cancel[*)derivs[[derivOrder + 1]] / Factorial[derivOrder] /. var -> a(*]*)]
           ],
           {j, 1, m}
@@ -3400,7 +3430,7 @@ STPartialFractions[f_, var_, opts:OptionsPattern[]] := Module[
       AppendTo[result, coef],
       {i, Length[poles]}
     ];
-
+  
   simp007 =.; facs =.; (* free large intermediates ; no longer needed after coefficient extraction *)
   $PartialFractionsCache[key] = result;
   result
@@ -3423,8 +3453,8 @@ STPartialFractions[f_, var_] := Module[
   key = {f, var};
   If[KeyExistsQ[$PartialFractionsCache, key], Return[$PartialFractionsCache[key]]];
   If[f === 0, $PartialFractionsCache[key] = {0}; Return[{0}]];
-  flag2[p = simp007 = Together[f]];
-  q = Denominator[p];
+  flag2[p = simp007 = Together[f]]; 
+  q = Denominator[p]; 
   p = Numerator[p];
   If[FreeQ[q, var], $PartialFractionsCache[key] = {p/q}; Return[{p/q}]];
   facs = FactorList[q, Extension -> $HyperSplittingField];
@@ -3440,7 +3470,7 @@ STPartialFractions[f_, var_] := Module[
   flag4[result = {Module[{terms, polyTerms},
     appart = Apart[simp007, var];(*<- improve with LinearApart[]?*)
     terms = If[Head[appart] === Plus, List @@ appart, {appart}];
-    polyTerms = Select[terms, PolynomialQ[#, var] &];
+    polyTerms = Select[terms, PolynomialQ[#, var] &]; 
     Total[polyTerms]
   ]}];
   (* ================================================================
@@ -3455,7 +3485,7 @@ STPartialFractions[f_, var_] := Module[
   flag5[Do[
       m = poles[[i, 2]];           (* Pole order *)
       coef = {poles[[i, 1]]};      (* Start with pole location *)
-
+      
       Module[{expr, a, derivs, derivOrder},
         a = poles[[i, 1]];
         (* Remove the pole by multiplying by (var - a)^m *)
@@ -3466,7 +3496,7 @@ STPartialFractions[f_, var_] := Module[
         (* Extract coefficients for 1/(var-a)^1, 1/(var-a)^2, ..., 1/(var-a)^m *)
         Do[
           derivOrder = m - j;  (* j=1 \[RightArrow] order m-1; j=m \[RightArrow] order 0 *)
-          AppendTo[coef,
+          AppendTo[coef, 
             flag6[(*Cancel[*)derivs[[derivOrder + 1]] / Factorial[derivOrder] /. var -> a(*]*)]
           ],
           {j, 1, m}
@@ -3475,8 +3505,8 @@ STPartialFractions[f_, var_] := Module[
       AppendTo[result, coef],
       {i, Length[poles]}
     ]];
-
-  $PartialFractionsCache[key] = result;
+  
+  $PartialFractionsCache[key] = result; 
   result
 ]*)
 
@@ -3501,37 +3531,37 @@ SeriesExpansion[ratPoly_, var_, maxOrder_: 0] := Module[{key, ser, poly, minDeg,
   ConvertToHlogRegInf[expr_] := Module[{result, i, var, word},
   Which[
     ListQ[expr] && Length[expr] > 0 && ListQ[expr[[1]]], expr,
-    Head[expr] === Plus,
+    Head[expr] === Plus, 
       CollectWords[Flatten[Map[ConvertToHlogRegInf, List @@ expr], 1]],
-    Head[expr] === Times, result = {{1, {}}};
-      Do[result = ShuffleSymbolic[result, ConvertToHlogRegInf[Part[expr, i]]],
+    Head[expr] === Times, result = {{1, {}}}; 
+      Do[result = ShuffleSymbolic[result, ConvertToHlogRegInf[Part[expr, i]]], 
         {i, Length[expr]}]; result,
     Head[expr] === Hlog, var = expr[[1]]; word = expr[[2]];
-      If[word === {}, Return[{{1, {}}}]];
+      If[word === {}, Return[{{1, {}}}]]; 
       If[var === 0, Return[{}]];
-      If[AllTrue[word, # === 0 &],
+      If[AllTrue[word, # === 0 &], 
         If[var === 1, Return[{{1, {}}}]];
         Return[{{(-1)^Length[word],
           {Table[-var, {Length[word]}]}}}]];
-      If[word[[-1]] === 0,
+      If[word[[-1]] === 0, 
         Return[ConvertToHlogRegInf[Total[Map[#[[1]] * Hlog[var, #[[2]]] &,
           RegTail[{{1, word}}, 0, If[var === 1, 0, Hlog[var, {0}]]]]]]]];
       If[word[[1]] === var, Return[$Failed]];
       If[AllTrue[word, # === word[[1]] &],
         Return[{{(-1)^Length[word],
           {Table[var/word[[1]] - 1, {Length[word]}]}}}]];
-      result = {{1, {}}};
+      result = {{1, {}}}; 
       Do[If[word[[i]] === 0, result = ConcatMul[{{1, {-1}}}, result],
-        result = ConcatMul[{{1, {-1}}, {-1, {var/word[[i]] - 1}}}, result]],
+        result = ConcatMul[{{1, {-1}}, {-1, {var/word[[i]] - 1}}}, result]], 
         {i, Length[word]}];
       Map[{#[[1]], {#[[2]]}} &, result],
     Head[expr] === Log, ConvertToHlogRegInf[Hlog[expr[[1]], {0}]],
-    Head[expr] === PolyLog,
+    Head[expr] === PolyLog, 
       ConvertToHlogRegInf[MplAsHlog[{expr[[1]]}, {expr[[2]]}]],
     Head[expr] === Power, i = expr[[2]];
-      If[IntegerQ[i] && i > 0, result = {{1, {}}};
+      If[IntegerQ[i] && i > 0, result = {{1, {}}}; 
         word = ConvertToHlogRegInf[expr[[1]]];
-        Do[result = ShuffleSymbolic[result, word], {i}]; result,
+        Do[result = ShuffleSymbolic[result, word], {i}]; result, 
         {{expr, {}}}],
     NumericQ[expr], {{expr, {}}},
     True, {{expr, {}}}]]
@@ -3539,8 +3569,8 @@ SeriesExpansion[ratPoly_, var_, maxOrder_: 0] := Module[{key, ser, poly, minDeg,
 
 MplAsHlog[ns_List, zs_List] := Module[{i, j},
   If[MemberQ[zs, 0], Return[0]];
-  (-1)^Length[ns] * Hlog[1,
-    Flatten[Table[Join[Table[0, {ns[[-i]] - 1}],
+  (-1)^Length[ns] * Hlog[1, 
+    Flatten[Table[Join[Table[0, {ns[[-i]] - 1}], 
       {1/Product[zs[[j]], {j, -i, -1}]}], {i, 1, Length[ns]}]]]]
 
 
@@ -3555,7 +3585,7 @@ ConvertABtoZeroInf[wordlist_List, A_, B_] := Module[{result = <||>, w, v, i, u},
         v = Map[{-#[[1]], Append[#[[2]], -1]} &, v],
         (*else*)
         v = Flatten[Map[
-          {{-#[[1]], Append[#[[2]], -1]},
+          {{-#[[1]], Append[#[[2]], -1]}, 
            {#[[1]], Append[#[[2]], (w[[2, i]] - A)/(B - w[[2, i]])]}} &,
           v], 1]
       ],
@@ -3598,7 +3628,7 @@ Convert1InfTo01[wordlist_List] := Module[{result = <||>, w, v, i, u},
       If[w[[2, i]] === 0,
         v = Map[{#[[1]], Prepend[#[[2]], 0]} &, v],
         v = Flatten[Map[
-          {{#[[1]], Prepend[#[[2]], 0]},
+          {{#[[1]], Prepend[#[[2]], 0]}, 
            {-#[[1]], Prepend[#[[2]], 1/w[[2, i]]]}} &,
           v], 1]
       ],
@@ -3617,14 +3647,14 @@ Convert1InfTo01[wordlist_List] := Module[{result = <||>, w, v, i, u},
 ToMZV[wordlist_List] := Module[{result = 0, w, counts, poles, i, sign},
   Do[
     Which[
-      w[[2]] === {},
+      w[[2]] === {}, 
       result += w[[1]],
-
+      
       w[[2, 1]] === 1 || w[[2, -1]] === 0,
       (*Divergent - should not happen after regularization!*)
-      Print["Warning: Divergent word in ToMZV: ", w[[2]]];
+      Print["Warning: Divergent word in ToMZV: ", w[[2]]]; 
       result += w[[1]] * Hlog[1, w[[2]]],
-
+      
       True,
       counts = {}; poles = {};
       Do[
@@ -3637,8 +3667,8 @@ ToMZV[wordlist_List] := Module[{result = 0, w, counts, poles, i, sign},
       If[Length[counts] > 0,
         AppendTo[poles, 1];
         sign = (-1)^Length[counts];
-        result += w[[1]] * sign *
-          Apply[mzv, Table[counts[[j]] * poles[[j + 1]] / poles[[j]],
+        result += w[[1]] * sign * 
+          Apply[mzv, Table[counts[[j]] * poles[[j + 1]] / poles[[j]], 
             {j, Length[counts]}]]
       ]
     ],
@@ -3653,33 +3683,33 @@ ZeroInfPeriodEval[{}] := 1
 
 ZeroInfPeriodEval[word_List] := Module[
   {letters, scale, sorted, ratio},
-
+  
   letters = Complement[Union[word], {0}];
-
+  
   (*Positive letters - error, should be handled by BreakUpContour*)
   If[AnyTrue[letters, Positive],
     Print["Error: Positive letter in ZeroInfPeriodEval: ", word];
     (*Return unevaluated but prevent recursion*)
     Return[Inactive[ZeroInfPeriod][word]]
   ];
-
+  
   Which[
     (*Empty letters means all zeros - regularizes to 0*)
     letters === {}&& Length[word] > 0,  (*Note: add Length[word] > 0 ?*)
     0,
-
+    
     (*Regularize trailing zeros*)
     word[[-1]] === 0,
     Total[Map[#[[1]] * ZeroInfPeriodEval[#[[2]]] &, Reg0[{{1, word}}]]],
-
+    
     (*MZVs: only -1 letters*)
     letters === {-1},
     Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, ConvertZeroOne[{{1, word}}]]],
-
+    
     (*Single letter: rescale to -1*)
     Length[letters] === 1,
     ZeroInfPeriodRescale[word, -First[letters]],
-
+    
     (*Two letters forming alternating sums*)
     Length[letters] === 2,
     sorted = Sort[letters];
@@ -3695,25 +3725,25 @@ ZeroInfPeriodEval[word_List] := Module[
       If[scale =!= 1,
         ZeroInfPeriodRescale[word, scale],
         (*Transform {-2,-1,0} to {-1,0,1} for alternating sums*)
-        Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &,
+        Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, 
           Convert1InfTo01[{{1, Map[# + 1 &, word]}}]]]
       ],
       (*General two-letter case*)
       Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, ConvertZeroOne[{{1, word}}]]]
     ],
-
+    
     (*Polylogs at roots of unity: all letters have absolute value 1*)
     AllTrue[letters, Abs[#] === 1 &],
     Module[{a, b, result = 0},
       Do[
         result += ZeroOnePeriod[word[[a + 1 ;; Length[word]]]] *
-          Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &,
+          Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, 
             Convert1InfTo01[{{1, word[[1 ;; a]]}}]]],
         {a, 0, Length[word]}
       ];
       result
     ],
-
+    
     (*General case*)
     True,
     Total[Map[#[[1]] * ZeroOnePeriod[#[[2]]] &, ConvertZeroOne[{{1, word}}]]]
@@ -3722,33 +3752,33 @@ ZeroInfPeriodEval[word_List] := Module[
 
 ZeroInfPeriodRescale[word_List, scale_] := Module[
   {k, result, u, onAxis, above, below, sub, logFac},
-
+  
   (*MorE robust check for scale = 1*)
   If[scale === 1 || Together[scale - 1] === 0,
     Print["Error: ZeroInfPeriodRescale called with scale=1"];
     Return[ZeroInfPeriod[word]]
   ];
-
+  
   result = 0;
   u = word / scale;
   above = {}; below = {};
-
+  
   Do[
     If[Positive[u[[k]]],
       If[Im[scale] === 0,
         Print["Error: Singularity on integration path: ", u[[k]] * scale];
         Return[ZeroInfPeriod[word]]
       ];
-      If[Im[scale] > 0,
+      If[Im[scale] > 0, 
         above = Union[above, {u[[k]]}],
         below = Union[below, {u[[k]]}]
       ]
     ],
     {k, Length[u]}
   ];
-
+  
   onAxis = Map[{#, If[MemberQ[above, #], 1, -1]} &, Sort[Union[above, below]]];
-
+  
   Do[
     (*Handle 0^0: when k=0, (-Log[scale])^k/k! = 1*)
     logFac = If[k === 0, 1, (-Log[scale])^k / k!];
@@ -3777,7 +3807,7 @@ HlogAsMpl[z_, {}] := 1;
 
 HlogAsMpl[z_, word_List] := Module[
   {w = word, i, r, sigma, nu, result, regResult},
-
+  
   (*Handle trailing zeros via shuffle regularization*)
   If[Last[w] === 0,
     regResult = RegTail[{{1, w}}, 0, Log[z]];
@@ -3786,13 +3816,13 @@ HlogAsMpl[z_, word_List] := Module[
       Map[#[[1]] * HlogAsMpl[z, #[[2]]] &, regResult]
     ]]
   ];
-
+  
   (*Read word from right to left*)
   i = Length[w];
   sigma = {};
   nu = {};
   r = 0;
-
+  
   While[i >= 1,
     r++;
     AppendTo[sigma, w[[i]]];
@@ -3803,26 +3833,21 @@ HlogAsMpl[z_, word_List] := Module[
       i--;
     ];
   ];
-
+  
   (*Build MPL*)
   result = (-1)^r * Mpl[
     nu,
-    Append[Table[Together[sigma[[j + 1]]/sigma[[j]]], {j, 1, r - 1}],
+    Append[Table[Together[sigma[[j + 1]]/sigma[[j]]], {j, 1, r - 1}], 
            Together[z/sigma[[r]]]]
   ];
-
+  
   Simplify[result]
 ]
 
 
 (*Convert ZeroInfPeriod in MPLs:*)
 
-PositiveRealQ[x_] := Lookup[$PositiveRealQCache, x,
-    $PositiveRealQCache[x] = Which[
-        NumberQ[x] && Element[x, Reals], x > 0,
-        True, TrueQ[Simplify[Im[x] == 0]] && TrueQ[Simplify[Re[x] > 0]]
-    ]
-]
+PositiveRealQ[x_] := TrueQ[Simplify[Im[x] == 0]] && TrueQ[Simplify[Re[x] > 0]]
 
 (* issue #50 Fix 3: derived evaluation of the equal-magnitude opposite-sign
    {+-a} boundary-period family (the class refused since the v1.2.9 guard).
@@ -3951,16 +3976,16 @@ ZeroInfPeriodAsMpl[word_List] := Module[
     (*All zeros: regularizes to 0*)
     letters === {} && Length[word] > 0,
     0,
-
+    
     (*Trailing zeros: regularize first*)
     word[[-1]] === 0,
     Total[#[[1]] * ZeroInfPeriodAsMpl[#[[2]]] & /@ Reg0[{{1, word}}]],
-
+    
     (*Only -1 letters: convert to 0\[RightArrow]1 integral, then to Mpl*)
     letters === {-1},
     converted = ConvertZeroOne[{{1, word}}];
     Total[#[[1]] * HlogAsMplSafe[1, #[[2]]] & /@ converted] // Simplify,
-
+    
     (*Polylogs at roots of unity - all letters have |letter| = 1*)
     AllTrue[letters, TrueQ[Simplify[Abs[#] == 1]] &],
     (*Check for positive letters using safe comparison*)
@@ -3980,17 +4005,17 @@ ZeroInfPeriodAsMpl[word_List] := Module[
       {a, 0, Length[word]}
     ];
     innerResult // Simplify,
-
+    
     (*Single non-{-1} letter: rescale to get -1 letters*)
     Length[letters] === 1 && letters =!= {-1},
     scale = -First[letters];
     u = word / scale;
     Sum[
-      If[k === 0, 1, (-Log[scale])^k / k!] *
+      If[k === 0, 1, (-Log[scale])^k / k!] * 
         ZeroInfPeriodAsMpl[u[[k + 1 ;; Length[word]]]],
       {k, 0, Length[word]}
     ] // Simplify,
-
+    
     (*Two letters with special ratio*)
     Length[letters] === 2,
     sorted = Sort[letters];
@@ -4008,10 +4033,10 @@ ZeroInfPeriodAsMpl[word_List] := Module[
       scale = -sorted[[1]];
       If[scale =!= 1 && Together[scale - 1] =!= 0,
         ZeroInfPeriodRescaleAsMplSafe[word, scale],
-        Total[#[[1]] * HlogAsMplSafe[1, #[[2]]] & /@
+        Total[#[[1]] * HlogAsMplSafe[1, #[[2]]] & /@ 
           Convert1InfTo01[{{1, Map[# + 1 &, word]}}]] // Simplify
       ],
-
+      
       ratio === -1,
       (*Check for symbolic variables*)
       symbolicVar = First[Select[letters, Not@NumericQ[#] &], None];
@@ -4050,12 +4075,12 @@ ZeroInfPeriodAsMpl[word_List] := Module[
         innerResult // Simplify,
         ZeroInfPeriodRescaleAsMplSafe[word, testScale]
       ],
-
+      
       True,
       converted = ConvertZeroOne[{{1, word}}];
       Total[#[[1]] * HlogAsMplSafe[1, #[[2]]] & /@ converted] // Simplify
     ],
-
+    
     (*General case*)
     True,
     converted = ConvertZeroOne[{{1, word}}];
@@ -4066,13 +4091,13 @@ ZeroInfPeriodAsMpl[word_List] := Module[
 (*Also update ZeroInfPeriodRescaleAsMplSafe to use PositiveRealQ*)
 ZeroInfPeriodRescaleAsMplSafe[word_List, scale_] := Module[
   {u, k, positiveAfterRescale},
-
+  
   If[scale === 1 || Together[scale - 1] === 0,
     Return[ZeroInfPeriod[word]]
   ];
-
+  
   u = word / scale;
-
+  
   (*Check if any letters become positive real (on integration path)*)
   positiveAfterRescale = Select[Union[u], PositiveRealQ];
   If[Length[positiveAfterRescale] > 0,
@@ -4082,9 +4107,9 @@ ZeroInfPeriodRescaleAsMplSafe[word_List, scale_] := Module[
       AppendTo[$ZeroInfSingularRefusals, word]];
     Return[ZeroInfPeriod[word]]
   ];
-
+  
   Sum[
-    If[k === 0, 1, (-Log[scale])^k / k!] *
+    If[k === 0, 1, (-Log[scale])^k / k!] * 
       ZeroInfPeriodAsMpl[u[[k + 1 ;; Length[word]]]],
     {k, 0, Length[word]}
   ] // Simplify
@@ -4095,16 +4120,16 @@ HlogAsMplSafe[zArg_, {}] := 1
 
 HlogAsMplSafe[zArg_, word_List] := Module[
   {result},
-
+  
   (*Handle all-zeros word*)
   If[Union[word] === {0},
     If[zArg === 1, Return[0]];
     Return[Log[zArg]^Length[word] / Length[word]!]
   ];
-
+  
   (*Use the existing HlogAsMpl*)
   result = HlogAsMpl[zArg, word];
-
+  
   (*Simplify Mpl[{n}, {1}] = Zeta[n] for integer n > 1*)
   result /. {
     Mpl[{n_Integer}, {1}] /; n > 1 :> mzv[n],
@@ -4121,7 +4146,7 @@ Convert1InfTo01[wordlist_List] := Module[{result = <||>, w, v, i, u},
       If[w[[2, i]] === 0,
         v = Map[{#[[1]], Prepend[#[[2]], 0]} &, v],
         v = Flatten[Map[
-          {{#[[1]], Prepend[#[[2]], 0]},
+          {{#[[1]], Prepend[#[[2]], 0]}, 
            {-#[[1]], Prepend[#[[2]], 1/w[[2, i]]]}} &,
           v], 1]
       ],
@@ -4153,71 +4178,71 @@ DiffHlog[arg_, {}, var_] := 0
 
 DiffHlog[arg_, word_List, var_] := Module[
   {result = 0, i, f, n = Length[word]},
-
+  
   (*d/dvar of upper limit arg*)
-  result = D[arg, var]/(arg - word[[1]]) *
+  result = D[arg, var]/(arg - word[[1]]) * 
            If[n === 1, 1, Hlog[arg, Rest[word]]];
-
+  
   (*Contributions from differences of neighboring letters*)
   Do[
     f = word[[i]] - word[[i + 1]];
-    If[!hyFastZeroQ[f],
+    If[Simplify[f] =!= 0,
       result += D[Log[f], var] * (
         Hlog[arg, Delete[word, i + 1]] - Hlog[arg, Delete[word, i]]
       )
     ],
     {i, n - 1}
   ];
-
+  
   (*Contribution from last letter*)
   If[word[[n]] =!= 0,
-    result -= D[Log[word[[n]]], var] *
+    result -= D[Log[word[[n]]], var] * 
               If[n === 1, 1, Hlog[arg, Most[word]]]
   ];
-
+  
   (*Contribution from first letter (if arg \[NotEqual] \[Infinity])*)
   If[arg =!= Infinity,
-    result -= D[word[[1]], var]/(arg - word[[1]]) *
+    result -= D[word[[1]], var]/(arg - word[[1]]) * 
               If[n === 1, 1, Hlog[arg, Rest[word]]]
   ];
-
+  
   result /. Hlog[_, {}] -> 1
 ]
 
 (*Core derivative computation for Mpl*)
 DiffMpl[ns_List, zs_List, var_] := Module[
   {result = 0, j, dzj, sub, n = Length[ns]},
-
+  
   Do[
     dzj = D[zs[[j]], var];
     If[dzj === 0, Continue[]];
-
+    
     sub = Which[
       ns[[j]] > 1,
         Mpl[ReplacePart[ns, j -> ns[[j]] - 1], zs] / zs[[j]],
-
+      
       !IntegerQ[ns[[j]]] || ns[[j]] < 1,
         Message[DiffMpl::posint, ns[[j]]]; Abort[],
-
+      
       ns === {1},
         1/(1 - zs[[1]]),
-
+      
       j === n,  (*last index, n_j = 1*)
         Mpl[Most[ns], ReplacePart[Most[zs], -1 -> zs[[-2]]*zs[[-1]]]] / (1 - zs[[n]]),
-
+      
       j === 1,  (*first index, n_1 = 1*)
-        Mpl[Rest[ns], ReplacePart[Rest[zs], 1 -> zs[[1]]*zs[[2]]]] / (zs[[1]]*(zs[[1]] - 1)) -
+        Mpl[Rest[ns], ReplacePart[Rest[zs], 1 -> zs[[1]]*zs[[2]]]] / (zs[[1]]*(zs[[1]] - 1)) - 
         Mpl[Rest[ns], Rest[zs]] / (zs[[1]] - 1),
-
+      
       True,  (*middle index, n_j = 1*)
-        Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], j -> zs[[j]]*zs[[j+1]]]] / (zs[[j]]*(zs[[j]] - 1)) -
+        Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], j -> zs[[j]]*zs[[j+1]]]] / (zs[[j]]*(zs[[j]] - 1)) - 
         Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], j-1 -> zs[[j-1]]*zs[[j]]]] / (zs[[j]] - 1)
     ];
-
+    
     result += dzj * sub,
     {j, n}
   ];
-
+  
   result
 ]
 
@@ -4227,44 +4252,44 @@ DiffMpl::posint = "Only Mpl with positive integer indices supported; got `1`.";
 HyperD[expr_, var_] := Module[{},
   Which[
     FreeQ[expr, var], 0,
-
+    
     Head[expr] === Plus,
       HyperD[#, var] & /@ expr,
-
+    
     Head[expr] === Times,
       Sum[MapAt[HyperD[#, var] &, expr, j], {j, Length[expr]}],
-
+    
     Head[expr] === Power && FreeQ[expr[[2]], var],
       expr[[2]] * expr[[1]]^(expr[[2]] - 1) * HyperD[expr[[1]], var],
-
+    
     Head[expr] === Power,
-      expr * (HyperD[expr[[2]], var] * Log[expr[[1]]] +
+      expr * (HyperD[expr[[2]], var] * Log[expr[[1]]] + 
               expr[[2]] * HyperD[expr[[1]], var] / expr[[1]]),
-
+    
     Head[expr] === Hlog,
       DiffHlog[expr[[1]], expr[[2]], var],
-
+    
     Head[expr] === Mpl,
       DiffMpl[expr[[1]], expr[[2]], var],
-
+    
     Head[expr] === Log,
       HyperD[expr[[1]], var] / expr[[1]],
-
+    
     Head[expr] === Exp,
       expr * HyperD[expr[[1]], var],
-
+    
     True,
       D[expr, var]
   ]
 ]
 
 (*Also define rules to catch Derivative forms that D might produce*)
-Derivative[1, 0][Hlog][arg_, word_] :=
+Derivative[1, 0][Hlog][arg_, word_] := 
   DiffHlog[arg, word, arg] /. D[arg, arg] -> 1
 
 (*For Mpl, handle derivative w.r.t. each slot*)
 Unprotect[Derivative];
-Derivative[derivNs_List, derivZs_List][Mpl][ns_List, zs_List] /;
+Derivative[derivNs_List, derivZs_List][Mpl][ns_List, zs_List] /; 
   Total[derivNs] === 0 && Total[derivZs] > 0 := Module[
   {result = 0, j, mult},
   Do[
@@ -4284,7 +4309,7 @@ HlogDerivative[arg_, {}, var_] := 0
 
 HlogDerivative[arg_, word_List, var_] := Module[
   {result, i, f, n = Length[word]},
-
+  
   result = D[arg, var]/(arg - word[[1]]) * Hlog[arg, Drop[word, 1]];
 
   Do[
@@ -4295,52 +4320,52 @@ HlogDerivative[arg_, word_List, var_] := Module[
     ),
     {i, n - 1}
   ];
-
+  
   If[word[[n]] =!= 0,
     result -= D[Log[word[[n]]], var] * Hlog[arg, Take[word, n - 1]]
   ];
-
+  
   If[arg =!= Infinity,
     result -= D[word[[1]], var]/(arg - word[[1]]) * Hlog[arg, Drop[word, 1]]
   ];
-
+  
   result /. Hlog[_, {}] -> 1
 ]
 
 (*Derivative of Mpl*)
 MplDerivative[ns_List, zs_List, var_] := Module[
   {result = 0, j, inner, sub, n = Length[ns]},
-
+  
   Do[
     inner = D[zs[[j]], var];
     If[inner === 0, Continue[]];
-
+    
     sub = Which[
       ns[[j]] > 1,
         Mpl[ReplacePart[ns, j -> ns[[j]] - 1], zs] / zs[[j]],
-
+      
       !IntegerQ[ns[[j]]] || ns[[j]] < 1,
         Message[MplDerivative::posint]; Return[$Failed],
-
+      
       ns === {1},
         1/(1 - zs[[1]]),
-
+      
       j === n,
-        Mpl[Delete[ns, j],
+        Mpl[Delete[ns, j], 
             ReplacePart[Delete[zs, j], (j-1) -> zs[[j-1]] * zs[[j]]]] / (1 - zs[[j]]),
-
+      
       j === 1,
-        Mpl[Delete[ns, 1], ReplacePart[Delete[zs, 1], 1 -> zs[[1]]*zs[[2]]]] /
-          (zs[[1]]*(zs[[1]] - 1)) -
+        Mpl[Delete[ns, 1], ReplacePart[Delete[zs, 1], 1 -> zs[[1]]*zs[[2]]]] / 
+          (zs[[1]]*(zs[[1]] - 1)) - 
         Mpl[Delete[ns, 1], Delete[zs, 1]] / (zs[[1]] - 1),
-
-      True,
-        Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], j -> zs[[j]]*zs[[j+1]]]] /
-          (zs[[j]]*(zs[[j]] - 1)) -
-        Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], (j-1) -> zs[[j-1]]*zs[[j]]]] /
+      
+      True, 
+        Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], j -> zs[[j]]*zs[[j+1]]]] / 
+          (zs[[j]]*(zs[[j]] - 1)) - 
+        Mpl[Delete[ns, j], ReplacePart[Delete[zs, j], (j-1) -> zs[[j-1]]*zs[[j]]]] / 
           (zs[[j]] - 1)
     ];
-
+    
     result += inner * sub,
     {j, n}
   ];
@@ -4372,12 +4397,12 @@ MplSum[_, _, maxN_Integer] /; maxN < 1 := 0
 (*main series expansion of Hlog using ZeroExpansion*)
 HlogZeroExpand[arg_, word_List, order_Integer] := Module[
   {expa, result = 0, n, m, coef},
-
+  
   If[word === {}, Return[1]];
-
+  
   expa = ZeroExpansion[word, order];
   If[expa === {} || Length[expa] === 0, Return[0]];
-
+  
   (*Build: \[CapitalSigma]_{n,m} a_{n,m} * Log[arg]^(n-1)/(n-1)! * arg^(m-1)*)
   Do[
     If[n <= Length[expa] && Length[expa[[n]]] > 0,
@@ -4391,14 +4416,14 @@ HlogZeroExpand[arg_, word_List, order_Integer] := Module[
     ],
     {n, Length[expa]}
   ];
-
+  
   result
 ]
 
 (*Taylor expansion for Hlog/Mpl when argument depends parametrically on var*)
 TaylorExpandHyper[expr_, var_, order_Integer] := Module[
   {result, k, deriv, derivs},
-
+  
   (*Compute derivatives up to required order*)
   derivs = NestList[HyperD[#, var] &, expr, order];
   (*Build Taylor series: f(0) + var*f'(0) + var^2/2!*f''(0) + ...*)
@@ -4406,33 +4431,33 @@ TaylorExpandHyper[expr_, var_, order_Integer] := Module[
     (derivs[[k + 1]] /. var -> 0) * var^k / k!,
     {k, 0, order}
   ];
-
+  
   result
 ]
 
 (*Standalone HlogSeries for internal use.*)
 HlogSeries[arg_, word_List, var_, order_Integer] := Module[
   {argLim, expanded},
-
+  
   (*If var doesn't appear, return unevaluated*)
   If[FreeQ[{arg, word}, var],
     Return[Hlog[arg, word] + O[var]^(order + 1)]
   ];
-
+  
   (*Check if argument approaches 0*)
   argLim = Quiet[Limit[arg, var -> 0]];
-
+  
   If[argLim === 0,
     (*Use ZeroExpansion*)
     expanded = HlogZeroExpand[arg, word, order];
     Return[Series[expanded, {var, 0, order}]]
   ];
-
+  
   (*Otherwise use Taylor expansion*)
   Series[TaylorExpandHyper[Hlog[arg, word], var, order], {var, 0, order}]
 ]
 
-HlogSeries[Hlog[arg_, word_List], var_, order_Integer] :=
+HlogSeries[Hlog[arg_, word_List], var_, order_Integer] := 
   HlogSeries[arg, word, var, order]
 
 (*Standalone MplSeries for internal use.*)
@@ -4490,7 +4515,7 @@ MplSeries[ns_List, zs_List, var_, order_Integer] := Module[
   Series[TaylorExpandHyper[Mpl[ns, zs], var, order], {var, 0, order}]
 ]
 
-MplSeries[Mpl[ns_List, zs_List], var_, order_Integer] :=
+MplSeries[Mpl[ns_List, zs_List], var_, order_Integer] := 
   MplSeries[ns, zs, var, order]
 
 HyperSeries::info = "Using Taylor expansion for `1` since argument doesn't approach special value.";
@@ -4511,17 +4536,17 @@ HyperSeries[expr_, {var_, point_, order_Integer}] := Module[
 (*Internal implementation*)
 HyperSeriesInternal[expr_, var_, order_Integer] := Module[
   {processed, terms, collected},
-
+  
   (*First, expand the expression to expose all terms*)
   processed = Expand[expr];
-
+  
   (*Process each term if it's a sum*)
   If[Head[processed] === Plus,
     terms = List @@ processed;
     collected = Total[HyperSeriesTerm[#, var, order] & /@ terms];
     Return[collected + O[var]^(order + 1)]
   ];
-
+  
   (*Single term*)
   HyperSeriesTerm[processed, var, order] + O[var]^(order + 1)
 ]
@@ -4529,10 +4554,10 @@ HyperSeriesInternal[expr_, var_, order_Integer] := Module[
 (*Process a single term (product of factors).*)
 HyperSeriesTerm[term_, var_, order_Integer] := Module[
   {factors, hyperFactors, otherFactors, hyperSeries, otherSeries, result},
-
+  
   (*If no var dependence, return as-is*)
   If[FreeQ[term, var], Return[term]];
-
+  
   (*Split into Hlog/Mpl factors and others*)
   If[Head[term] === Times,
     factors = List @@ term;
@@ -4540,29 +4565,29 @@ HyperSeriesTerm[term_, var_, order_Integer] := Module[
       Select[factors, MatchQ[#, _Hlog | _Mpl] && !FreeQ[#, var] &],
       Select[factors, !(MatchQ[#, _Hlog | _Mpl] && !FreeQ[#, var]) &]
     };
-
+    
     (*Expand Hlog/Mpl factors*)
     hyperSeries = If[hyperFactors === {},
       1,
       Times @@ (HyperSeriesExpandOne[#, var, order] & /@ hyperFactors)
     ];
-
+    
     (*Expand other factors using standard Series*)
     otherSeries = If[otherFactors === {},
       1,
       Normal[Series[Times @@ otherFactors, {var, 0, order}]]
     ];
-
+    
     (*Multiply and truncate*)
     result = Expand[hyperSeries * otherSeries];
     Return[SeriesTruncate[result, var, order]]
   ];
-
+  
   (*Single factor*)
   If[MatchQ[term, _Hlog | _Mpl],
     Return[HyperSeriesExpandOne[term, var, order]]
   ];
-
+  
   (*Default: use standard Series*)
   Normal[Series[term, {var, 0, order}]]
 ]
@@ -4570,29 +4595,29 @@ HyperSeriesTerm[term_, var_, order_Integer] := Module[
 (*Expand a single Hlog or Mpl*)
 HyperSeriesExpandOne[expr_, var_, order_Integer] := Module[
   {arg, word, ns, zs, argLim, lastZLim, firstZLim},
-
+  
   Which[
     Head[expr] === Hlog,
     arg = expr[[1]];
     word = expr[[2]];
-
+    
     (*Check if argument approaches 0*)
     argLim = Quiet[Limit[arg, var -> 0]];
     If[argLim === 0,
       (*Use ZeroExpansion approach*)
       Return[HlogZeroExpand[arg, word, order]]
     ];
-
+    
     (*Otherwise Taylor expand*)
-    If[$HyperVerbosity > 1,
+    If[$HyperVerbosity > 1, 
       Message[HyperSeries::info, expr]
     ];
     TaylorExpandHyper[expr, var, order],
-
+    
     Head[expr] === Mpl,
     ns = expr[[1]];
     zs = expr[[2]];
-
+    
     (*Check if last argument approaches 0*)
     lastZLim = Quiet[Limit[zs[[-1]], var -> 0]];
     If[lastZLim === 0,
@@ -4680,10 +4705,10 @@ IntegrateII[wordlist_List, var_] := Module[
       (*b: Integration by parts contribution*)
       If[Length[w[[2]]] > 0, AppendTo[queue, {-p / (var - w[[2, 1]]), Rest[w[[2]]]}]]];
 (*comments:
-
+   
    We want to compute: \[Integral]_{0}^{var} poly(t) \[CenterDot] Hlog(t, word) dt
    where poly = parfr[[1]] is the polynomial part from partial fractions.
-
+   
    -IBP:
    Let P(t) = \[Integral]_{0}^{t} poly(s) ds, so P'(t) = poly(t) and P(0) = 0.
    Let H(t) = Hlog(t, {Subscript[w, 1], Subscript[w, 2], ...})
@@ -4698,10 +4723,10 @@ IntegrateII[wordlist_List, var_] := Module[
        Using: d/dt Hlog(t; Subscript[w, 1],Subscript[w, 2], ...) = 1/(t - Subscript[w, 1]) \[CenterDot] Hlog(t; Subscript[w, 2], ...)
        The second term becomes:
        -\[Integral]_{0}^{var} P(t)/(t -Subscript[w, 1]) \[CenterDot] Hlog(t; Subscript[w, 2], ...) dt
-
+       
        This is a NEW integral that must be processed!
        \[RightArrow] Append {-P/(var - Subscript[w, 1]), Rest[word]} to the queue
-
+       
        The recursion continues until all polynomial parts are eliminated
        (leaving only simple poles, which are handled in the next step).
 *)
@@ -4712,26 +4737,26 @@ IntegrateII[wordlist_List, var_] := Module[
           result[w[[2]]] = Lookup[result, Key[w[[2]]], 0] + p;
           If[Length[w[[2]]] > 0, AppendTo[queue, {-p / (var - w[[2, 1]]), Rest[w[[2]]]}]]];
         If[n === 1, v = Prepend[w[[2]], parfr[[i, 1]]];
-          result[v] = Lookup[result, Key[v], 0] + parfr[[i, n + 1]]],
+          result[v] = Lookup[result, Key[v], 0] + parfr[[i, n + 1]]], 
         {n, 1, m}], {i, 2, Length[parfr]}]];
   (*Comments:
-
+   
    For each pole location a = parfr[[i,1]] with coefficients for powers 1,2,...,m
-
+   
    CASE A: Higher-order poles (n > 1)
        \[Integral] c/(z-a)^n dz = c/((1-n)(z-a)^(n-1))
-
+       
        This gives a rational function contribution to the primitive,
        plus an integration-by-parts term for the queue.
-
+   
    CASE B: Simple poles (n = 1)
-
+       
        \[Integral]_{0}^{z} c/(t-a) \[CenterDot] Hlog(t; Subscript[w, 2],...) dt = c \[CenterDot] Hlog(z; a, Subscript[w, 2],...)
-
+       
        The pole location 'a' becomes a NEW LETTER prepended to the word.
        No integration by parts needed here; the integral is exact.
     *)
-
+  
   Select[KeyValueMap[{QuickCancel[#2], #1} &, result], #[[1]] =!= 0 &]
   ]
 
@@ -4741,65 +4766,65 @@ SelectRemove[list_List, pred_] := {Select[list, pred], Select[list, Not@*pred]}
 
 IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
   {startTime, poles, pair, sub, w, reginfs, primitive, minOrder, zeroExp, poly,
-   logpower, power, coef, temp, q, L, vv, finalResult, allone, part, t,
+   logpower, power, coef, temp, q, L, vv, finalResult, allone, part, t, 
    transformResult, reginfsCoef,
-   positiveLetters, keysToProcess, wordsWithPos, wordsWithoutPos, onAxis,
+   positiveLetters, keysToProcess, wordsWithPos, wordsWithoutPos, onAxis, 
    newKey, word, origCoef, processedKey, failed = False,
    series},
-
+   
   startTime = AbsoluteTime[];
-  If[$HyperVerbosity > 0,
-    Print["Integrating variable ", var, " from 0 to Infinity, integrand has ",
+  If[$HyperVerbosity > 0, 
+    Print["Integrating variable ", var, " from 0 to Infinity, integrand has ", 
       Length[wordlist], " terms"]];
   $LinearFactorsCache = <||>; ForgetExpansions[];
   poles = <||>;
-
+  
   Do[
     If[failed, Break[]];
-
+    
     transformResult = TransformShuffle[pair[[2]], var];
-
+    
     If[transformResult === $Failed,
       If[$HyperVerbosity > 0,
         Print["IntegrationStep: TransformShuffle returned $Failed"]];
       failed = True;
       Break[]
     ];
-
+    
     Do[
       primitive = IntegrateII[ScalarMul[sub[[1]], pair[[1]]], var];
       If[primitive === $Failed, failed = True; Break[]];
       reginfs = sub[[2]];
-
+      
       Do[
         (*Zero expansion*)
         gPrint["zero expansion"];
         series=Series[w[[1]], var->0]//Normal;
         minOrder=-Exponent[series,var,Min];
         If[minOrder >= 0,
-
+          
           zeroExp = ZeroExpansion[w[[2]], minOrder];
           If[Length[zeroExp] > 0,
-            Do[If[logpower + 1 <= Length[zeroExp] &&
+            Do[If[logpower + 1 <= Length[zeroExp] && 
                   Length[zeroExp[[logpower + 1]]] > 0,
-              poly = Sum[zeroExp[[logpower + 1, k]] * var^(k - 1),
+              poly = Sum[zeroExp[[logpower + 1, k]] * var^(k - 1), 
                 {k, 1, Length[zeroExp[[logpower + 1]]]}] *
                 series;
               Do[coef = -Coefficient[poly, var, -power];
                 If[coef =!= 0,
                   Do[
-
+              
                     L = NormalizeShuffleKey[vv[[2]]];
-
+                    
                     reginfsCoef = vv[[1]];
                     poles[{logpower, power, L}] =
                       Lookup[poles, Key[{logpower, power, L}], 0] + Cancel[coef * reginfsCoef],
                     {vv, reginfs}]];
-                If[!$HyperInticaCheckDivergences, Break[]],
+                If[!$HyperInticaCheckDivergences, Break[]], 
                 {power, 0, minOrder}]];
-              If[!$HyperInticaCheckDivergences, Break[]],
+              If[!$HyperInticaCheckDivergences, Break[]], 
               {logpower, 0, Length[zeroExp] - 1}]]];
-
+        
         (*Infinity expansion*)
         gPrint["infinity expansion"];
         poly = w[[1]] /. var -> 1/var;
@@ -4810,7 +4835,7 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
           If[minOrder === 0 && !$HyperInticaCheckDivergences,
             If[!(w[[2]] === Table[-1, {Length[w[[2]]]}] && Length[w[[2]]] > 0),
               temp = RegzeroWord[w[[2]]];
-              If[Length[temp] > 0,
+              If[Length[temp] > 0, 
                 coef = Together[poly /. var -> 0];
                 Do[Do[
                   L = NormalizeShuffleKey[CombineShuffleKeys[q[[2]], t[[2]]]];
@@ -4823,16 +4848,16 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
             poly=series;
             allone = True;
             Do[
-              If[i < Length[w[[2]]],
-                allone = allone && (w[[2, i + 1]] === -1);
+              If[i < Length[w[[2]]], 
+                allone = allone && (w[[2, i + 1]] === -1); 
                 If[allone, Continue[]]];
               part = InfExpansion[Take[w[[2]], i], minOrder];
               temp = RegzeroWord[Drop[w[[2]], i]];
               If[Length[temp] > 0 && Length[part] > 0,
-                Do[If[logpower + 1 <= Length[part] &&
+                Do[If[logpower + 1 <= Length[part] && 
                       Length[part[[logpower + 1]]] > 0,
                   Do[coef = Coefficient[
-                    Sum[part[[logpower + 1, k]] * var^(k - 1),
+                    Sum[part[[logpower + 1, k]] * var^(k - 1), 
                       {k, 1, Length[part[[logpower + 1]]]}] * poly, var, -power];
                     If[coef =!= 0,
                     Do[Do[
@@ -4843,35 +4868,35 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
                     Cancel[coef * reginfsCoef],
                     {q, reginfs}], {t, temp}]
                         ];
-                    If[!$HyperInticaCheckDivergences, Break[]],
+                    If[!$HyperInticaCheckDivergences, Break[]], 
                     {power, 0, minOrder}]];
-                  If[!$HyperInticaCheckDivergences, Break[]],
+                  If[!$HyperInticaCheckDivergences, Break[]], 
                   {logpower, 0, Length[part] - 1}]],
               {i, Length[w[[2]]], 0, -1}]]],
         {w, primitive}],
       {sub, transformResult}],
     {pair, wordlist}];
-
+  
   If[failed,
     Return[$Failed]
   ];
-
+  
   If[$HyperVerbosity > 0,
     If[$HyperInticaCheckDivergences,
       Print["checking divergences after integration of ", var],
       Print["Warning: not checking divergences"]]];
-
+  
   positiveLetters = {};
   gPrint["continuation"];
-
+  
   (*Analytic continuation for positive letters*)
   Do[
-    keysToProcess = Select[Keys[poles],
+    keysToProcess = Select[Keys[poles], 
       MatchQ[#, {logpower, power, _}] && #[[3]] =!= {} &];
     Do[
       (*Use SelectRemove to split words with/without positive letters*)
-      {wordsWithPos, wordsWithoutPos} =
-        SelectRemove[processedKey[[3]],
+      {wordsWithPos, wordsWithoutPos} = 
+        SelectRemove[processedKey[[3]], 
           Function[wrd, Or @@ (TrueQ[# > 0] & /@ wrd)]];
       If[wordsWithPos =!= {},
         If[Length[wordsWithPos] > 1,
@@ -4890,11 +4915,11 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
           {temp, BreakUpContour[{{1, word}}, onAxis]}]],
       {processedKey, keysToProcess}],
     {logpower, 0, 10}, {power, 0, 10}];
-
+  
   If[positiveLetters =!= {} && $HyperVerbosity > 0,
-    Print["Warning: Contour was deformed to avoid potential singularities at ",
+    Print["Warning: Contour was deformed to avoid potential singularities at ", 
       positiveLetters]];
-
+  
   (*Collect the finite part (logpower=0, power=0)*)
   finalResult = {};
   keysToProcess = Select[Keys[poles], MatchQ[#, {0, 0, _}] &];
@@ -4909,7 +4934,7 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
   If[$HyperVerbosity > 0,
     Print["finished integration of ", var, " in ",
       AbsoluteTime[] - startTime, " s, ", Length[finalResult], " terms"]];
-
+  
   finalResult
 ]]*)
 
@@ -4930,33 +4955,33 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
       Length[wordlist], " terms"]];
   $LinearFactorsCache = <||>; ForgetExpansions[];
   polesZero = <||>; polesInf = <||>;
-
+  
   Do[
     If[failed, Break[]];
-
+    
     transformResult = TransformShuffle[pair[[2]], var];
-
+    
     If[transformResult === $Failed,
       If[$HyperVerbosity > 0,
         Print["IntegrationStep: TransformShuffle returned $Failed"]];
       failed = True;
       Break[]
     ];
-
+    
     Do[
       primitive = IntegrateII[ScalarMul[sub[[1]], pair[[1]]], var];
       If[primitive === $Failed, failed = True; Break[]];
       reginfs = sub[[2]];
-
+      
       Do[
         (*Zero expansion*)
         minOrder = -PoleDegree[w[[1]], var];
         If[minOrder >= 0,
           zeroExp = ZeroExpansion[w[[2]], minOrder];
           If[Length[zeroExp] > 0,
-            Do[If[logpower + 1 <= Length[zeroExp] &&
+            Do[If[logpower + 1 <= Length[zeroExp] && 
                   Length[zeroExp[[logpower + 1]]] > 0,
-              poly = Sum[zeroExp[[logpower + 1, k]] * var^(k - 1),
+              poly = Sum[zeroExp[[logpower + 1, k]] * var^(k - 1), 
                 {k, 1, Length[zeroExp[[logpower + 1]]]}] *
                 SeriesExpansion[w[[1]], var, (*minOrder*)0];
               Do[coef = -Coefficient[poly, var, -power];
@@ -4967,11 +4992,11 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
                     polesZero[{logpower, power, L}] =
                       Lookup[polesZero, Key[{logpower, power, L}], 0] + (*Cancel[*)coef * reginfsCoef(*]*),
                     {vv, reginfs}]];
-                If[!$HyperInticaCheckDivergences, Break[]],
+                If[!$HyperInticaCheckDivergences, Break[]], 
                 {power, 0, minOrder}]];
-              If[!$HyperInticaCheckDivergences, Break[]],
+              If[!$HyperInticaCheckDivergences, Break[]], 
               {logpower, 0, Length[zeroExp] - 1}]]];
-
+        
         (*Infinity expansion*)
         poly = w[[1]] /. var -> 1/var;
         minOrder = -PoleDegree[poly, var];
@@ -4979,7 +5004,7 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
           If[minOrder === 0 && !$HyperInticaCheckDivergences,
             If[!(w[[2]] === Table[-1, {Length[w[[2]]]}] && Length[w[[2]]] > 0),
               temp = RegzeroWord[w[[2]]];
-              If[Length[temp] > 0,
+              If[Length[temp] > 0, 
                 coef = Together[poly] /. var -> 0;
                 Do[Do[
                   L = NormalizeShuffleKey[CombineShuffleKeys[q[[2]], t[[2]]]];
@@ -4991,16 +5016,16 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
             poly = SeriesExpansion[poly, var, minOrder];
             allone = True;
             Do[
-              If[i < Length[w[[2]]],
-                allone = allone && (w[[2, i + 1]] === -1);
+              If[i < Length[w[[2]]], 
+                allone = allone && (w[[2, i + 1]] === -1); 
                 If[allone, Continue[]]];
               part = InfExpansion[Take[w[[2]], i], minOrder];
               temp = RegzeroWord[Drop[w[[2]], i]];
               If[Length[temp] > 0 && Length[part] > 0,
-                Do[If[logpower + 1 <= Length[part] &&
+                Do[If[logpower + 1 <= Length[part] && 
                       Length[part[[logpower + 1]]] > 0,
                   Do[coef = Coefficient[
-                    Sum[part[[logpower + 1, k]] * var^(k - 1),
+                    Sum[part[[logpower + 1, k]] * var^(k - 1), 
                       {k, 1, Length[part[[logpower + 1]]]}] * poly, var, -power];
                     If[coef =!= 0,
                     Do[Do[
@@ -5011,24 +5036,24 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
                     (*Cancel[*)coef * reginfsCoef(*]*),
                     {q, reginfs}], {t, temp}]
                         ];
-                    If[!$HyperInticaCheckDivergences, Break[]],
+                    If[!$HyperInticaCheckDivergences, Break[]], 
                     {power, 0, minOrder}]];
-                  If[!$HyperInticaCheckDivergences, Break[]],
+                  If[!$HyperInticaCheckDivergences, Break[]], 
                   {logpower, 0, Length[part] - 1}]],
               {i, Length[w[[2]]], 0, -1}]]],
         {w, primitive}],
       {sub, transformResult}],
     {pair, wordlist}];
-
+  
   If[failed,
     Return[$Failed]
   ];
-
+  
   If[$HyperVerbosity > 0,
     If[$HyperInticaCheckDivergences,
       Print["checking divergences after integration of ", var],
       Print["Warning: not checking divergences"]]];
-
+  
   positiveLetters = {};
 
   (*Analytic continuation for positive letters \[LongDash] operates on polesInf only, mirroring Maple*)
@@ -5105,7 +5130,7 @@ IntegrationStep[wordlist_List, var_] := MaybeQuiet[Module[
   If[$HyperVerbosity > 0,
     Print["finished integration of ", var, " in ",
       AbsoluteTime[] - startTime, " s, ", Length[finalResult], " terms"]];
-
+  
   finalResult
 ]]
 
@@ -5170,7 +5195,7 @@ HyperInt[f_, vars_, opts:OptionsPattern[]] := MaybeQuiet[Module[
     (F = $Failed)&
   ];
   If[F === $Failed, Return[$Failed]];
-
+  
   If[evaluatePeriodsQ,
     result = EvaluatePeriods[F];
     Return[result]
@@ -5198,9 +5223,19 @@ Clear[HyperIntica];
    per-face integrations) pass "EvaluatePeriodsQ" -> True. *)
 Options[HyperIntica] = {"Monitor" -> False, "EvaluatePeriodsQ" -> False};
 
+(* A single list of three symbols is a list of three integration variables (the original
+   HyperInt syntax) if f depends on all three, and "the first from the second to the third"
+   otherwise.  Before 2026-12-28 the Integrate-style rule took every such list, and
+   HyperIntica[1/((1+p)^2 (1+q)^2 (1+r)^2), {p, q, r}] integrated p from q to r without a
+   message (side finding 20 of SubTropica v2).  An integral over x from a to b whose
+   integrand depends on the symbols a and b is written HyperIntica[f, {x -> {a, b}}]. *)
+hyperVariableTripleQ[f_, {hvA_Symbol, hvB_Symbol, hvC_Symbol}] :=
+    ! NumericQ[hvB] && ! NumericQ[hvC] && ! FreeQ[f, hvA] && ! FreeQ[f, hvB] && ! FreeQ[f, hvC];
+hyperVariableTripleQ[___] := False;
+
 (* Integrate-style: HyperIntica[f, {x,0,1}, {y,0,Infinity}, ...] *)
 HyperIntica[f_, limits__List, opts:OptionsPattern[]] /;
-    AllTrue[{limits}, MatchQ[#, {_Symbol, _, _}]&] :=
+    AllTrue[{limits}, MatchQ[#, {_Symbol, _, _}]&] && ! hyperVariableTripleQ[f, limits] :=
     HyperInt[f,
         (#[[1]] -> {#[[2]], #[[3]]})& /@ {limits},
         "EvaluatePeriodsQ" -> OptionValue[HyperIntica, {opts}, "EvaluatePeriodsQ"],
@@ -5241,26 +5276,26 @@ Options[FibrationBasis] = {
   "ProjectOnto" -> <||>
 };
 
-FibrationBasis[wordlist_, vars_List: {}, OptionsPattern[]] :=
+FibrationBasis[wordlist_, vars_List: {}, OptionsPattern[]] := 
  MaybeQuiet[Block[{$FibResult = <||>},
   Module[{projectOnto, internalWordlist},
-
-   internalWordlist =
+   
+   internalWordlist = 
     If[! ListQ[wordlist], ConvertToHlogRegInf[wordlist], wordlist];
-
+   
    projectOnto = OptionValue["ProjectOnto"];
    If[! AssociationQ[projectOnto], projectOnto = <||>];
-
+   
    FibrationBasisRecurse[internalWordlist, vars, projectOnto, {}, 1];
-
+   
    (*Return result*)
    If[Length[vars] === 0,
     Total[Values[$FibResult]] /. {} -> 0,
     Total[KeyValueMap[
-       Function[{key, val},
+       Function[{key, val}, 
         val*Product[
-          If[i > Length[key] || key[[i]] === {}, 1,
-           Hlog[vars[[i]], key[[i]]]], {i, Length[vars]}]],
+          If[i > Length[key] || key[[i]] === {}, 1, 
+           Hlog[vars[[i]], key[[i]]]], {i, Length[vars]}]], 
        $FibResult]] /. {} -> 0
     ]
    ]
@@ -5269,15 +5304,15 @@ FibrationBasis[wordlist_, vars_List: {}, OptionsPattern[]] :=
 (*Replacm FibrationBasisRecurse with this debugged (?) version*)
 
 FibrationBasisRecurse[wordlist_List, vars_List, projectOnto_Association,
-   prefix_List, valueFactor_] :=
+   prefix_List, valueFactor_] := 
  Module[{val, leftoverVars, sizes, prefixes, counter, key, i, pair, w,
     u, shuffleKey, constContrib},
-
+  
   If[Length[vars] === 0,
    (*Base case: no more variables to process*)
-   leftoverVars =
+   leftoverVars = 
     DeleteDuplicates[
-     Flatten[Map[Function[entry, Variables[Flatten[{entry[[2]]}]]],
+     Flatten[Map[Function[entry, Variables[Flatten[{entry[[2]]}]]], 
        wordlist]]];
    leftoverVars = Select[leftoverVars, MatchQ[#, _Symbol] &];
    If[Length[leftoverVars] > 0,
@@ -5313,7 +5348,7 @@ FibrationBasisRecurse[wordlist_List, vars_List, projectOnto_Association,
     constContrib = val*Product[prefix[[i, counter[[i]], 1]], {i, prefixes}];
 
     $FibResult[key] = Lookup[$FibResult, Key[key], 0] + constContrib;
-
+    
     i = 1;
     While[i <= prefixes,
      If[counter[[i]] >= sizes[[i]],
@@ -5325,7 +5360,7 @@ FibrationBasisRecurse[wordlist_List, vars_List, projectOnto_Association,
      ];
     If[i > prefixes, Break[]]
    ],
-
+   
    (*Recursive case: process the first variable*)
    Do[
     $HyperRestrictSingularities = KeyExistsQ[projectOnto, vars[[1]]];
@@ -5510,13 +5545,13 @@ HyperInticaPrimitiveStable[f_, var_] := Module[{wl, result = 0, entry},
 
 (*Break up contour for words with positive letters*)
 BreakUpContour[wordList_List, onAxis_List] := Module[
-  {smallest, imPart, newAxis, result, word, wlen, temp, i,
+  {smallest, imPart, newAxis, result, word, wlen, temp, i, 
    constPart, varPart, constVal, brk, b, t, L, bW, tW,
    processedWordList, tailWord, headWord, shiftedLetter},
-
+  
   (*Start with the input wordList*)
   processedWordList = wordList;
-
+  
   (*Base case: no positive letters on axis*)
   If[Length[onAxis] === 0,
     (*Separate words that can be evaluated as periods vs those that cannot*)
@@ -5531,21 +5566,21 @@ BreakUpContour[wordList_List, onAxis_List] := Module[
       Return[varPart]
     ]
   ];
-
+  
   result = <||>;
   {smallest, imPart} = First[onAxis];
   newAxis = Map[{#[[1]] - smallest, #[[2]]} &, Rest[onAxis]];
-
+  
   Do[
     wlen = Length[word[[2]]];
-
+    
     Do[
       (*Tail part: letters from i+1 to end*)
       tailWord = If[i < wlen, word[[2, i + 1 ;; wlen]], {}];
-
+      
       (*Process the tail*)
-      If[TrueQ[Simplify[smallest == 1]] &&
-         (tailWord === {} || AllTrue[tailWord, IntegerQ] ||
+      If[TrueQ[Simplify[smallest == 1]] && 
+         (tailWord === {} || AllTrue[tailWord, IntegerQ] || 
           AllTrue[Simplify /@ tailWord, NumericQ]),
         (*Can evaluate as a ZeroOnePeriod*)
         temp = {{ZeroOnePeriod[tailWord] //. mzvAllReductions (*// Simplify*), {}}},
@@ -5553,7 +5588,7 @@ BreakUpContour[wordList_List, onAxis_List] := Module[
         temp = ConvertABtoZeroInf[RegHead[{{1, tailWord}}, smallest], 0, smallest];
         temp = Map[{#[[1]], If[#[[2]] === {}, {}, {#[[2]]}]} &, temp]
       ];
-
+      
       (*Head part: letters from 1 to i, shifted by -smallest*)
       headWord = Map[
         Function[letter,
@@ -5566,13 +5601,13 @@ BreakUpContour[wordList_List, onAxis_List] := Module[
         ],
         word[[2, 1 ;; i]]
       ];
-
+      
       (*Apply regtail to the head part*)
       brk = BreakUpContour[
         RegTail[{{word[[1]], headWord}}, 0, Pi * I * imPart - Log[smallest]],
         newAxis
       ];
-
+      
       (*Shuffle product of head and tail contributions*)
       Do[
         Do[
@@ -5597,7 +5632,7 @@ BreakUpContour[wordList_List, onAxis_List] := Module[
     ],
     {word, processedWordList}
   ];
-
+  
   (*Clean up and return*)
   Select[
     KeyValueMap[{QuickCancel[#2] //. mzvAllReductions // Cancel, #1} &, result],
@@ -5616,15 +5651,15 @@ ReglimWord[word_List, var_] := Module[
   {key, zeroOrders, minOrder, n, i, result, w, onAxis, scaled, origin, temp, z,
    positiveLetters, idx, nextCoef, imVal, reVal, numericIm, numericRe, finalOrigin,
    remainingVars, assumptions, testIm, testRe, signRe},
-
+  
   key = {word, var};
   If[KeyExistsQ[$ReglimWordCache, key], Return[$ReglimWordCache[key]]];
-
+  
   (* Word not depending on var *)
   If[FreeQ[word, var],
     If[Union[word] === {0} || Union[word] === {-1},
       $ReglimWordCache[key] = {}; Return[{}]];
-
+    
     If[SubsetQ[{-1, 0}, Union[word]],
       Module[{evalResult},
         evalResult = BreakUpContour[{{1, word}}, {}];
@@ -5634,21 +5669,21 @@ ReglimWord[word_List, var_] := Module[
         Return[evalResult]
       ]
     ];
-
+    
     If[SubsetQ[{-2, -1, 0}, Union[word]],
-      $ReglimWordCache[key] = {{ZeroInfPeriod[word], {}}};
+      $ReglimWordCache[key] = {{ZeroInfPeriod[word], {}}}; 
       Return[{{ZeroInfPeriod[word], {}}}]];
-
+    
     $ReglimWordCache[key] = {{1, word}}; Return[{{1, word}}]
   ];
-
+  
   zeroOrders = Map[PoleDegree[#, var] &, word];
   minOrder = Min[zeroOrders];
-  result = <||>;
-  w = Length[word];
+  result = <||>; 
+  w = Length[word]; 
   n = 0;
   While[n < w && zeroOrders[[w - n]] > minOrder, n++];
-
+  
   (* Handle trailing letters approaching zero *)
   If[n > 0,
     Do[
@@ -5673,70 +5708,70 @@ ReglimWord[word_List, var_] := Module[
     $ReglimWordCache[key] = Select[KeyValueMap[{QuickCancel[#2], #1} &, result], #[[1]] =!= 0 &];
     Return[$ReglimWordCache[key]]
   ];
-
+  
   (* Compute scaled word *)
   scaled = Table[
-    If[zeroOrders[[i]] > minOrder,
+    If[zeroOrders[[i]] > minOrder, 
       0,
       If[FreeQ[word[[i]], var], word[[i]], RatResidue[word[[i]], var]]
-    ],
+    ], 
     {i, w}
   ];
-
+  
   (* Check for positive letters *)
   positiveLetters = Select[Union[scaled], Positive];
-
+  
   DebugPrint["[DEBUG-ReglimWord] ========================================"];
   DebugPrint["[DEBUG-ReglimWord] word = ", word];
   DebugPrint["[DEBUG-ReglimWord] var = ", var];
   DebugPrint["[DEBUG-ReglimWord] minOrder = ", minOrder];
   DebugPrint["[DEBUG-ReglimWord] scaled = ", scaled];
   DebugPrint["[DEBUG-ReglimWord] positiveLetters = ", positiveLetters];
-
+  
   If[Length[positiveLetters] > 0,
     (* Get remaining variables (other than var) for assumptions *)
     (* These are Schwinger parameters: real and positive *)
     remainingVars = Complement[
-      Cases[scaled, _Symbol, Infinity],
+      Cases[scaled, _Symbol, Infinity], 
       {var}
     ];
     assumptions = And @@ Map[# > 0 &, remainingVars];
-
+    
     DebugPrint["[DEBUG-ReglimWord] remainingVars = ", remainingVars];
     DebugPrint["[DEBUG-ReglimWord] assumptions = ", assumptions];
-
+    
     (* Build onAxis list with delta[var] for contour direction *)
     onAxis = Map[
       Function[letter,
         DebugPrint["[DEBUG-ReglimWord] Processing positive letter: ", letter];
-
+        
         origin = If[minOrder > 0,
           DebugPrint["[DEBUG-ReglimWord]   minOrder > 0, using delta[var]"];
           delta[var],
-
+          
           If[minOrder < 0,
             DebugPrint["[DEBUG-ReglimWord]   minOrder < 0, using -delta[var]"];
             -delta[var],
-
+            
             (* minOrder = 0: compute from next-to-leading term *)
             DebugPrint["[DEBUG-ReglimWord]   minOrder = 0, computing from next-to-leading term"];
-
+            
             idx = FirstPosition[scaled, letter][[1]];
             DebugPrint["[DEBUG-ReglimWord]   idx (position of letter in scaled) = ", idx];
             DebugPrint["[DEBUG-ReglimWord]   word[[idx]] = ", word[[idx]]];
-
+            
             nextCoef = RatResidue[word[[idx]] * var^(-minOrder) - letter, var];
             nextCoef = Together[(*Simplify[*)nextCoef(*]*)];
             DebugPrint["[DEBUG-ReglimWord]   nextCoef (raw) = ", nextCoef];
             DebugPrint["[DEBUG-ReglimWord]   nextCoef (simplified) = ", Simplify[nextCoef]];
-
+            
             (* Evaluate Im and Re with assumptions that remaining vars are real positive: Subscript[x, i] in [0,\[Infinity]]] *)
             imVal = Quiet[Refine[ComplexExpand[Im[nextCoef]], assumptions]];
             reVal = Quiet[Refine[ComplexExpand[Re[nextCoef]], assumptions]];
-
+            
             DebugPrint["[DEBUG-ReglimWord]   Im[nextCoef] after Refine+ComplexExpand = ", imVal];
             DebugPrint["[DEBUG-ReglimWord]   Re[nextCoef] after Refine+ComplexExpand = ", reVal];
-
+            
             (* If Refine didn't fully evaluate, try Simplify with assumptions *)
             If[!FreeQ[imVal, Im] || !FreeQ[imVal, Re],
               DebugPrint["[DEBUG-ReglimWord]   Im still contains Im/Re, trying Simplify with assumptions"];
@@ -5746,19 +5781,19 @@ ReglimWord[word_List, var_] := Module[
               DebugPrint["[DEBUG-ReglimWord]   Re still contains Im/Re, trying Simplify with assumptions"];
               reVal = Quiet[Simplify[Re[nextCoef], Assumptions -> assumptions]]
             ];
-
+            
             DebugPrint["[DEBUG-ReglimWord]   Final imVal = ", imVal];
             DebugPrint["[DEBUG-ReglimWord]   Final reVal = ", reVal];
             DebugPrint["[DEBUG-ReglimWord]   NumericQ[imVal] = ", NumericQ[imVal]];
             DebugPrint["[DEBUG-ReglimWord]   NumericQ[reVal] = ", NumericQ[reVal]];
-
+            
             (* Determine the origin based on Im/Re values *)
             finalOrigin = Which[
               (* Case 1: Im is a nonzero number *)
               NumericQ[imVal] && imVal != 0,
                 DebugPrint["[DEBUG-ReglimWord]   -> Case 1: Im is nonzero number, Sign[imVal] = ", Sign[imVal]];
                 Sign[imVal],
-
+              
               (* Case 2: Im evaluates to zero - use Re with delta *)
               NumericQ[imVal] && imVal == 0,
                 DebugPrint["[DEBUG-ReglimWord]   -> Case 2: Im is zero"];
@@ -5768,7 +5803,7 @@ ReglimWord[word_List, var_] := Module[
                   DebugPrint["[DEBUG-ReglimWord]      Re is zero or non-numeric, defaulting to delta[var]"];
                   delta[var]  (* Default if Re also problematic *)
                 ],
-
+              
               (* Case 3: Im is exactly 0 symbolically *)
               imVal === 0,
                 DebugPrint["[DEBUG-ReglimWord]   -> Case 3: Im === 0 symbolically"];
@@ -5789,7 +5824,7 @@ ReglimWord[word_List, var_] := Module[
                     ]
                   ]
                 ],
-
+              
               (* Case 4: Im remained symbolic but should be 0 for real positive vars *)
               (* This is the KEY case that was failing *)
               True,
@@ -5821,27 +5856,27 @@ ReglimWord[word_List, var_] := Module[
                   delta[var]
                 ]
             ];
-
+            
             DebugPrint["[DEBUG-ReglimWord]   finalOrigin = ", finalOrigin];
             finalOrigin
           ]
         ];
-
+        
         DebugPrint["[DEBUG-ReglimWord]   Final origin for letter ", letter, " = ", origin];
         {letter, origin}
       ],
       Sort[positiveLetters]
     ];
-
+    
     DebugPrint["[DEBUG-ReglimWord] onAxis = ", onAxis];
     DebugPrint["[DEBUG-ReglimWord] Calling BreakUpContour with scaled = ", scaled];
-
+    
     (* Use BreakUpContour to handle positive letters *)
     $ReglimWordCache[key] = BreakUpContour[{{1, scaled}}, onAxis];
     DebugPrint["[DEBUG-ReglimWord] BreakUpContour returned: ", Short[$ReglimWordCache[key], 3]];
     Return[$ReglimWordCache[key]]
   ];
-
+  
   (* No positive letters - check if evaluable as period *)
   If[SubsetQ[{-2, -1, 0}, Union[scaled]],
     If[Union[scaled] === {0} || Union[scaled] === {-1},
@@ -5855,8 +5890,8 @@ ReglimWord[word_List, var_] := Module[
       Return[evalResult]
     ]
   ];
-
-  $ReglimWordCache[key] = {{1, scaled}};
+  
+  $ReglimWordCache[key] = {{1, scaled}}; 
   $ReglimWordCache[key]
 ]
 
@@ -5930,18 +5965,20 @@ Do[
 (*Compute the symbol letter from dropping letter i*)
 f=1;
 (*First letter contribution:(z-w1) when i=1 and z!=infinity*)
-If[var=!=Infinity&&i===1,
-If[hyFastZeroQ[var-word[[1]]],Print["Error: ill-defined Hlog with z = w1: ",expr];
+If[var=!=Infinity&&i===1,simplified=Simplify[var-word[[1]]];
+If[simplified===0,Print["Error: ill-defined Hlog with z = w1: ",expr];
 Return[{{expr,{}}}]];
 f=f*(var-word[[1]])];
 (*Last letter contribution:1/wn if wn!=0*)
 If[i===Length[word]&&word[[i]]=!=0,f=f/word[[i]]];
 (*Contribution from (wi-w_{i-1}) when i>1*)
-If[i>1,If[!hyFastZeroQ[word[[i]]-word[[i-1]]],f=f*(word[[i]]-word[[i-1]])]];
+If[i>1,simplified=Simplify[word[[i]]-word[[i-1]]];
+If[simplified=!=0,f=f*(word[[i]]-word[[i-1]])]];
 (*Contribution from 1/(wi-w_{i+1}) when i<n*)
-If[i<Length[word],If[!hyFastZeroQ[word[[i]]-word[[i+1]]],f=f/(word[[i]]-word[[i+1]])]];
+If[i<Length[word],simplified=Simplify[word[[i]]-word[[i+1]]];
+If[simplified=!=0,f=f/(word[[i]]-word[[i+1]])]];
 (*Simplify the letter*)
-f=hyFastSimplifyLetter[f];
+f=Simplify[f];
 (*Skip if letter is trivial (\[PlusMinus]1)*)
 If[f===1||f===-1,Continue[]];
 (*Get symbol of reduced Hlog (with letter i deleted)*)

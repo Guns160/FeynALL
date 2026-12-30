@@ -49,6 +49,7 @@ from feynall_mcp.profiles import (
     save_workspace_routing,
     test_profile_connectivity,
 )
+from feynall_mcp.accel.cnickel import UNTRUSTED_DATA_NOTICE
 from feynall_mcp.accel.pak_canon import (
     MICacheStore,
     SubTropicaLibraryIndex,
@@ -581,10 +582,20 @@ def mi_cache_lookup(
     subtropica_dir: str | None = None,
     min_eps_order: int | None = None,
     force_reindex: bool = False,
+    graph_edges: list[Any] | None = None,
+    graph_nodes: list[Any] | None = None,
+    cni: str | None = None,
+    library_query: str | None = None,
+    subtropica_root: str | None = None,
 ) -> dict[str, Any]:
-    """O(1) master-integral SQLite cache and read-only local SubTropica library-bundled index lookup."""
+    """O(1) master-integral SQLite cache and read-only local SubTropica v1/v2 library index lookup.
+
+    Supports Pak hashes, direct ``cni`` / ``cni_keys``, zero-kernel graph canonicalization
+    (``graph_edges`` + ``graph_nodes`` -> ``CNickelIndex``), and keyword ``library_query``.
+    """
     cache = MICacheStore()
     lib_idx = SubTropicaLibraryIndex()
+    target_root = subtropica_root or subtropica_dir
 
     if action == "stats":
         return {"mi_cache": cache.stats(), "subtropica_library": lib_idx.stats()}
@@ -595,32 +606,64 @@ def mi_cache_lookup(
         return cache.store(entry)
 
     if action == "index_library":
-        target_dir = subtropica_dir
+        target_dir = target_root
         if not target_dir:
             st_info = _get_accel_status()["resolved_paths"]["subtropica"]
             target_dir = st_info.get("path")
         if not target_dir:
-            raise ValueError("subtropica_dir is required (or install/register SubTropica via accel_profile)")
+            raise ValueError("subtropica_dir or subtropica_root is required (or install/register SubTropica via accel_profile)")
         return lib_idx.build_index(target_dir, force=force_reindex)
 
     if action == "lookup":
+        if target_root:
+            lib_idx.build_index(target_root, force=force_reindex)
+
         mi_hits = cache.lookup(pak_hashes or [], min_eps_order=min_eps_order)
         lib_hits: dict[str, Any] = {}
         elliptic_routes: list[str] = []
-        for cni in cni_keys or []:
-            hit = lib_idx.lookup_cni(cni, load_compressed_results=True)
+
+        all_cni_keys = list(cni_keys or [])
+        if cni is not None and cni not in all_cni_keys:
+            all_cni_keys.append(cni)
+
+        for key_cni in all_cni_keys:
+            hit = lib_idx.lookup_cni(key_cni, load_compressed_results=True)
             if hit is not None:
-                if hit.get("early_route_to_amflow"):
-                    elliptic_routes.append(cni)
+                if hit.get("early_route_to_amflow") and key_cni not in elliptic_routes:
+                    elliptic_routes.append(key_cni)
                 order = hit.get("max_eps_order")
                 if min_eps_order is None or (hit.get("has_results") and order is not None and order >= min_eps_order):
-                    lib_hits[cni] = hit
-        return {
+                    lib_hits[key_cni] = hit
+
+        out: dict[str, Any] = {
             "mi_cache_hits": mi_hits,
             "library_hits": lib_hits,
             "elliptic_early_routes": elliptic_routes,
-            "hit_count": len(mi_hits) + len(lib_hits),
         }
+
+        if graph_edges is not None or graph_nodes is not None:
+            if graph_edges is None or graph_nodes is None:
+                raise ValueError("Both graph_edges and graph_nodes are required for graph lookup (use graph_nodes=[] for vacuum)")
+            graph_res = lib_idx.lookup_graph(graph_edges, graph_nodes, load_compressed_results=True)
+            g_cni = graph_res["cni"]
+            out["computed_cni"] = g_cni
+            out["graph_lookup"] = graph_res
+            if graph_res.get("match") == "exact" and isinstance(graph_res.get("entry"), dict):
+                g_entry = graph_res["entry"]
+                if g_entry.get("early_route_to_amflow") and g_cni not in elliptic_routes:
+                    elliptic_routes.append(g_cni)
+                g_order = g_entry.get("max_eps_order")
+                if min_eps_order is None or (g_entry.get("has_results") and g_order is not None and g_order >= min_eps_order):
+                    lib_hits.setdefault(g_cni, g_entry)
+
+        if library_query is not None:
+            out["library_search"] = lib_idx.search(query=library_query, load_compressed_results=False)
+
+        if all_cni_keys or graph_edges is not None or library_query is not None or lib_hits:
+            out["untrusted_data_notice"] = UNTRUSTED_DATA_NOTICE
+
+        out["hit_count"] = len(mi_hits) + len(lib_hits)
+        return out
 
     raise ValueError(f"Unsupported mi_cache_lookup action: {action!r}")
 
