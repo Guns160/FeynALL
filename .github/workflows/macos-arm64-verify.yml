@@ -108,7 +108,7 @@ jobs:
           LIBOMP_PREFIX="$(brew --prefix libomp)"
           cmake -S "$RUNNER_TEMP/SubTropica/HyperFLINT" -B "$RUNNER_TEMP/build-release" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DHF_BUILD_VARIANT=release \
+            -DHF_BUILD_VARIANT=build-release \
             -DHF_OPENMP=ON \
             -DHF_MIMALLOC=OFF \
             -DHF_BUILD_TESTS=ON \

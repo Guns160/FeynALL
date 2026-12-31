@@ -504,20 +504,20 @@ def test_procs_snapshot_descendants_and_memory_accounting() -> None:
 
     fake_table = {
         1: procs.ProcEntry(1, 0, 1, 100, "t", "init"),
-        900: procs.ProcEntry(900, 1, 900, 200, "t", "sup"),
-        1000: procs.ProcEntry(1000, 900, 1000, 1000, "t", "child"),
-        1001: procs.ProcEntry(1001, 1000, 1000, 2000, "t", "sub"),
-        1002: procs.ProcEntry(1002, 1001, 1002, 3000, "t", "detached"),
-        1003: procs.ProcEntry(1003, 1, 1002, 4000, "t", "reparented_same_pgid"),
-        1004: procs.ProcEntry(1004, 1, 900, 5000, "t", "sup_group_peer"),
+        99900900: procs.ProcEntry(99900900, 1, 99900900, 200, "t", "sup"),
+        99901000: procs.ProcEntry(99901000, 99900900, 99901000, 1000, "t", "child"),
+        99901001: procs.ProcEntry(99901001, 99901000, 99901000, 2000, "t", "sub"),
+        99901002: procs.ProcEntry(99901002, 99901001, 99901002, 3000, "t", "detached"),
+        99901003: procs.ProcEntry(99901003, 1, 99901002, 4000, "t", "reparented_same_pgid"),
+        99901004: procs.ProcEntry(99901004, 1, 99900900, 5000, "t", "sup_group_peer"),
     }
-    # Excluding supervisor pgid 900 keeps supervisor and its group peers out of the kill set.
-    desc = procs.collect_descendants(fake_table, [1000], exclude_pgids={0, 1, 900})
-    assert desc == {1000, 1001, 1002, 1003}
-    assert 900 not in desc and 1004 not in desc and 1 not in desc
+    # Excluding supervisor pgid 99900900 keeps supervisor and its group peers out of the kill set.
+    desc = procs.collect_descendants(fake_table, [99901000], exclude_pgids={0, 1, 99900900})
+    assert desc == {99901000, 99901001, 99901002, 99901003}
+    assert 99900900 not in desc and 99901004 not in desc and 1 not in desc
 
     # Also verify synthetic PIDs safely fall back to rss_kb in tree_memory_kb
-    assert procs.tree_memory_kb(fake_table, [1000], exclude_pgids={0, 1, 900}) == 1000 + 2000 + 3000 + 4000
+    assert procs.tree_memory_kb(fake_table, [99901000], exclude_pgids={0, 1, 99900900}) == 1000 + 2000 + 3000 + 4000
     assert procs.process_footprint_kb(99999999, fallback_rss_kb=42) == 42
 
 

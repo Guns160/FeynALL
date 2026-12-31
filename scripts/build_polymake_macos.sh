@@ -164,10 +164,23 @@ else
   fi
 fi
 
+# polymake 4.15 supports Perl < 5.44; Homebrew Perl 5.44+ is rejected by ./configure.
+# Prefer macOS system /usr/bin/perl (5.34) whenever PATH's perl is >= 5.44.
+POLYMAKE_PERL="$(command -v perl)"
+if ! "${POLYMAKE_PERL}" -e 'exit($] < 5.044 ? 0 : 1)' 2>/dev/null; then
+  if [[ -x /usr/bin/perl ]] && /usr/bin/perl -e 'exit($] < 5.044 ? 0 : 1)' 2>/dev/null; then
+    POLYMAKE_PERL="/usr/bin/perl"
+  fi
+fi
+PERL_LOCAL_LIB="${HOME}/.feynall/perl5"
+if [[ -d "${PERL_LOCAL_LIB}/lib/perl5" ]]; then
+  export PERL5LIB="${PERL_LOCAL_LIB}/lib/perl5${PERL5LIB:+:${PERL5LIB}}"
+fi
+
 echo "========================================================================"
 echo " FeynALL macOS polymake ${POLYMAKE_VERSION} Builder"
 echo " macOS=${MACOS_VER} Arch=${ARCH_RAW} Brew=${BREW_PREFIX}"
-echo " SDK=${MACOS_SDK:-<none>} Prefix=${PREFIX} Compiler=${SELECTED_MODE}"
+echo " SDK=${MACOS_SDK:-<none>} Prefix=${PREFIX} Compiler=${SELECTED_MODE} Perl=${POLYMAKE_PERL}"
 echo "========================================================================"
 
 MISSING_BREW=()
@@ -184,7 +197,7 @@ fi
 
 MISSING_PERL=()
 for mod in JSON XML::Writer XML::LibXML; do
-  if ! perl -M"${mod}" -e 1 >/dev/null 2>&1; then
+  if ! "${POLYMAKE_PERL}" -M"${mod}" -e 1 >/dev/null 2>&1; then
     MISSING_PERL+=("${mod}")
   fi
 done
@@ -230,21 +243,27 @@ if [[ ${#MISSING_BREW[@]} -gt 0 ]]; then
   fi
 fi
 
-# Install missing Perl modules locally via cpanm if needed
+# Install missing Perl modules locally via cpanminus targeting POLYMAKE_PERL.
+# Avoid `brew install cpanminus` when possible because Homebrew pulls Perl 5.44+,
+# which polymake 4.15 rejects; fatpacked cpanm runs cleanly under macOS /usr/bin/perl.
 if [[ ${#MISSING_PERL[@]} -gt 0 ]]; then
-  echo "==> Missing Perl modules required by polymake: ${MISSING_PERL[*]}"
-  if ! command -v cpanm >/dev/null 2>&1; then
-    echo "==> Installing cpanminus via Homebrew..."
-    HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install cpanminus || true
+  echo "==> Missing Perl modules required by polymake (${POLYMAKE_PERL}): ${MISSING_PERL[*]}"
+  mkdir -p "${PERL_LOCAL_LIB}" "${SRC_BASE}"
+  CPANM_SCRIPT="${SRC_BASE}/cpanm"
+  if [[ ! -s "${CPANM_SCRIPT}" ]]; then
+    echo "==> Fetching standalone cpanm for ${POLYMAKE_PERL}..."
+    curl -fsSL "https://cpanmin.us" -o "${CPANM_SCRIPT}" || true
   fi
-  if command -v cpanm >/dev/null 2>&1; then
-    PERL_LOCAL_LIB="${HOME}/.feynall/perl5"
-    mkdir -p "${PERL_LOCAL_LIB}"
-    echo "==> Installing Perl modules into ${PERL_LOCAL_LIB} via cpanm..."
-    cpanm --local-lib="${PERL_LOCAL_LIB}" --notest "${MISSING_PERL[@]}"
+  if [[ -s "${CPANM_SCRIPT}" ]]; then
+    echo "==> Installing Perl modules into ${PERL_LOCAL_LIB} via ${POLYMAKE_PERL}..."
+    "${POLYMAKE_PERL}" "${CPANM_SCRIPT}" --local-lib="${PERL_LOCAL_LIB}" --notest "${MISSING_PERL[@]}"
+    export PERL5LIB="${PERL_LOCAL_LIB}/lib/perl5${PERL5LIB:+:${PERL5LIB}}"
+  elif command -v cpanm >/dev/null 2>&1; then
+    echo "==> Installing Perl modules into ${PERL_LOCAL_LIB} via system cpanm..."
+    "${POLYMAKE_PERL}" "$(command -v cpanm)" --local-lib="${PERL_LOCAL_LIB}" --notest "${MISSING_PERL[@]}"
     export PERL5LIB="${PERL_LOCAL_LIB}/lib/perl5${PERL5LIB:+:${PERL5LIB}}"
   else
-    echo "ERROR: Please install Perl modules (${MISSING_PERL[*]}) via 'cpanm --notest ${MISSING_PERL[*]}' and retry." >&2
+    echo "ERROR: Please install Perl modules (${MISSING_PERL[*]}) for ${POLYMAKE_PERL} and retry." >&2
     exit 1
   fi
 fi
@@ -354,14 +373,16 @@ CONFIGURE_ARGS=(
 
 pushd "${SRC_DIR}" >/dev/null
 if [[ "${SELECTED_MODE}" == "llvm@19" ]]; then
-  echo "==> Configuring polymake ${POLYMAKE_VERSION} with Homebrew llvm@19 (${LLVM19_PREFIX})..."
+  echo "==> Configuring polymake ${POLYMAKE_VERSION} with Homebrew llvm@19 (${LLVM19_PREFIX}) and ${POLYMAKE_PERL}..."
   ./configure "${CONFIGURE_ARGS[@]}" \
+    PERL="${POLYMAKE_PERL}" \
     --with-toolchain="${LLVM19_PREFIX}" \
     CPPFLAGS="-I${BREW_PREFIX}/include" \
     LDFLAGS="-L${BREW_PREFIX}/lib"
 else
-  echo "==> Configuring polymake ${POLYMAKE_VERSION} with Homebrew GCC ${GCC_VER}..."
+  echo "==> Configuring polymake ${POLYMAKE_VERSION} with Homebrew GCC ${GCC_VER} and ${POLYMAKE_PERL}..."
   ./configure "${CONFIGURE_ARGS[@]}" \
+    PERL="${POLYMAKE_PERL}" \
     CC="${BREW_PREFIX}/bin/gcc-${GCC_VER}" \
     CXX="${BREW_PREFIX}/bin/g++-${GCC_VER}" \
     CFLAGS="-Wno-error=incompatible-pointer-types -I${BREW_PREFIX}/include" \
