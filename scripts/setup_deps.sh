@@ -1083,9 +1083,18 @@ if [[ "${WITH_PYSECDEC}" -eq 1 ]]; then
       record_fail "pySecDec installation failed (needs Python 3.12 wheels or a C++ toolchain)"
     fi
   fi
-  MAKE_VER="$(make --version 2>/dev/null | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')"
-  if [[ -z "${MAKE_VER}" || "${MAKE_VER}" -lt 4 ]]; then
-    record_skip "pySecDec needs GNU make >= 4 to build integration libraries (macOS: brew install make, then use gmake)"
+  FOUND_GNU_MAKE=""
+  for mk_cand in gmake /opt/homebrew/opt/make/libexec/gnubin/make /usr/local/opt/make/libexec/gnubin/make make; do
+    if command -v "${mk_cand}" >/dev/null 2>&1; then
+      MK_VER="$("${mk_cand}" --version 2>/dev/null | head -n1 | sed -nE 's/.*GNU Make ([0-9]+).*/\1/p')"
+      if [[ -n "${MK_VER}" && "${MK_VER}" -ge 4 ]]; then
+        FOUND_GNU_MAKE="${mk_cand}"
+        break
+      fi
+    fi
+  done
+  if [[ -z "${FOUND_GNU_MAKE}" ]]; then
+    record_skip "pySecDec needs GNU make >= 4 to build integration libraries (macOS: brew install make)"
   fi
   if ! command -v c++ >/dev/null 2>&1 && ! command -v g++ >/dev/null 2>&1 && ! command -v clang++ >/dev/null 2>&1; then
     record_skip "pySecDec needs a C++ compiler (g++ or clang++)"

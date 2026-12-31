@@ -178,7 +178,9 @@ def _generate_pysecdec_aux(
         }
 
     fam = _extract_primary_family(spec)
-    linear = detect_linear_propagators(fam.get("propagators_wl", []), fam.get("loops", []))
+    clean_props = [re.sub(r"\bGlobal`", "", str(p)) for p in fam.get("propagators_wl", [])]
+    clean_loops = [re.sub(r"\bGlobal`", "", str(l)) for l in fam.get("loops", [])]
+    linear = detect_linear_propagators(clean_props, clean_loops)
     if linear:
         # Verified on the VM: pySecDec returns NaN error estimates for linear (HQET/eikonal)
         # propagators in FeynALL's setup, so the cross-check would be meaningless.
@@ -204,8 +206,6 @@ def _generate_pysecdec_aux(
         if not same:
             raise ValueError(f"numeric_point {opt_point} differs from the AMFlow file kin_point {file_point}")
     numeric_point = opt_point or file_point
-    if not numeric_point:
-        raise ValueError("numeric_point is required (the AMFlow file has no kin_point); pass the point AMFlow used")
 
     d0 = _dimension_base(opts, spec, fam, ws)
     psd_spec = build_pysecdec_spec(
@@ -216,12 +216,20 @@ def _generate_pysecdec_aux(
     out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     target_ws = opts.get("target_workspace_root")
+    custom_out_json = opts.get("output_json_path")
     if target_ws:
         root = normalize_posix_path(target_ws).rstrip("/")
-        output_json = f"{root}/{stage_sub}/{PYSECDEC_OUTPUT_NAME}"
+        output_json = (
+            normalize_posix_path(str(custom_out_json))
+            if custom_out_json
+            else f"{root}/{stage_sub}/{PYSECDEC_OUTPUT_NAME}"
+        )
         numeric_target = f"{root}/{normalize_posix_path(numeric_file.relative_to(ws))}"
     else:
-        output_json = normalize_posix_path(out_dir / PYSECDEC_OUTPUT_NAME)
+        if custom_out_json:
+            output_json = normalize_posix_path(validate_workspace_path(custom_out_json, ws, write=True))
+        else:
+            output_json = normalize_posix_path(out_dir / PYSECDEC_OUTPUT_NAME)
         numeric_target = normalize_posix_path(numeric_file)
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

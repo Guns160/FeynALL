@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,45 @@ def fail(msg):
     sys.exit(1)
 
 
+def find_gnu_make():
+    """Return path to GNU Make >= 4 (preferring Homebrew gmake on macOS)."""
+    candidates = []
+    seen = set()
+
+    def _add(cand):
+        if cand and cand not in seen and os.path.isfile(cand):
+            seen.add(cand)
+            candidates.append(cand)
+
+    _add(shutil.which("gmake"))
+    for fixed in (
+        "/opt/homebrew/opt/make/libexec/gnubin/make",
+        "/usr/local/opt/make/libexec/gnubin/make",
+        "/opt/homebrew/bin/gmake",
+        "/usr/local/bin/gmake",
+    ):
+        _add(fixed)
+    _add(shutil.which("make"))
+
+    found_old = None
+    for cand in candidates:
+        try:
+            proc = subprocess.run([cand, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        first_line = (proc.stdout or "").splitlines()[0] if (proc.stdout or "").splitlines() else ""
+        match = re.search(r"GNU Make\s+(\d+)(?:\.(\d+))?", first_line, flags=re.IGNORECASE)
+        if not match:
+            continue
+        major = int(match.group(1))
+        if major >= 4:
+            return cand
+        if found_old is None:
+            found_old = f"{major}.{match.group(2)}" if match.group(2) else str(major)
+    extra = f" (only found GNU Make {found_old})" if found_old else ""
+    raise RuntimeError(f"GNU Make >= 4 is required by pySecDec{extra}. On macOS run 'brew install make'.")
+
+
 def import_pysecdec():
     try:
         import pySecDec  # noqa: F401
@@ -61,6 +101,7 @@ def import_pysecdec():
 def build_kinematics():
     """Return (independent external momenta, propagators, replacement rules, real parameters)."""
     import sympy
+    from sympy.parsing.sympy_parser import parse_expr
 
     loops = SPEC["loops"]
     ext_all = SPEC["external_momenta"]
@@ -68,9 +109,18 @@ def build_kinematics():
     vec_syms = {n: sympy.Symbol(n) for n in loops + ext_all}
     par_syms = {n: sympy.Symbol(n) for n in params}
     local = {**vec_syms, **par_syms}
+    safe_globals = {
+        "__builtins__": {},
+        "Symbol": sympy.Symbol,
+        "Integer": sympy.Integer,
+        "Float": sympy.Float,
+        "Rational": sympy.Rational,
+        "sqrt": sympy.sqrt,
+        "pi": sympy.pi,
+    }
 
     def parse(text):
-        return sympy.sympify(text, locals=local)
+        return parse_expr(text, local_dict=local, global_dict=safe_globals)
 
     dependent = {}
     for lhs, rhs in SPEC["conservation"]:
@@ -197,7 +247,7 @@ def evaluate_master(psd, item, indep, props, rules, real_params, check_only):
         )
     finally:
         os.chdir(cwd)
-    make = shutil.which("make") or "make"
+    make = find_gnu_make()
     proc = subprocess.run(
         [make, "-C", pkg_dir, "disteval", f"-j{max(1, SPEC['threads'])}"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
@@ -207,13 +257,21 @@ def evaluate_master(psd, item, indep, props, rules, real_params, check_only):
     nice = ["nice"] if shutil.which("nice") else []
     workers = [nice + [sys.executable, "-m", "pySecDecContrib", "pysecdec_cpuworker"]] * max(1, SPEC["threads"])
     lib = DistevalLibrary(os.path.join(pkg_dir, "disteval", name + ".json"), workers=workers, verbose=False)
-    result = lib(
-        parameters={p: SPEC["numeric_point"][p] for p in real_params},
-        epsrel=SPEC["epsrel"],
-        epsabs=SPEC["epsabs"],
-        timeout=SPEC["timeout_sec"],
-        format="json",
-    )
+    try:
+        result = lib(
+            parameters={p: SPEC["numeric_point"][p] for p in real_params},
+            epsrel=SPEC["epsrel"],
+            epsabs=SPEC["epsabs"],
+            timeout=SPEC["timeout_sec"],
+            format="json",
+        )
+    finally:
+        close_fn = getattr(lib, "close", None)
+        if callable(close_fn):
+            try:
+                close_fn()
+            except Exception:
+                pass
     series = result["sums"][name]
     return {"status": "ok", "eps_coefficients": coeff_map(series)}
 

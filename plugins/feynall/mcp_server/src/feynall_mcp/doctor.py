@@ -858,7 +858,7 @@ def run_polymake_geometry_probe(polymake_bin: str) -> dict[str, Any]:
 
 def _probe_pysecdec(mode: str) -> dict[str, Any]:
     """Optional pySecDec interpreter used only for the AMFlow-only auxiliary cross-check."""
-    from feynall_mcp.pysecdec_aux import resolve_pysecdec_python
+    from feynall_mcp.pysecdec_aux import find_gnu_make, resolve_pysecdec_python
 
     hint = "Optional: bash scripts/setup_deps.sh --with-pysecdec (Linux/macOS/WSL2), or set FEYNALL_PYSECDEC_PYTHON."
     py = resolve_pysecdec_python()
@@ -887,10 +887,14 @@ def _probe_pysecdec(mode: str) -> dict[str, Any]:
         detail = "" if ok else (proc.stderr or proc.stdout).strip()[-300:]
     except (OSError, subprocess.TimeoutExpired) as exc:
         ok, detail = False, f"pySecDec import probe failed: {exc}"
-    make = which_augmented("make")
+    make_bin, make_ver = find_gnu_make(augmented_search_path())
     cxx = which_augmented("c++") or which_augmented("g++") or which_augmented("clang++")
-    if ok and not (make and cxx):
-        ok, detail = False, "pySecDec needs GNU make and a C++ compiler to build integration libraries"
+    entry["gnu_make"] = {"path": make_bin, "version": make_ver}
+    if ok and not make_bin:
+        ver_note = f" (found GNU Make {make_ver})" if make_ver else ""
+        ok, detail = False, f"pySecDec needs GNU Make >= 4{ver_note} to build integration libraries (macOS: brew install make)"
+    elif ok and not cxx:
+        ok, detail = False, "pySecDec needs a C++ compiler (g++ or clang++) to build integration libraries"
     entry["functional_probe"] = {"verified": ok, "status": "ok" if ok else "degraded", "detail": detail or "imports OK"}
     if not ok:
         entry["status"] = "degraded"

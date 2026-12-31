@@ -35,13 +35,13 @@ Verified on the massless bubble (Euclidean and `p² = 4` with `iπ`).
 ## Verdicts (per ε order, using pySecDec's own error estimate σ)
 | Verdict | Rule |
 |---|---|
-| `consistent` | `|AMFlow − pySecDec| ≤ 5σ` (+ tiny numeric floor) |
-| `inconclusive` | agrees, but σ > 10 % of the value (cannot confirm anything) |
+| `consistent` | Component-wise `|Re_AMFlow − Re_pySecDec| ≤ 5σ_Re` and `|Im_AMFlow − Im_pySecDec| ≤ 5σ_Im` (+ tiny numeric floor) |
+| `inconclusive` | agrees, but σ > 10 % of the order's magnitude (or of the master scale on a vanishing order) |
 | `inconsistent` | disagreement beyond tolerance → **blocks PASS** in `export_report` |
-| `failed` | pySecDec failed / NaN error estimate |
+| `failed` | pySecDec failed / NaN or non-finite estimate |
 | `stale` | the pySecDec run was planned against a different AMFlow file |
 
-AMFlow orders below pySecDec's leading pole are compared against 0. The check is **auxiliary**: it never certifies digits
+AMFlow orders below pySecDec's leading pole are compared against 0; AMFlow orders strictly above pySecDec's computed truncation order are skipped. On macOS, Homebrew `gmake` (GNU Make ≥ 4) is auto-detected. The check is **auxiliary**: it never certifies digits
 or upgrades the status to PASS; it exists to catch AMFlow setup/convention mistakes (wrong prescription, region, normalization).
 `export_report` adds a Markdown section and returns `auxiliary_status`.
 

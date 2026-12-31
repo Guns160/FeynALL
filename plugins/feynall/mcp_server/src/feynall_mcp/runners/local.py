@@ -667,10 +667,10 @@ def build_stage_command_argv(
         from feynall_mcp.pysecdec_aux import resolve_pysecdec_python
 
         py = resolve_pysecdec_python(tools)
-        if not py:
+        if not py or not Path(py).is_file():
             raise RuntimeError(
-                "pySecDec interpreter not found. Run 'bash scripts/setup_deps.sh --with-pysecdec' "
-                "or set FEYNALL_PYSECDEC_PYTHON / profile tools.pysecdec_python."
+                f"pySecDec interpreter not found ({py or 'unset'}). Run 'bash scripts/setup_deps.sh --with-pysecdec' "
+                "or set FEYNALL_PYSECDEC_PYTHON / profile tools.pysecdec_python to an existing Python executable."
             )
         return [py, str(entry_path)]
 

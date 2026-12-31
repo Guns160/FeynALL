@@ -21,6 +21,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -46,6 +48,7 @@ PYSECDEC_REPORT_NAME = "pysecdec_aux_report.json"
 # Symbols pySecDec reserves for its own use (Feynman parameters x0.., the regulator, U/F, constants).
 _RESERVED_NAMES = {"eps", "U", "F", "I", "E", "pi", "EulerGamma", "sqrt", "exp", "log", "Symbol"}
 _IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+_EXPR_IDENT_RE = re.compile(r"(?<![0-9A-Za-z_])[A-Za-z][A-Za-z0-9_]*")
 
 
 class PySecDecNotApplicable(ValueError):
@@ -106,6 +109,9 @@ def select_amflow_only_masters(
         if not isinstance(indices, list) or not indices or any(type(a) is not int for a in indices):
             rejected.append({"id": iid, "reason": "AMFlow entry has no integer 'indices' vector"})
             continue
+        if not any(a > 0 for a in indices):
+            rejected.append({"id": iid, "reason": f"indices {indices} have no positive propagator power (scaleless / identically zero)"})
+            continue
         covering = [
             a for a in analytic
             if _same_identity(a, entry, fam_a, fam_n) and (a.get("eps_coefficients_symbolic") or a.get("eps_coefficients_mpmath_expr"))
@@ -141,11 +147,13 @@ def select_amflow_only_masters(
 
 _I0_RE = re.compile(r"[+-]?\s*I\s*\*?\s*0(?![0-9.])")
 _INDEXED_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9]*)\[(\d+)\]")
+_GLOBAL_CTX_RE = re.compile(r"\bGlobal`")
 
 
 def sanitize_vector_name(name: str) -> str:
     """Map ``k[1]`` -> ``k_1``; plain identifiers are kept."""
-    out = _INDEXED_RE.sub(lambda m: f"{m.group(1)}_{m.group(2)}", name.strip())
+    cleaned = _GLOBAL_CTX_RE.sub("", name.strip())
+    out = _INDEXED_RE.sub(lambda m: f"{m.group(1)}_{m.group(2)}", cleaned)
     if not _IDENT_RE.fullmatch(out):
         raise ValueError(f"Unsupported momentum/parameter name for pySecDec: {name!r}")
     if out in _RESERVED_NAMES or re.fullmatch(r"x\d+", out):
@@ -181,20 +189,44 @@ def _replace_centerdot(expr: str) -> str:
     return expr
 
 
+def _replace_sqrt(expr: str) -> str:
+    pattern = re.compile(r"\bSqrt\[")
+    while True:
+        match = pattern.search(expr)
+        if not match:
+            return expr
+        start = match.start()
+        depth, i, cur = 0, match.end(), []
+        while i < len(expr):
+            ch = expr[i]
+            if ch in "[(":
+                depth += 1
+            elif ch in "])":
+                if depth == 0 and ch == "]":
+                    break
+                depth -= 1
+            cur.append(ch)
+            i += 1
+        else:
+            raise ValueError(f"Unbalanced Sqrt in {expr!r}")
+        inner = "".join(cur).strip()
+        if not inner:
+            raise ValueError(f"Empty Sqrt argument in {expr!r}")
+        expr = expr[:start] + f"sqrt({inner})" + expr[i + 1:]
+
+
 def wl_to_sympy(expr: str) -> str:
     """Translate a FeynALL Wolfram-style propagator / kinematic expression to sympy syntax."""
-    s = str(expr).strip()
+    s = _GLOBAL_CTX_RE.sub("", str(expr).strip())
     s = _I0_RE.sub("", s).strip()
     s = _replace_centerdot(s)
-    s = re.sub(r"\bSqrt\[", "sqrt(", s)
+    s = _replace_sqrt(s)
     s = _INDEXED_RE.sub(lambda m: f"{m.group(1)}_{m.group(2)}", s)
     if "[" in s or "]" in s:
-        # Only Sqrt[...] is translated; close its bracket, reject any other function call.
-        if re.search(r"[A-Za-z]\w*\[", s):
-            raise ValueError(f"Unsupported Wolfram function in {expr!r} for pySecDec")
-        s = s.replace("]", ")")
+        raise ValueError(f"Unsupported Wolfram function or bracket in {expr!r} for pySecDec")
     s = s.replace("^", "**")
     s = re.sub(r"(?<=[A-Za-z0-9_)])\s*\.\s*(?=[A-Za-z(])", "*", s)
+    s = re.sub(r"(?<=[A-Za-z0-9_)])(?<!\bsqrt)\s+(?=[A-Za-z0-9_(])", "*", s)
     s = re.sub(r"\bPi\b", "pi", s)
     if re.search(r"(?<![A-Za-z0-9_])I(?![A-Za-z0-9_])", s):
         raise ValueError(f"Complex expression {expr!r} is not supported by the pySecDec cross-check")
@@ -251,21 +283,34 @@ def build_pysecdec_spec(
     for rule in family.get("kinematics_wl", []) or []:
         lhs, rhs = _split_rule(rule)
         kinematics.append([wl_to_sympy(lhs), wl_to_sympy(rhs)])
+    props_sympy = [wl_to_sympy(p) for p in props_wl]
 
-    point = {sanitize_vector_name(k): _numeric_value(v) for k, v in numeric_point.items()}
-    if not point:
-        raise ValueError("numeric_point is required (the same kinematic point AMFlow used)")
+    point = {sanitize_vector_name(k): _numeric_value(v) for k, v in (numeric_point or {}).items()}
     clash = set(point) & set(loops + ext)
     if clash:
         raise ValueError(f"numeric_point keys clash with momentum names: {sorted(clash)}")
+    known_syms = set(loops) | set(ext) | _RESERVED_NAMES
+    expr_pool = list(props_sympy) + [rhs for _, rhs in kinematics] + [rhs for _, rhs in conservation]
+    required_params = sorted({tok for expr in expr_pool for tok in _EXPR_IDENT_RE.findall(expr) if tok not in known_syms})
+    missing_params = [p for p in required_params if p not in point]
+    if missing_params:
+        raise ValueError(
+            f"numeric_point is missing kinematic parameters {missing_params} (pass the same point AMFlow used)"
+        )
 
     n_props = len(props_wl)
     for item in selection["selected"]:
         if len(item["indices"]) != n_props:
             raise ValueError(f"Master {item['id']} has {len(item['indices'])} indices but the family has {n_props} propagators")
+        if not any(a > 0 for a in item["indices"]):
+            raise ValueError(
+                f"Master {item['id']} has no positive propagator power ({item['indices']}); scaleless integral is identically zero"
+            )
 
-    linear = detect_linear_propagators(props_wl, family["loops"])
-    region = detect_kinematic_region(family.get("kinematics_wl", []), numeric_point=dict(numeric_point), has_linear=bool(linear))
+    clean_props_wl = [_GLOBAL_CTX_RE.sub("", p) for p in props_wl]
+    clean_loops_wl = [_GLOBAL_CTX_RE.sub("", l) for l in family["loops"]]
+    linear = detect_linear_propagators(clean_props_wl, clean_loops_wl)
+    region = detect_kinematic_region(family.get("kinematics_wl", []), numeric_point=dict(numeric_point or {}), has_linear=bool(linear))
     cd_opt = options.get("contour_deformation", "auto")
     if cd_opt in (None, "auto", "Automatic"):
         # Euclidean quadratic families need no deformation; linear propagators or physical/unknown
@@ -289,7 +334,7 @@ def build_pysecdec_spec(
         "loops": loops,
         "external_momenta": ext,
         "conservation": conservation,
-        "propagators": [wl_to_sympy(p) for p in props_wl],
+        "propagators": props_sympy,
         "propagators_wl": props_wl,
         "linear_propagators": linear,
         "kinematics": kinematics,
@@ -337,9 +382,11 @@ def compare_amflow_pysecdec(
 ) -> dict[str, Any]:
     """Order-by-order AMFlow vs pySecDec comparison using pySecDec's own error estimate.
 
-    Per order: ``consistent`` if ``|AMFlow - pySecDec| <= sigma_tolerance * sigma + floor``;
-    ``inconsistent`` otherwise; ``inconclusive`` when the pySecDec error exceeds
-    ``inconclusive_rel_error`` of the value (the check cannot confirm anything).
+    Per order (up to pySecDec's computed truncation order): ``consistent`` if both real and
+    imaginary parts satisfy ``|AMFlow_c - pySecDec_c| <= sigma_tolerance * sigma_c + floor_c``;
+    ``inconsistent`` otherwise; ``inconclusive`` when pySecDec's uncertainty exceeds
+    ``inconclusive_rel_error`` of the order's magnitude (or master scale on a vanishing order).
+    AMFlow orders strictly above pySecDec's truncation order are skipped.
     """
     dps = 40
     numeric = _as_entry_map(numeric_data)
@@ -359,38 +406,72 @@ def compare_amflow_pysecdec(
         if not p_coeffs or not a_coeffs:
             reports.append({**base, "verdict": "failed", "error": "Missing eps coefficients", "orders": []})
             continue
+        p_max_opt = item.get("target_max_eps_order", pysecdec_data.get("target_max_eps_order"))
+        p_cap = max(p_coeffs) if p_max_opt is None else max(max(p_coeffs), int(p_max_opt))
         orders: list[dict[str, Any]] = []
+        skipped_higher: list[int] = []
         with mpmath.workdps(dps):
-            scale = max((abs(_mpc(v)) for v in a_coeffs.values()), default=mpmath.mpf(1))
-            amflow_noise = mpmath.mpf(10) ** -12 * max(scale, 1)
+            finite_a = [abs(v) for v in (_mpc(c) for c in a_coeffs.values()) if mpmath.isfinite(v.real) and mpmath.isfinite(v.imag)]
+            scale = max(finite_a, default=mpmath.mpf(1))
+            amflow_noise = mpmath.mpf(10) ** -12 * max(scale, mpmath.mpf(1))
             for k in sorted(set(a_coeffs) | set(p_coeffs)):
                 if k not in a_coeffs:
                     continue  # beyond AMFlow's truncation order: nothing to compare
+                if k > p_cap:
+                    skipped_higher.append(k)
+                    continue  # beyond pySecDec's computed truncation order: do not treat as 0 +/- 0
                 a_val = _mpc(a_coeffs[k])
                 if k in p_coeffs:
                     pv = p_coeffs[k]
                     p_val = _mpc(pv)
-                    sigma = abs(mpmath.mpc(mpmath.mpf(str(pv.get("re_err", "0"))), mpmath.mpf(str(pv.get("im_err", "0")))))
+                    re_err = abs(mpmath.mpf(str(pv.get("re_err", "0"))))
+                    im_err = abs(mpmath.mpf(str(pv.get("im_err", "0"))))
                 else:
-                    # Below pySecDec's leading pole the coefficient is exactly zero.
-                    p_val, sigma = mpmath.mpc(0), mpmath.mpf(0)
+                    # Below pySecDec's leading pole (or omitted exact-zero order <= p_cap).
+                    p_val = mpmath.mpc(0)
+                    re_err, im_err = mpmath.mpf(0), mpmath.mpf(0)
+                if not all(mpmath.isfinite(x) for x in (a_val.real, a_val.imag, p_val.real, p_val.imag, re_err, im_err)):
+                    orders.append({
+                        "eps_power": k,
+                        "amflow_re": mpmath.nstr(a_val.real, 20),
+                        "amflow_im": mpmath.nstr(a_val.imag, 20),
+                        "pysecdec_re": mpmath.nstr(p_val.real, 12),
+                        "pysecdec_im": mpmath.nstr(p_val.imag, 12),
+                        "pysecdec_re_err": mpmath.nstr(re_err, 4),
+                        "pysecdec_im_err": mpmath.nstr(im_err, 4),
+                        "pysecdec_sigma": "nan",
+                        "abs_diff": "nan",
+                        "pull_sigma": "nan",
+                        "verdict": "failed",
+                    })
+                    continue
+                sigma = mpmath.hypot(re_err, im_err)
+                re_diff = abs(a_val.real - p_val.real)
+                im_diff = abs(a_val.imag - p_val.imag)
                 diff = abs(a_val - p_val)
-                floor = amflow_noise + mpmath.mpf(10) ** -10 * abs(a_val)
-                tol = sigma_tolerance * sigma + floor
+                re_floor = amflow_noise + mpmath.mpf(10) ** -10 * abs(a_val.real)
+                im_floor = amflow_noise + mpmath.mpf(10) ** -10 * abs(a_val.imag)
+                re_ok = re_diff <= sigma_tolerance * re_err + re_floor
+                im_ok = im_diff <= sigma_tolerance * im_err + im_floor
                 mag = max(abs(a_val), abs(p_val))
-                if diff <= tol:
+                if re_ok and im_ok:
                     verdict = "consistent"
-                    if mag > amflow_noise and sigma > inconclusive_rel_error * mag:
+                    ref_mag = mag if mag > amflow_noise else max(scale, mpmath.mpf(1))
+                    if sigma > inconclusive_rel_error * ref_mag:
                         verdict = "inconclusive"
                 else:
                     verdict = "inconsistent"
-                pull = (diff / sigma) if sigma > 0 else (mpmath.mpf(0) if diff <= floor else mpmath.inf)
+                pull_re = mpmath.mpf(0) if re_diff <= re_floor else (re_diff / re_err if re_err > 0 else mpmath.inf)
+                pull_im = mpmath.mpf(0) if im_diff <= im_floor else (im_diff / im_err if im_err > 0 else mpmath.inf)
+                pull = max(pull_re, pull_im)
                 orders.append({
                     "eps_power": k,
                     "amflow_re": mpmath.nstr(a_val.real, 20),
                     "amflow_im": mpmath.nstr(a_val.imag, 20),
                     "pysecdec_re": mpmath.nstr(p_val.real, 12),
                     "pysecdec_im": mpmath.nstr(p_val.imag, 12),
+                    "pysecdec_re_err": mpmath.nstr(re_err, 4),
+                    "pysecdec_im_err": mpmath.nstr(im_err, 4),
                     "pysecdec_sigma": mpmath.nstr(sigma, 4),
                     "abs_diff": mpmath.nstr(diff, 4),
                     "pull_sigma": "inf" if pull == mpmath.inf else mpmath.nstr(pull, 4),
@@ -401,11 +482,16 @@ def compare_amflow_pysecdec(
             verdict = "failed"
         elif "inconsistent" in verdicts:
             verdict = "inconsistent"
+        elif "failed" in verdicts:
+            verdict = "failed"
         elif "inconclusive" in verdicts:
             verdict = "inconclusive"
         else:
             verdict = "consistent"
-        reports.append({**base, "verdict": verdict, "orders": orders})
+        entry_rep: dict[str, Any] = {**base, "verdict": verdict, "orders": orders}
+        if skipped_higher:
+            entry_rep["skipped_higher_orders"] = skipped_higher
+        reports.append(entry_rep)
 
     all_v = [r["verdict"] for r in reports]
     if not all_v:
@@ -481,12 +567,64 @@ def load_current_aux_report(ws: Path, numeric_sha256: str | None) -> tuple[dict[
         return {}, None
     report = json.loads(path.read_text(encoding="utf-8"))
     prov = report.get("provenance", {})
-    psd_src = ws / "05_numeric" / PYSECDEC_SUBDIR / PYSECDEC_OUTPUT_NAME
     if numeric_sha256 is None or prov.get("numeric_sha256") != numeric_sha256:
         return {}, "pysecdec_aux_report.json does not match the current AMFlow numeric file"
-    if psd_src.is_file() and prov.get("pysecdec_sha256") != _sha256(psd_src):
+    raw_src = prov.get("pysecdec_source")
+    if raw_src:
+        try:
+            psd_src = validate_workspace_path(raw_src, ws, write=False)
+        except Exception:
+            return {}, "pysecdec_aux_report.json references a pySecDec source outside the workspace"
+    else:
+        psd_src = ws / "05_numeric" / PYSECDEC_SUBDIR / PYSECDEC_OUTPUT_NAME
+    if not psd_src.is_file():
+        return {}, "pysecdec_aux_report.json references a missing pySecDec result file"
+    if prov.get("pysecdec_sha256") != _sha256(psd_src):
         return {}, "pysecdec_aux_report.json does not match the current pySecDec result file"
     return report, None
+
+
+def find_gnu_make(search_path: str | None = None) -> tuple[str | None, str | None]:
+    """Return (path, version_str) for GNU Make >= 4, preferring Homebrew gmake on macOS.
+
+    If only an older make (such as macOS /usr/bin/make 3.81) is found, returns (None, version_str).
+    """
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(cand: str | None) -> None:
+        if cand and cand not in seen and Path(cand).is_file():
+            seen.add(cand)
+            candidates.append(cand)
+
+    _add(shutil.which("gmake", path=search_path))
+    for fixed in (
+        "/opt/homebrew/opt/make/libexec/gnubin/make",
+        "/usr/local/opt/make/libexec/gnubin/make",
+        "/opt/homebrew/bin/gmake",
+        "/usr/local/bin/gmake",
+    ):
+        _add(fixed)
+    _add(shutil.which("make", path=search_path))
+
+    fallback_ver: str | None = None
+    for cand in candidates:
+        try:
+            proc = subprocess.run([cand, "--version"], capture_output=True, text=True, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        lines = (proc.stdout or "").splitlines()
+        first_line = lines[0] if lines else ""
+        match = re.search(r"GNU Make\s+(\d+)(?:\.(\d+))?", first_line, flags=re.IGNORECASE)
+        if not match:
+            continue
+        major = int(match.group(1))
+        ver = f"{major}.{match.group(2)}" if match.group(2) else str(major)
+        if major >= 4:
+            return cand, ver
+        if fallback_ver is None:
+            fallback_ver = ver
+    return None, fallback_ver
 
 
 def resolve_pysecdec_python(profile_tools: Mapping[str, Any] | None = None) -> str | None:
@@ -514,6 +652,7 @@ __all__: Sequence[str] = (
     "build_pysecdec_spec",
     "compare_amflow_pysecdec",
     "compare_pysecdec_aux_files",
+    "find_gnu_make",
     "load_current_aux_report",
     "resolve_pysecdec_python",
     "sanitize_vector_name",
