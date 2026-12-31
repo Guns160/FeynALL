@@ -661,6 +661,19 @@ def build_stage_command_argv(
         fire_bin = tools.get("fire7") or shutil.which("FIRE7", path=augmented_search_path()) or "FIRE7"
         return [fire_bin, "-c", str(entry_path.with_suffix(""))]
 
+    if stage == "pysecdec_aux" and suffix == ".py":
+        # Optional auxiliary cross-check: needs the interpreter that has pySecDec installed,
+        # not the MCP server's own venv.
+        from feynall_mcp.pysecdec_aux import resolve_pysecdec_python
+
+        py = resolve_pysecdec_python(tools)
+        if not py or not Path(py).is_file():
+            raise RuntimeError(
+                f"pySecDec interpreter not found ({py or 'unset'}). Run 'bash scripts/setup_deps.sh --with-pysecdec' "
+                "or set FEYNALL_PYSECDEC_PYTHON / profile tools.pysecdec_python to an existing Python executable."
+            )
+        return [py, str(entry_path)]
+
     if suffix == ".py":
         return [sys.executable, str(entry_path)]
 

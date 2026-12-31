@@ -1,4 +1,4 @@
-"""End-to-end real stdio MCP protocol test starting feynall-mcp and verifying all 18 tools & 5 resources."""
+"""End-to-end real stdio MCP protocol test starting feynall-mcp and verifying all 19 tools & 5 resources."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ EXPECTED_TOOLS = {
     "generate_script",
     "wolfram_eval_quick",
     "compare_numeric",
+    "compare_pysecdec_aux",
     "export_report",
     "submit_job",
     "job_status",

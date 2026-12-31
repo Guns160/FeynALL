@@ -10,6 +10,7 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
   ```bash
   bash scripts/setup_deps.sh --profile full --dry-run   # preview what is found vs missing
   bash scripts/setup_deps.sh --profile full --with-wl   # install only missing tools (fault-tolerant)
+  bash scripts/setup_deps.sh --with-pysecdec            # optional: pySecDec for the AMFlow-only auxiliary check
   ```
   > **macOS 26/27 (Apple Clang 21 / libc++ 21) note**: `polymake` and `mpsolve` are no longer in Homebrew core, and upstream `polymake 4.15` does not compile under Apple Clang 21 / libc++ 21. `setup_deps.sh` automatically builds `mpsolve` from source (`~/.local/bin/mpsolve`), builds HyperFLINT (`hyperflint-cli` + `hyperflint_librarylink` with Homebrew `libomp`/`mimalloc`/static `libflint.a`) and AMFlow `desolver` with Apple Clang + `libomp`, and never aborts if `polymake` is skipped. To build `polymake 4.15` natively on macOS 26/27 via Homebrew `gcc` or `llvm@19` (with automatic `support/configure.pl` `-iwithsysroot` & GCC 14 `lrs` patches):
   > ```bash

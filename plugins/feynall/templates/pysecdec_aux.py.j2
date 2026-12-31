@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+# ============================================================================
+#  FeynALL Stage 5b-aux: pySecDec auxiliary cross-check (AMFlow-only masters)
+#  {{ header_comment }}
+#  Reference: Heinrich et al., pySecDec (CPC 222 (2018) 313, arXiv:1703.09692;
+#             arXiv:2108.10807; arXiv:2305.19768)
+#
+#  SCOPE: this script evaluates ONLY the masters listed in SPEC["integrals"], which
+#  FeynALL's gate selected because AMFlow is their sole evaluation (NOLR / elliptic /
+#  physical point without a valid analytic continuation / SubTropica failure).
+#  Conventions (identical to FeynALL canonical and AMFlow):
+#    propagators q^2 - m^2 + i0, measure d^d k / (i pi^(d/2)) per loop,
+#    times exp(L*EulerGamma*eps) iff the AMFlow file applied the MS-bar factor.
+#  Usage:  python <this file>            # build, compile, integrate, write JSON
+#          python <this file> --check    # validate kinematics + U/F only (no compilation)
+#  Run with the interpreter that has pySecDec installed
+#  (setup_deps.sh --with-pysecdec creates ~/.feynall/venvs/pysecdec).
+# ============================================================================
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+
+SPEC = json.loads({{ spec_json_literal }})
+OUTPUT_JSON = {{ output_json_literal }}
+BUILD_DIR = {{ build_dir_literal }}
+if not os.path.isabs(BUILD_DIR):
+    BUILD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), BUILD_DIR)
+AMFLOW_NUMERIC_PATH = {{ numeric_path_literal }}
+AMFLOW_NUMERIC_SHA256 = {{ numeric_sha256_literal }}
+
+
+def log(msg):
+    print(f"[FeynALL][pySecDec] {msg}", flush=True)
+
+
+def fail(msg):
+    print(f"[FeynALL][ERROR] {msg}", flush=True)
+    sys.exit(1)
+
+
+def find_gnu_make():
+    """Return path to GNU Make >= 4 (preferring Homebrew gmake on macOS)."""
+    candidates = []
+    seen = set()
+
+    def _add(cand):
+        if cand and cand not in seen and os.path.isfile(cand):
+            seen.add(cand)
+            candidates.append(cand)
+
+    _add(shutil.which("gmake"))
+    for fixed in (
+        "/opt/homebrew/opt/make/libexec/gnubin/make",
+        "/usr/local/opt/make/libexec/gnubin/make",
+        "/opt/homebrew/bin/gmake",
+        "/usr/local/bin/gmake",
+    ):
+        _add(fixed)
+    _add(shutil.which("make"))
+
+    found_old = None
+    for cand in candidates:
+        try:
+            proc = subprocess.run([cand, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        first_line = (proc.stdout or "").splitlines()[0] if (proc.stdout or "").splitlines() else ""
+        match = re.search(r"GNU Make\s+(\d+)(?:\.(\d+))?", first_line, flags=re.IGNORECASE)
+        if not match:
+            continue
+        major = int(match.group(1))
+        if major >= 4:
+            return cand
+        if found_old is None:
+            found_old = f"{major}.{match.group(2)}" if match.group(2) else str(major)
+    extra = f" (only found GNU Make {found_old})" if found_old else ""
+    raise RuntimeError(f"GNU Make >= 4 is required by pySecDec{extra}. On macOS run 'brew install make'.")
+
+
+def import_pysecdec():
+    try:
+        import pySecDec  # noqa: F401
+        import sympy  # noqa: F401
+    except ImportError as exc:
+        fail(
+            f"pySecDec is not importable from {sys.executable} ({exc}). Install it with "
+            "'bash scripts/setup_deps.sh --with-pysecdec' or set FEYNALL_PYSECDEC_PYTHON / "
+            "profile tools.pysecdec_python to an interpreter that has pySecDec."
+        )
+    import pySecDec
+    return pySecDec
+
+
+def build_kinematics():
+    """Return (independent external momenta, propagators, replacement rules, real parameters)."""
+    import sympy
+    from sympy.parsing.sympy_parser import parse_expr
+
+    loops = SPEC["loops"]
+    ext_all = SPEC["external_momenta"]
+    params = list(SPEC["numeric_point"])
+    vec_syms = {n: sympy.Symbol(n) for n in loops + ext_all}
+    par_syms = {n: sympy.Symbol(n) for n in params}
+    local = {**vec_syms, **par_syms}
+    safe_globals = {
+        "__builtins__": {},
+        "Symbol": sympy.Symbol,
+        "Integer": sympy.Integer,
+        "Float": sympy.Float,
+        "Rational": sympy.Rational,
+        "sqrt": sympy.sqrt,
+        "pi": sympy.pi,
+    }
+
+    def parse(text):
+        return parse_expr(text, local_dict=local, global_dict=safe_globals)
+
+    dependent = {}
+    for lhs, rhs in SPEC["conservation"]:
+        if lhs not in ext_all:
+            fail(f"Conservation rule for unknown external momentum {lhs!r}")
+        dependent[vec_syms[lhs]] = parse(rhs)
+    for _ in range(len(dependent) + 1):  # resolve chained definitions
+        dependent = {k: sympy.expand(v.subs(dependent)) for k, v in dependent.items()}
+    for k, v in dependent.items():
+        if k in v.free_symbols:
+            fail(f"Circular momentum conservation rule for {k}")
+    indep = [n for n in ext_all if vec_syms[n] not in dependent]
+    indep_syms = [vec_syms[n] for n in indep]
+    loop_syms = [vec_syms[n] for n in loops]
+
+    def subst(expr):
+        return sympy.expand(expr.subs(dependent))
+
+    # Solve the kinematic rules for every independent scalar product p_i*p_j (i <= j).
+    pairs = [(i, j) for i in range(len(indep)) for j in range(i, len(indep))]
+    unknowns = {pair: sympy.Symbol(f"__sp_{pair[0]}_{pair[1]}") for pair in pairs}
+    equations = []
+    for lhs, rhs in SPEC["kinematics"]:
+        poly = sympy.Poly(subst(parse(lhs)), *indep_syms) if indep_syms else None
+        if poly is None:
+            continue
+        expr = 0
+        for monom, coeff in poly.terms():
+            if sum(monom) == 0:
+                expr += coeff
+                continue
+            if sum(monom) != 2:
+                fail(f"Kinematic rule {lhs!r} is not a scalar product of external momenta")
+            idx = [i for i, e in enumerate(monom) for _ in range(e)]
+            expr += coeff * unknowns[(min(idx), max(idx))]
+        equations.append(sympy.Eq(expr, parse(rhs)))
+    if pairs:
+        sol = sympy.solve(equations, list(unknowns.values()), dict=True)
+        if not sol:
+            fail("Kinematic rules are inconsistent; cannot solve for the scalar products")
+        sol = sol[0]
+        missing = [f"{indep[i]}*{indep[j]}" for (i, j), u in unknowns.items() if u not in sol]
+        if missing:
+            fail(f"Kinematic rules do not determine the scalar products: {missing}")
+    else:
+        sol = {}
+    rules = []
+    for (i, j), u in unknowns.items():
+        val = sympy.simplify(sol[u])
+        bad = val.free_symbols - set(par_syms.values())
+        if bad:
+            fail(f"Scalar product {indep[i]}*{indep[j]} depends on non-parameter symbols {sorted(map(str, bad))}")
+        rules.append((f"{indep[i]}*{indep[j]}", str(val)))
+
+    props = []
+    used = set()
+    for p in SPEC["propagators"]:
+        e = subst(parse(p))
+        stray = e.free_symbols - set(loop_syms) - set(indep_syms) - set(par_syms.values())
+        if stray:
+            fail(f"Propagator {p!r} contains unknown symbols {sorted(map(str, stray))}")
+        used |= {str(s) for s in e.free_symbols & set(par_syms.values())}
+        props.append(str(e))
+    for _, val in rules:
+        used |= {str(s) for s in parse(val).free_symbols}
+    real_params = [n for n in params if n in used]
+    return indep, props, rules, real_params
+
+
+def sha256_file(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def coeff_map(series):
+    out = {}
+    for key, (val, err) in sorted(series.items(), key=lambda kv: kv[0][0]):
+        k = int(key[0])
+        val, err = complex(val), complex(err)
+        if err.real != err.real or err.imag != err.imag:  # NaN error estimate -> unusable
+            raise RuntimeError(f"pySecDec returned a NaN error estimate at eps^{k}")
+        out[str(k)] = {
+            "re": repr(val.real),
+            "im": repr(val.imag),
+            "re_err": repr(abs(err.real)),
+            "im_err": repr(abs(err.imag)),
+        }
+    return out
+
+
+def evaluate_master(psd, item, indep, props, rules, real_params, check_only):
+    from pySecDec.integral_interface import DistevalLibrary
+
+    li = psd.loop_integral.LoopIntegralFromPropagators(
+        loop_momenta=SPEC["loops"],
+        external_momenta=indep,
+        propagators=props,
+        powerlist=item["indices"],
+        replacement_rules=rules,
+        dimensionality=f"{SPEC['d0']}-2*eps",
+        regulators=["eps"],
+    )
+    log(f"{item['id']}: U = {li.U}")
+    log(f"{item['id']}: F = {li.F}")
+    if check_only:
+        return {"status": "checked"}
+
+    name = "fa_" + "".join(ch if ch.isalnum() else "_" for ch in f"{SPEC['family_id']}_{item['id']}")
+    pkg_dir = os.path.join(BUILD_DIR, name)
+    if os.path.isdir(pkg_dir):
+        shutil.rmtree(pkg_dir)
+    prefactor = f"exp({SPEC['loop_order']}*EulerGamma*eps)" if SPEC["msbar_factor_applied"] else "1"
+    cwd = os.getcwd()
+    os.chdir(BUILD_DIR)
+    try:
+        psd.loop_package(
+            name=name,
+            loop_integral=li,
+            real_parameters=real_params,
+            requested_orders=[SPEC["target_max_eps_order"]],
+            additional_prefactor=prefactor,
+            contour_deformation=SPEC["contour_deformation"],
+            decomposition_method=SPEC["decomposition_method"],
+        )
+    finally:
+        os.chdir(cwd)
+    make = find_gnu_make()
+    proc = subprocess.run(
+        [make, "-C", pkg_dir, "disteval", f"-j{max(1, SPEC['threads'])}"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError("make disteval failed:\n" + proc.stdout[-3000:])
+    nice = ["nice"] if shutil.which("nice") else []
+    workers = [nice + [sys.executable, "-m", "pySecDecContrib", "pysecdec_cpuworker"]] * max(1, SPEC["threads"])
+    lib = DistevalLibrary(os.path.join(pkg_dir, "disteval", name + ".json"), workers=workers, verbose=False)
+    try:
+        result = lib(
+            parameters={p: SPEC["numeric_point"][p] for p in real_params},
+            epsrel=SPEC["epsrel"],
+            epsabs=SPEC["epsabs"],
+            timeout=SPEC["timeout_sec"],
+            format="json",
+        )
+    finally:
+        close_fn = getattr(lib, "close", None)
+        if callable(close_fn):
+            try:
+                close_fn()
+            except Exception:
+                pass
+    series = result["sums"][name]
+    return {"status": "ok", "eps_coefficients": coeff_map(series)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--check", action="store_true", help="validate kinematics and U/F without compiling")
+    args = ap.parse_args()
+
+    psd = import_pysecdec()
+    t0 = time.time()
+    if AMFLOW_NUMERIC_PATH and os.path.isfile(AMFLOW_NUMERIC_PATH) and AMFLOW_NUMERIC_SHA256:
+        if sha256_file(AMFLOW_NUMERIC_PATH) != AMFLOW_NUMERIC_SHA256:
+            fail("AMFlow numeric file changed since this script was generated; regenerate it")
+    indep, props, rules, real_params = build_kinematics()
+    log(f"family={SPEC['family_id']} masters={[i['id'] for i in SPEC['integrals']]} "
+        f"region={SPEC['kinematic_region']} contour_deformation={SPEC['contour_deformation']} "
+        f"msbar={SPEC['msbar_factor_applied']} order<=eps^{SPEC['target_max_eps_order']}")
+    log(f"independent external momenta={indep} replacement_rules={rules} real_parameters={real_params}")
+    if not args.check:
+        os.makedirs(BUILD_DIR, exist_ok=True)
+
+    results = []
+    for item in SPEC["integrals"]:
+        t_int = time.time()
+        entry = {"id": item["id"], "indices": item["indices"], "reason": item["reason"]}
+        try:
+            entry.update(evaluate_master(psd, item, indep, props, rules, real_params, args.check))
+        except SystemExit:
+            raise
+        except Exception as exc:  # one failing master must not hide the others
+            entry.update({"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:2000]})
+            traceback.print_exc()
+        entry["timing_sec"] = round(time.time() - t_int, 3)
+        log(f"{item['id']}: {entry['status']} in {entry['timing_sec']} s")
+        results.append(entry)
+
+    if args.check:
+        bad = [r for r in results if r["status"] != "checked"]
+        if bad:
+            fail(f"--check failed for {[r['id'] for r in bad]}")
+        log("--check OK (no compilation performed)")
+        return
+
+    summary = {
+        "schema_version": "1.0",
+        "stage": "pysecdec_aux",
+        "role": "auxiliary_crosscheck",
+        "family_id": SPEC["family_id"],
+        "pysecdec_version": getattr(psd, "__version__", "unknown"),
+        "python": sys.executable,
+        "kin_point": SPEC["numeric_point"],
+        "kinematic_region": SPEC["kinematic_region"],
+        "contour_deformation": SPEC["contour_deformation"],
+        "d0": SPEC["d0"],
+        "loop_order": SPEC["loop_order"],
+        "target_max_eps_order": SPEC["target_max_eps_order"],
+        "msbar_factor_applied": SPEC["msbar_factor_applied"],
+        "epsrel": SPEC["epsrel"],
+        "amflow_numeric_path": AMFLOW_NUMERIC_PATH,
+        "amflow_numeric_sha256": AMFLOW_NUMERIC_SHA256,
+        "integrals": results,
+        "timing_sec": round(time.time() - t0, 3),
+    }
+    out_dir = os.path.dirname(OUTPUT_JSON)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    with open(OUTPUT_JSON, "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=2)
+        fh.write("\n")
+    log(f"wrote {OUTPUT_JSON}")
+    if not any(r["status"] == "ok" for r in results):
+        fail("pySecDec failed for every selected master")
+
+
+if __name__ == "__main__":
+    main()

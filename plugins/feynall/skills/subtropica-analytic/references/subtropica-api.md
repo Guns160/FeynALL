@@ -53,7 +53,7 @@ $$I_{\text{Mink}}^{\overline{\text{MS}}}(\vec{\nu}) = (-1)^{N_+ - K} I_{\text{Eu
   - FeynALL guards this option with `MemberQ[First /@ Options[SubTropica`STIntegrate], "Subtraction"]` for v1.x compatibility.
 - `"Rationalize" -> True`: attempt change of variables to rationalize square roots in the alphabet.
 - `"Gauge"`: specify alternative Cheng-Wu gauge hyperplane when default gauge hits spurious singularities.
-- `STVerify` / `STNIntegrate`: built-in verification / numerical integration (pySecDec/FIESTA) hooks.
+- `STVerify` / `STNIntegrate`: built-in verification / numerical integration (pySecDec/FIESTA) hooks. FeynALL does not call these; its optional pySecDec check of AMFlow-only masters uses a standalone Python driver (`generate_script(stage="pysecdec_aux")`, no Wolfram seat needed).
 
 ## v2.0.0 Route, Numeric Assembly, Library & Message Diagnostics
 - **`$STLastRoute`**: Association recording the last `STIntegrate` routing decision (`Route`, `Class`, `FastPath`, `Status`, `Gauge`, `Order`, `Tier`, `Rung`, `Certificate`, `Terms`, `Fallback`, `Exit`). FeynALL records a sanitized string summary in `last_route` (per integral and top-level summary).

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,12 @@ from feynall_mcp.encoding import (
     resolve_plugin_root,
     validate_workspace_path,
 )
+from feynall_mcp.pysecdec_aux import (
+    PYSECDEC_OUTPUT_NAME,
+    PYSECDEC_SUBDIR,
+    build_pysecdec_spec,
+    select_amflow_only_masters,
+)
 
 STAGE_DEFAULT_DIR: dict[str, str] = {
     "feynrules": "01_model",
@@ -41,6 +49,7 @@ STAGE_DEFAULT_DIR: dict[str, str] = {
     "ibp_blade": "04_ibp",
     "subtropica": "05_analytic",
     "amflow": "05_numeric",
+    "pysecdec_aux": f"05_numeric/{PYSECDEC_SUBDIR}",
     "assemble": "06_report",
 }
 
@@ -121,6 +130,142 @@ def _dimension_base(opts, spec, fam, ws: Path) -> int:
     return int(match[1])
 
 
+def _generate_pysecdec_aux(
+    ws: Path,
+    spec_file: Path,
+    spec: dict[str, Any],
+    opts: dict[str, Any],
+    templates_dir: str | Path | None,
+) -> dict[str, Any]:
+    """Generate the pySecDec cross-check driver, but only for AMFlow-only masters.
+
+    The gate (``select_amflow_only_masters``) needs an explicit ``amflow_only`` mapping
+    ``{integral_id: reason}``; when nothing qualifies, no file is written and
+    ``applicable`` is False, so pySecDec stays disabled for every other master.
+    """
+    numeric_file = validate_workspace_path(
+        opts.get("numeric_path") or ws / "05_numeric" / "master_integrals_numeric.json", ws, write=False
+    )
+    if not numeric_file.is_file():
+        raise ValueError(f"AMFlow numeric file not found: {numeric_file} (pySecDec only cross-checks AMFlow results)")
+    numeric_bytes = numeric_file.read_bytes()
+    numeric_data = json.loads(numeric_bytes)
+    analytic_opt = opts.get("analytic_path")
+    analytic_file = validate_workspace_path(
+        analytic_opt or ws / "05_analytic" / "master_integrals_analytic.json", ws, write=False
+    )
+    if analytic_opt and not analytic_file.is_file():
+        raise ValueError(f"analytic_path not found: {analytic_file}")
+    analytic_data = json.loads(analytic_file.read_text(encoding="utf-8")) if analytic_file.is_file() else None
+
+    amflow_only = opts.get("amflow_only") or {}
+    if not isinstance(amflow_only, dict):
+        raise ValueError("amflow_only must be a mapping {integral_id: reason}")
+    selection = select_amflow_only_masters(numeric_data, analytic_data, amflow_only)
+    base = {
+        "stage": "pysecdec_aux",
+        "selection": selection,
+        "numeric_source": normalize_posix_path(numeric_file),
+        "analytic_source": normalize_posix_path(analytic_file) if analytic_data is not None else None,
+    }
+    if not selection["applicable"]:
+        return {
+            **base,
+            "applicable": False,
+            "generated_files": [],
+            "entry_script_path": None,
+            "reason": "No AMFlow-only master selected; pySecDec stays disabled. " + selection["policy"],
+        }
+
+    fam = _extract_primary_family(spec)
+    clean_props = [re.sub(r"\bGlobal`", "", str(p)) for p in fam.get("propagators_wl", [])]
+    clean_loops = [re.sub(r"\bGlobal`", "", str(l)) for l in fam.get("loops", [])]
+    linear = detect_linear_propagators(clean_props, clean_loops)
+    if linear:
+        # Verified on the VM: pySecDec returns NaN error estimates for linear (HQET/eikonal)
+        # propagators in FeynALL's setup, so the cross-check would be meaningless.
+        return {
+            **base,
+            "applicable": False,
+            "generated_files": [],
+            "entry_script_path": None,
+            "reason": f"Family has linear propagators {linear}; the pySecDec cross-check supports quadratic propagators only.",
+        }
+
+    file_point = numeric_data.get("kin_point") or {}
+    opt_point = opts.get("numeric_point") or opts.get("numeric") or {}
+    if opt_point and file_point:
+        def _norm(p: dict[str, Any]) -> dict[str, str]:
+            return {str(k): str(v).replace(" ", "") for k, v in p.items()}
+        try:
+            same = {k: Fraction(str(v)) for k, v in _norm(opt_point).items()} == {
+                k: Fraction(str(v)) for k, v in _norm(file_point).items()
+            }
+        except (ValueError, ZeroDivisionError):
+            same = _norm(opt_point) == _norm(file_point)
+        if not same:
+            raise ValueError(f"numeric_point {opt_point} differs from the AMFlow file kin_point {file_point}")
+    numeric_point = opt_point or file_point
+
+    d0 = _dimension_base(opts, spec, fam, ws)
+    psd_spec = build_pysecdec_spec(
+        fam, selection, numeric_data=numeric_data, numeric_point=numeric_point, d0=d0, options=opts
+    )
+
+    stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["pysecdec_aux"]
+    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target_ws = opts.get("target_workspace_root")
+    custom_out_json = opts.get("output_json_path")
+    if target_ws:
+        root = normalize_posix_path(target_ws).rstrip("/")
+        output_json = (
+            normalize_posix_path(str(custom_out_json))
+            if custom_out_json
+            else f"{root}/{stage_sub}/{PYSECDEC_OUTPUT_NAME}"
+        )
+        numeric_target = f"{root}/{normalize_posix_path(numeric_file.relative_to(ws))}"
+    else:
+        if custom_out_json:
+            output_json = normalize_posix_path(validate_workspace_path(custom_out_json, ws, write=True))
+        else:
+            output_json = normalize_posix_path(out_dir / PYSECDEC_OUTPUT_NAME)
+        numeric_target = normalize_posix_path(numeric_file)
+
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    header = opts.get("header_comment") or f"Generated by FeynALL at {timestamp} from {spec_file.name}"
+    numeric_sha = hashlib.sha256(numeric_bytes).hexdigest()
+    ctx = {
+        "header_comment": header.replace("\n", " "),
+        "spec_json_literal": repr(json.dumps(psd_spec, sort_keys=True)),
+        "output_json_literal": repr(output_json),
+        "build_dir_literal": repr("build"),
+        "numeric_path_literal": repr(numeric_target),
+        "numeric_sha256_literal": repr(numeric_sha),
+    }
+    rendered = render_template("pysecdec_aux.py.j2", ctx, templates_dir=templates_dir)
+    fname = opts.get("output_filename") or f"run_pysecdec_aux_{fam['family_id']}.py"
+    entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    entry_script.write_text(rendered, encoding="utf-8")
+    sel_path = out_dir / "selection.json"
+    sel_path.write_text(
+        json.dumps({**selection, "numeric_sha256": numeric_sha, "spec": psd_spec}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    preview = "\n".join(rendered.splitlines()[:25])
+    return {
+        **base,
+        "applicable": True,
+        "generated_files": [normalize_posix_path(entry_script), normalize_posix_path(sel_path)],
+        "entry_script_path": normalize_posix_path(entry_script),
+        "output_json_path": output_json,
+        "contour_deformation": psd_spec["contour_deformation"],
+        "kinematic_region": psd_spec["kinematic_region"],
+        "ascii_safe_encoded": has_non_ascii(str(ws)),
+        "preview_snippet": preview,
+    }
+
+
 def generate_stage_scripts(
     *,
     stage: str,
@@ -134,6 +279,9 @@ def generate_stage_scripts(
     ws = Path(workspace_dir).expanduser().resolve()
     spec_file = validate_workspace_path(spec_path, ws, write=False)
     spec = json.loads(spec_file.read_text(encoding="utf-8"))
+
+    if stage == "pysecdec_aux":
+        return _generate_pysecdec_aux(ws, spec_file, spec, opts, templates_dir)
 
     stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR.get(stage, "scripts")
     out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
@@ -483,6 +631,11 @@ def generate_stage_scripts(
             "prescriptions_wl": [str(x) for x in prescriptions],
             "cut_wl": [str(x) for x in cuts],
             "numeric_wl": [f"{k} -> {_format_wl_numeric_val(v)}" for k, v in num_pt.items()],
+            # Recorded verbatim so downstream checks (pySecDec aux) reuse exactly this point.
+            "kin_point_wl": "<|" + ", ".join(
+                f"{encode_wl_string(str(k), quote=True)} -> {encode_wl_string(str(v), quote=True)}"
+                for k, v in num_pt.items()
+            ) + "|>",
             "targets_wl": [f"j[{fam['family_id']}, {', '.join(str(a) for a in vec)}]" for vec in targets],
             "precision_digits": int(opts.get("precision_digits", 30)),
             "target_max_eps_order": target_max_ord,

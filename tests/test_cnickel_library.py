@@ -390,9 +390,9 @@ def test_mcp_mi_cache_lookup_graph_cni_query_and_tool_count(
 ):
     monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "feynall_data"))
 
-    # Verify MCP tool count remains strictly 18
+    # Verify MCP tool count remains strictly 19 (18 + optional compare_pysecdec_aux)
     tools = server.mcp._tool_manager._tools
-    assert len(tools) == 18
+    assert len(tools) == 19
     assert "mi_cache_lookup" in tools
 
     st_root = tmp_path / "user_subtropica"

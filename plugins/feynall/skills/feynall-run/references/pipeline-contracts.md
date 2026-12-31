@@ -12,9 +12,11 @@ All contracts live in the user workspace and are validated via `spec_validate(sc
 ├── 03_amplitude/amplitude_family.json  # Stage 3: FeynCalc algebra + GLI propagator basis
 ├── 04_ibp/ibp_reduction.json           # Stage 4: Master integrals + reduction rules
 ├── 05_analytic/master_integrals_analytic.json  # Stage 5a: SubTropica analytic series
-├── 05_numeric/master_integrals_numeric.json    # Stage 5b: AMFlow high-precision numeric series
+├── 05_numeric/master_integrals_numeric.json    # Stage 5b: AMFlow high-precision numeric series (+ kin_point)
+├── 05_numeric/pysecdec_aux/master_integrals_pysecdec.json  # Optional: pySecDec check of AMFlow-only masters
 ├── 06_report/
 │   ├── verification_report.json        # Stage 6: 5-layer audit & digit match
+│   ├── pysecdec_aux_report.json        # Optional: auxiliary AMFlow-vs-pySecDec verdicts (never PASS by itself)
 │   ├── result.tex / result.md
 │   └── reproduce_in_mathematica.wl     # Standalone Mathematica GUI reproduction script
 └── .feynall/jobs.db                    # Persistent local async job ledger
@@ -89,6 +91,26 @@ All contracts live in the user workspace and are validated via `spec_validate(sc
         "-1": {"re": "1.25", "im": "0"},
         "0": {"re": "5.48733516712056609493545340858", "im": "0"}
       }
+    }
+  ]
+}
+```
+
+### `05_numeric/pysecdec_aux/master_integrals_pysecdec.json` (optional, AMFlow-only masters)
+```json
+{
+  "schema_version": "1.0",
+  "stage": "pysecdec_aux",
+  "role": "auxiliary_crosscheck",
+  "family_id": "fam1",
+  "kin_point": {"s": "4"},
+  "contour_deformation": true,
+  "msbar_factor_applied": true,
+  "amflow_numeric_sha256": "<sha256 of the AMFlow file the run was planned against>",
+  "integrals": [
+    {
+      "id": "M3", "indices": [1, 1, 1], "reason": "elliptic", "status": "ok",
+      "eps_coefficients": {"0": {"re": "0.61", "im": "3.14", "re_err": "1e-6", "im_err": "1e-6"}}
     }
   ]
 }

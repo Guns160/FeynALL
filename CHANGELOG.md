@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Optional pySecDec auxiliary cross-check for AMFlow-only masters**: new `generate_script(stage="pysecdec_aux")` and `compare_pysecdec_aux` tool (19 tools). A gate (`pysecdec_aux.py`) selects only masters explicitly declared AMFlow-only (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) that have AMFlow coefficients and no analytic result; everything else is disabled and no file is written. A standalone Python driver (`templates/pysecdec_aux.py.j2`) evaluates them with pySecDec in the FeynALL/AMFlow convention, and verdicts (`consistent`/`inconclusive`/`inconsistent`) use pySecDec's error estimate. The check never certifies PASS; `inconsistent` blocks PASS in `export_report`, which now reports `auxiliary_status`. Linear propagators, cuts, and non-`+i0` prescriptions are refused. AMFlow output now records `kin_point`. Installed via `setup_deps.sh --with-pysecdec` (GPL-3.0, external); `env_doctor` reports optional `tools.pysecdec`; runners use the pySecDec interpreter (`tools.pysecdec_python` / `FEYNALL_PYSECDEC_PYTHON`) (`tests/test_pysecdec_aux.py`).
+
 ---
 
 ## [0.5.0] - 2026-12-31
