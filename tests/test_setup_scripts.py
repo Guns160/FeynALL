@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import os
+import platform
 import re
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from feynall_mcp.doctor import augmented_search_path
 
@@ -177,8 +181,6 @@ def _make_executable(path: Path, body: str) -> None:
 
 def _setup_fake_darwin_sandbox(tmp_path: Path) -> dict[str, Path]:
     """Create a hermetic fake macOS 27 (Darwin 26 arm64) PATH + Homebrew + engine sandbox."""
-    import shutil
-
     fakebin = tmp_path / "fakebin"
     fakebin.mkdir()
     for tool in (
@@ -290,11 +292,7 @@ esac
 
 def test_setup_deps_sh_macos_brew_fault_tolerance_and_mpsolve_fallback(tmp_path: Path):
     """Issue #12: brew install failure must NOT abort setup_deps.sh; mpsolve source build & polymake skip continue to summary."""
-    import platform
-
     if platform.system() != "Linux":
-        import pytest
-
         pytest.skip("Hermetic fake-Darwin test runs on Linux hosts")
 
     sb = _setup_fake_darwin_sandbox(tmp_path)
@@ -421,11 +419,7 @@ exit 0
 
 def test_setup_deps_sh_macos_hyperflint_desolver_flags_and_failure_gates(tmp_path: Path):
     """Issue #12 + #7: verify HyperFLINT CMake args/targets/symbol gate, AMFlow desolver Darwin overrides, and real failure propagation."""
-    import platform
-
     if platform.system() != "Linux":
-        import pytest
-
         pytest.skip("Hermetic fake-Darwin test runs on Linux hosts")
 
     sb = _setup_fake_darwin_sandbox(tmp_path)
@@ -574,6 +568,142 @@ exit 0
     assert "[FAIL] HyperFLINT C++17 build failed" in fail_res.stdout
     assert "[FAIL] AMFlow desolver build failed" in fail_res.stdout
     assert not (sb["home"] / ".feynall" / "bin" / "desolver").is_symlink()
+
+
+@pytest.fixture
+def extras_setup(tmp_path: Path):
+    """Run the actual installer against an offline HOME and package manager."""
+    if platform.system() != "Linux":
+        pytest.skip("requires a hermetic POSIX PATH without host Homebrew")
+    sb = _setup_fake_darwin_sandbox(tmp_path)
+    bins = sb["fakebin"]
+    for tool in ("mktemp", "timeout", "tar", "gzip"):
+        (bins / tool).symlink_to(shutil.which(tool))
+    for tool in ("cc", "cmake", "fer64", "polymake", "mpsolve", "gfortran"):
+        _make_executable(bins / tool, "#!/bin/sh\nexit 0\n")
+    _make_executable(bins / "ginsh", "#!/bin/sh\ncat >/dev/null\necho 2\n")
+    _make_executable(bins / "form", "#!/bin/sh\necho 'FORM 5.0.2'\n")
+    _make_executable(bins / "lt", "#!/bin/sh\necho 'bb0 = (0.1862006358,0)'\n")
+    _make_executable(bins / "uname", "#!/bin/sh\ncase $1 in -m) echo x86_64;; *) echo Linux;; esac\n")
+    (sb["hf_dir"] / "build").mkdir()
+    for exe in (sb["hf_dir"] / "build/hyperflint", sb["amf_dir"] / "diffeq_solver/desolver"):
+        _make_executable(exe, "#!/bin/sh\nexit 0\n")
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(SCRIPTS / "setup_deps.sh"), "--yes", *args],
+            env={
+                "HOME": str(sb["home"]), "PATH": str(bins), "TMPDIR": str(tmp_path),
+                "FEYNALL_SRC_DIR": str(sb["src_dir"]), "FEYNALL_ENGINES_DIR": str(sb["engines_dir"]),
+            },
+            text=True, capture_output=True, timeout=20,
+        )
+
+    return sb, run
+
+
+def test_setup_rejects_failed_and_incorrect_probes(extras_setup):
+    sb, run = extras_setup
+    bins = sb["fakebin"]
+    _make_executable(bins / "form", "#!/bin/sh\necho 'FORM 5.0.2'\nexit 1\n")
+    _make_executable(bins / "ginsh", "#!/bin/sh\necho 2\nexit 1\n")
+    _make_executable(bins / "lt", "#!/bin/sh\necho 'bb0 = (0.9,0)'\n")
+    result = run("--profile", "minimal", "--with-extras", "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+    for tool in ("FORM", "GiNaC ginsh", "LoopTools"):
+        assert "[MISSING] " + tool in result.stdout
+
+
+@pytest.mark.parametrize("manager,package", [
+    ("apt-get", "ginac-tools"), ("dnf", "ginac-utils"), ("pacman", "ginac"), ("brew", "ginac"),
+])
+def test_full_extras_do_not_abort_required_install(extras_setup, manager, package):
+    sb, run = extras_setup
+    bins = sb["fakebin"]
+    (bins / "ginsh").unlink()
+    log = sb["logs_dir"] / "transactions"
+    if manager == "brew":
+        _make_executable(bins / "uname", "#!/bin/sh\necho Darwin\n")
+        _make_executable(bins / manager, f"""#!/bin/sh
+case "$1 $2 $3" in
+  "--prefix "*) echo "{sb['brew_prefix']}"; exit 0 ;;
+  "list --formula ginac") exit 1 ;;
+  "install ginac "*) echo "$*" >> "{log}"; exit 1 ;;
+esac
+exit 0
+""")
+    else:
+        _make_executable(bins / manager, "#!/bin/sh\nexit 1\n")
+        _make_executable(bins / "sudo", f"""#!/bin/sh
+echo "$*" >> "{log}"
+case "$*" in *{package}*) exit 1 ;; esac
+""")
+    result = run("--profile", "full")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[SKIP]" in result.stdout and "[FAIL]" not in result.stdout
+    failed = [line for line in log.read_text().splitlines() if package in line]
+    assert len(failed) == 1 and failed[0].endswith(" " + package)
+    assert not any(p in failed[0] for p in ("flint", "boost", "mpfr", "gmp", "yaml"))
+    if manager == "apt-get":
+        # Failing a required transaction must still fail the installer.
+        _make_executable(bins / "sudo", '#!/bin/sh\ncase "$*" in *install*) exit 1;; esac\n')
+        (bins / "cmake").unlink()
+        assert run("--profile", "full").returncode == 1
+
+
+def test_looptools_only_build_tools_remain_optional(extras_setup):
+    sb, run = extras_setup
+    bins = sb["fakebin"]
+    for name in ("lt", "cc", "gfortran"):
+        (bins / name).unlink()
+    _make_executable(bins / "apt-get", "#!/bin/sh\nexit 1\n")
+    _make_executable(bins / "sudo", '#!/bin/sh\necho "$*"\nexit 1\n')
+    result = run("--profile", "minimal", "--with-extras")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "install -y gfortran" in result.stdout and "install -y build-essential" in result.stdout
+    assert "[FAIL]" not in result.stdout
+
+
+@pytest.mark.parametrize("keep,fail", [(False, False), (False, True), (True, False), (True, True)])
+def test_looptools_disposable_build_and_incremental_mathlink(extras_setup, tmp_path, keep, fail):
+    import tarfile
+
+    sb, run = extras_setup
+    bins = sb["fakebin"]
+    existing = sb["src_dir"] / "LoopTools-2.16"
+    existing.mkdir(parents=True)
+    _make_executable(existing / "configure", "#!/bin/sh\nexit 99\n")
+    marker = existing / "local-edits"
+    marker.write_text("keep me")
+    _make_executable(bins / "lt", "#!/bin/sh\necho localtunnel\n")
+    _make_executable(bins / "curl", '#!/bin/sh\ncat "$TMPDIR/lt.tar.gz"\n')
+    _make_executable(tmp_path / "configure", "#!/bin/sh\nexit 0\n")
+    with tarfile.open(tmp_path / "lt.tar.gz", "w:gz") as archive:
+        archive.add(tmp_path / "configure", arcname="LoopTools-2.16/configure")
+    _make_executable(bins / "make", """#!/bin/sh
+if [ "$1" = install ]; then
+    dest="$HOME/.feynall/opt/looptools/bin"
+    mkdir -p "$dest"
+    printf '#!/bin/sh\\necho "bb0 = (0.1862,0)"\\n' > "$dest/lt"
+    chmod +x "$dest/lt"
+    if command -v mcc >/dev/null; then cp "$dest/lt" "$dest/LoopTools"; fi
+fi
+""" if not fail else "#!/bin/sh\nexit 1\n")
+    args = ["--profile", "minimal", "--with-extras"]
+    result = run(*args, *(["--keep-build"] if keep else []))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Building LoopTools" in result.stdout
+    assert marker.read_text() == "keep me"
+    assert len(list(sb["src_dir"].glob("looptools-build.*"))) == int(keep)
+    assert "unbound variable" not in result.stderr
+    if fail:
+        assert "[SKIP] LoopTools" in result.stdout
+    else:
+        assert "[FOUND  ] LoopTools (lt)" in run(*args, "--dry-run").stdout
+        _make_executable(bins / "mcc", "#!/bin/sh\nexit 0\n")
+        assert "Building LoopTools" in run(*args).stdout
+        assert (sb["home"] / ".feynall/bin/LoopTools").is_file()
+        assert "Building LoopTools" not in run(*args).stdout
 
 
 def test_live_hep_nightly_workflow_yaml_and_ci_isolation():

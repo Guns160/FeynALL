@@ -389,6 +389,7 @@ def generate_script(
       - output_filename (str): Custom generated .wl filename inside the stage folder.
       - integrals (list[list[int]]): Override target integral index vectors.
       - subtropica: order (int), dimension (D0 - 2*eps), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool), use_hyperflint (bool, default false).
+        integrator="HyperFORM" opts into a separately installed HyperFORM and FORM 5 on the worker.
       - feyncalc: amp_file, incoming_momenta, outgoing_momenta, fa_rules_wl, projector_wl. Supply a complete ordered propagator basis.
         load_feynhelpers (bool, default false; also feyncalc_auto): also load FeynHelpers (PaXEvaluate/LToolsEvaluate/FerSolve)
         wired to the Fermat/LoopTools installed by setup_deps.sh --with-extras. Off by default to keep FeynCalc start-up fast.

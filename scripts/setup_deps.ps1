@@ -28,8 +28,7 @@ param(
     [switch]$DryRun,
     [switch]$Yes,
     [switch]$KeepBuild,
-    # Optional extras (FORM 5 / Fermat / GiNaC ginsh / LoopTools) are installed inside
-    # WSL2 by setup_deps.sh. Default: on for -Profile full, off otherwise.
+    # CLI tools go into WSL2. -WithWL also applies this choice to native Package-X.
     [switch]$WithExtras,
     [switch]$NoExtras
 )
@@ -40,10 +39,10 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot  = Split-Path -Parent $ScriptDir
 $McpDir    = Join-Path $RepoRoot "plugins\feynall\mcp_server"
-$UseWsl    = ($Profile -ne "minimal") -or $WithExtras
-$ExtrasArgs = @()
-if ($WithExtras) { $ExtrasArgs += "--with-extras" }
-if ($NoExtras)   { $ExtrasArgs += "--no-extras" }
+$ExtrasEnabled = (-not $NoExtras) -and ($WithExtras -or $Profile -eq "full")
+$UseWsl = ($Profile -ne "minimal") -or $ExtrasEnabled
+$ExtrasArgs = @("--no-extras")
+if ($ExtrasEnabled) { $ExtrasArgs = @("--with-extras") }
 
 function Find-WolframScriptWindows {
     if ($env:FEYNALL_WOLFRAMSCRIPT -and (Test-Path $env:FEYNALL_WOLFRAMSCRIPT)) {
@@ -206,7 +205,13 @@ if ($WithWL) {
     if ($WolframBin) {
         $wlInstaller = Join-Path $ScriptDir "install_wl_packages.wl"
         Write-Host "==> Checking/installing missing Mathematica packages..."
-        & $WolframBin -file $wlInstaller
+        $previousExtras = $env:FEYNALL_WL_EXTRAS
+        try {
+            $env:FEYNALL_WL_EXTRAS = if ($ExtrasEnabled) { "1" } else { "0" }
+            & $WolframBin -file $wlInstaller
+        } finally {
+            $env:FEYNALL_WL_EXTRAS = $previousExtras
+        }
     } else {
         Write-Warning "-WithWL requested, but wolframscript.exe was not found on Windows."
     }

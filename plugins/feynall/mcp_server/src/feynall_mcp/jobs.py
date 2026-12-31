@@ -30,6 +30,7 @@ from feynall_mcp.encoding import (
 )
 from feynall_mcp.profiles import resolve_profile_for_stage
 from feynall_mcp.runners import get_runner
+from feynall_mcp.runners.local import auto_extras_env
 
 _TERMINAL_STATES = frozenset({"SUCCEEDED", "FAILED", "CANCELLED", "DRY_RUN"})
 _STAGE_OUTPUT_DIR = {
@@ -405,9 +406,10 @@ def run_wolfram_eval_quick(
         wl_file.write_text(body, encoding="utf-8")
 
     _, prof_cfg = resolve_profile_for_stage("custom_wl", explicit_profile=profile, workspace_dir=ws)
+    search_path = augmented_search_path()
     ws_bin = prof_cfg.get("wolframscript", "auto")
     if not ws_bin or ws_bin == "auto":
-        cands = discover_wolfram_candidates()
+        cands = discover_wolfram_candidates(search_path=search_path)
         if not cands:
             return {
                 "exit_code": 127,
@@ -432,7 +434,8 @@ def run_wolfram_eval_quick(
         else [ws_bin, "-noinit", "-noprompt", "-script", str(wl_file)]
     )
     env = dict(os.environ)
-    env["PATH"] = augmented_search_path()
+    env["PATH"] = search_path
+    env.update(auto_extras_env(prof_cfg.get("tools") or {}, search_path))
     env["PYTHONUTF8"] = "1"
 
     t0 = time.monotonic()

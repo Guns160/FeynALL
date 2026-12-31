@@ -44,21 +44,25 @@ from feynall_mcp.runners.base import (
     parse_tool_progress,
 )
 
-def auto_extras_env(tools: dict[str, Any], search_path: str) -> dict[str, str]:
-    """Env vars for optional extras installed by ``setup_deps.sh --with-extras``.
 
-    Only fills values that neither the profile nor the caller's environment already
-    set; costs at most two PATH lookups (fer64 / LoopTools in ~/.feynall/bin).
-    """
+def auto_extras_env(
+    tools: dict[str, Any], search_path: str, *, stage: str = "custom_wl",
+) -> dict[str, str]:
+    """Resolve local overrides once, using the launcher's PATH and the selected profile."""
     extra: dict[str, str] = {}
-    if not tools.get("fermat") and not os.environ.get("FERMATPATH"):
-        auto_fer = shutil.which("fer64", path=search_path)
-        if auto_fer:
-            extra["FERMATPATH"] = auto_fer
-    if not os.environ.get("FEYNALL_LOOPTOOLS_MLINK"):
-        lt_mlink = tools.get("looptools_mathlink") or shutil.which("LoopTools", path=search_path)
-        if lt_mlink:
-            extra["FEYNALL_LOOPTOOLS_MLINK"] = str(lt_mlink)
+    helpers = stage in ("custom_wl", "feyncalc", "feyncalc_auto")
+    for key, variable, binary, needed in (
+        ("fermat", "FERMATPATH", "fer64", helpers or stage in ("ibp_kira", "ibp_fire", "amflow")),
+        ("looptools_mathlink", "FEYNALL_LOOPTOOLS_MLINK", "LoopTools", helpers),
+    ):
+        if tools.get(key):
+            extra[variable] = str(tools[key])
+        elif needed and not os.environ.get(variable):
+            path = shutil.which(binary, path=search_path)
+            if path:
+                extra[variable] = path
+    if tools.get("form"):
+        extra["FEYNALL_FORM_PATH"] = str(tools["form"])
     return extra
 
 
@@ -873,10 +877,7 @@ class LocalRunner(ExecutionRunner):
         )
         env_extra: dict[str, str] = {"PATH": safe_env.get("PATH", "")}
         tools = self.profile.get("tools") or {}
-        fermat_bin = tools.get("fermat")
-        if fermat_bin:
-            env_extra["FERMATPATH"] = str(fermat_bin)
-        env_extra.update(auto_extras_env(tools, env_extra["PATH"]))
+        env_extra.update(auto_extras_env(tools, env_extra["PATH"], stage=stage))
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)

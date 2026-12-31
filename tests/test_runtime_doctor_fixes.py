@@ -338,7 +338,7 @@ def _mock_wolfram_verify(monkeypatch: pytest.MonkeyPatch, pkg_map: dict[str, boo
     bins = cli_bins or {}
     monkeypatch.setattr(
         "feynall_mcp.doctor.discover_wolfram_candidates",
-        lambda: [{"path": "/fake/wolframscript", "kind": "wolframscript", "source": "mock"}],
+        lambda **kw: [{"path": "/fake/wolframscript", "kind": "wolframscript", "source": "mock"}],
     )
     monkeypatch.setattr(
         "feynall_mcp.doctor.probe_wolfram_candidate",
@@ -352,12 +352,26 @@ def _mock_wolfram_verify(monkeypatch: pytest.MonkeyPatch, pkg_map: dict[str, boo
         },
     )
     monkeypatch.setattr("feynall_mcp.doctor._probe_hep_packages_in_wolfram", lambda _wl: dict(pkg_map))
-    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda name: bins.get(name))
+    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda name, search_path=None: bins.get(name))
     monkeypatch.setattr(
         "feynall_mcp.doctor.run_polymake_geometry_probe",
         lambda _p: {"verified": True, "status": "ok", "exit_code": 0, "detail": "mock ok"},
     )
     monkeypatch.setattr("feynall_mcp.doctor.run_kira_arm64_correctness_probe", lambda _k, _f=None: {"verified": True, "status": "ok", "detail": "mock ok"})
+
+
+@pytest.mark.parametrize("full_x", [False, True])
+def test_standalone_feynhelpers_warns_without_masking_full_package_x(tmp_path, monkeypatch, full_x):
+    _mock_wolfram_verify(monkeypatch, {
+        "FeynHelpers": True, "FeynHelpersStandalone": True, "LoopTools_MathLink": True,
+        "PackageX": True, "PackageXFull": full_x,
+    })
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    tools = report["tools"]
+    assert tools["feynhelpers"]["status"] == tools["looptools_mathlink"]["status"] == "degraded"
+    assert tools["packagex"]["status"] == ("ok" if full_x else "degraded")
+    assert any("--with-wl" in warning and "FeynCalc/AddOns" in warning for warning in report["warnings"])
+    assert "feynhelpersstandalone" not in tools and "packagexfull" not in tools
 
 
 def test_doctor_detects_bundled_subtropica_and_amflow_and_warns_missing_ibp_reducer(
@@ -434,8 +448,8 @@ def test_doctor_quick_mode_detects_bundled_and_configured_fork_engines(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("feynall_mcp.doctor.discover_wolfram_candidates", lambda: [])
-    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda _name: None)
+    monkeypatch.setattr("feynall_mcp.doctor.discover_wolfram_candidates", lambda **kw: [])
+    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda _name, search_path=None: None)
 
     # 1. Default quick mode detects bundled engines
     quick_rep = run_doctor(mode="quick", workspace_dir=tmp_path)

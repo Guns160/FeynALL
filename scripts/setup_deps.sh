@@ -227,7 +227,7 @@ record_fail() { FAILED_STEPS+=("$1"); echo "ERROR: $1" >&2; }
 has_cmd() { command -v "$1" >/dev/null 2>&1; }
 
 brew_safe_install() {
-  local pkg="$1"
+  local pkg="$1" policy="${2:-required}"
   if brew list --formula "${pkg}" >/dev/null 2>&1; then
     return 0
   fi
@@ -240,7 +240,11 @@ brew_safe_install() {
     record_ok "brew:${pkg}"
     return 0
   else
-    record_fail "brew install ${pkg} failed (check Xcode CLT / macOS compatibility)"
+    if [[ "${policy}" == optional ]]; then
+      record_skip "brew install ${pkg} failed (optional)"
+    else
+      record_fail "brew install ${pkg} failed (check Xcode CLT / macOS compatibility)"
+    fi
     return 1
   fi
 }
@@ -411,11 +415,25 @@ find_form_bin() {
   return 1
 }
 
+run_extra_probe() {
+  if has_cmd timeout; then
+    timeout -k 1 5 "$@"
+  elif has_cmd perl; then
+    # macOS has no GNU timeout.
+    perl -e 'alarm 5; exec @ARGV or die $!' "$@"
+  else
+    return 1
+  fi
+}
+
 form_major_version() {
-  # Prints the FORM major version (e.g. 5) or nothing. `form -v` is instant.
-  local v
-  v="$("$1" -v 2>/dev/null | head -n 1 | sed -nE 's/.*FORM[[:space:]]+([0-9]+)\..*/\1/p')"
-  echo "${v}"
+  run_extra_probe "$1" -v </dev/null 2>&1 |
+    sed -nE '1s/^.*FORM[[:space:]]+([0-9]{1,3})\.[0-9]+.*/\1/p'
+}
+
+working_ginsh() {
+  has_cmd ginsh && printf '1+1;\nquit;\n' | run_extra_probe ginsh 2>/dev/null |
+    grep -E '^[[:space:]]*2[[:space:]]*$' >/dev/null
 }
 
 find_fermat_bin() {
@@ -425,10 +443,25 @@ find_fermat_bin() {
   return 1
 }
 
+# Other programs (including localtunnel) also install an "lt" command.
+# At unit masses and momentum the finite part of bb0 is 2 - pi/sqrt(3).
+is_looptools_lt() {
+  local exe="$1"
+  [[ -f "${exe}" && -x "${exe}" ]] || return 1
+  run_extra_probe "${exe}" 1 1 1 </dev/null 2>/dev/null |
+    LC_ALL=C awk 'tolower($0) ~ /^[[:space:]]*bb0[[:space:]]*=/ {
+      sub(/^[^=]*=[[:space:]]*[(]?[[:space:]]*/, "")
+      error = ($0 + 0) - 0.1862006358
+      if (error > -1e-5 && error < 1e-5) found = 1
+    } END { exit !found }'
+}
+
 find_looptools_lt() {
-  if has_cmd lt; then command -v lt; return 0; fi
-  for b in "${FEYNALL_BIN}/lt" "${OPT_DIR}/looptools/bin/lt"; do
-    [[ -x "${b}" ]] && { echo "${b}"; return 0; }
+  local b prev=""
+  for b in "${FEYNALL_BIN}/lt" "${OPT_DIR}/looptools/bin/lt" "$(command -v lt || true)"; do
+    [[ -n "${b}" && ! "${b}" -ef "${prev}" ]] || continue
+    if is_looptools_lt "${b}"; then echo "${b}"; return 0; fi
+    [[ -f "${b}" ]] && prev="${b}"
   done
   return 1
 }
@@ -480,6 +513,8 @@ NEED_FERMAT=0
 NEED_GINSH=0
 NEED_LOOPTOOLS=0
 NEED_GFORTRAN=0
+NEED_LT_BUILD_TOOLS=0
+NEED_LT_MATHLINK=0
 
 EST_MB=0
 
@@ -690,10 +725,9 @@ if [[ "${WITH_EXTRAS}" -eq 1 ]]; then
   echo "  --- optional extras (--with-extras; install-time only, never auto-loaded) ---"
   FORM_BIN="$(find_form_bin || true)"
   if [[ -n "${FORM_BIN}" ]]; then
-    FORM_MAJOR="$(form_major_version "${FORM_BIN}")"
-    if [[ -n "${FORM_MAJOR}" && "${FORM_MAJOR}" -lt 5 ]]; then
+    if ! FORM_MAJOR="$(form_major_version "${FORM_BIN}")" || [[ -z "${FORM_MAJOR}" || "${FORM_MAJOR}" -lt 5 ]]; then
       printf "  [MISSING] FORM >= 5        (found FORM %s at %s; HyperFORM needs 5.x) -> will add FORM %s to %s\n" \
-        "${FORM_MAJOR}" "${FORM_BIN}" "${FORM_VERSION}" "${FEYNALL_BIN}"
+        "${FORM_MAJOR:-unverified}" "${FORM_BIN}" "${FORM_VERSION}" "${FEYNALL_BIN}"
       NEED_FORM=1
       EST_MB=$((EST_MB + 10))
     else
@@ -718,7 +752,7 @@ if [[ "${WITH_EXTRAS}" -eq 1 ]]; then
     printf "  [INFO   ] Fermat           no official build for %s/%s (Kira falls back to FireFly)\n" "${OS_RAW}" "${ARCH_RAW}"
   fi
 
-  if has_cmd ginsh; then
+  if working_ginsh; then
     printf "  [FOUND  ] GiNaC ginsh      (%s)\n" "$(command -v ginsh)"
   else
     printf "  [MISSING] GiNaC ginsh      (~10 MB) -> will install via %s (SubTropica STVerify)\n" "${PKG_MGR}"
@@ -727,21 +761,28 @@ if [[ "${WITH_EXTRAS}" -eq 1 ]]; then
   fi
 
   LT_BIN="$(find_looptools_lt || true)"
-  if [[ -n "${LT_BIN}" ]]; then
+  if has_cmd "${MCC:-mcc}" && ! has_cmd LoopTools &&
+     [[ ! -x "${OPT_DIR}/looptools/bin/LoopTools" && ! -x "${FEYNALL_LOOPTOOLS_MLINK:-}" ]]; then
+    NEED_LT_MATHLINK=1
+  fi
+  if [[ -n "${LT_BIN}" && "${NEED_LT_MATHLINK}" -eq 0 ]]; then
     printf "  [FOUND  ] LoopTools (lt)   (%s)\n" "${LT_BIN}"
   else
+    if [[ -n "${LT_BIN}" ]]; then
+      echo "  [INFO   ] LoopTools CLI found, but MathLink is missing and mcc is now available."
+    fi
     printf "  [MISSING] LoopTools %s   (~20 MB) -> will build into %s/looptools%s\n" "${LOOPTOOLS_VERSION}" "${OPT_DIR}" \
-      "$([[ -n "${WOLFRAM_BIN}" ]] && echo " (+ MathLink exe if mcc available)" || echo "")"
+      "$([[ "${NEED_LT_MATHLINK}" -eq 1 ]] && echo " (+ MathLink exe)" || echo "")"
     NEED_LOOPTOOLS=1
     EST_MB=$((EST_MB + 20))
-    if ! has_cmd gfortran; then
+    if ! has_cmd "${FC:-gfortran}"; then
       printf "  [MISSING] gfortran         (~40 MB) -> will install (LoopTools build)\n"
       NEED_GFORTRAN=1
       EST_MB=$((EST_MB + 40))
     fi
-    if [[ "${NEED_CXX}" -eq 0 ]] && ! has_cmd make; then
+    if [[ "${NEED_CXX}" -eq 0 ]] && { ! has_cmd make || ! has_cmd "${CC:-cc}"; }; then
       printf "  [MISSING] make/cc          (~150 MB) -> will install (LoopTools build)\n"
-      NEED_CXX=1
+      NEED_LT_BUILD_TOOLS=1
       EST_MB=$((EST_MB + 150))
     fi
   fi
@@ -755,7 +796,7 @@ TOTAL_MISSING=$((
   NEED_FLINT + NEED_GMP + NEED_MPFR + NEED_MPC + NEED_BOOST +
   NEED_YAMLCPP + NEED_MPSOLVE + NEED_SUBTROPICA_CLONE +
   NEED_HYPERFLINT_BUILD + NEED_AMFLOW_CLONE + NEED_DESOLVER_BUILD +
-  NEED_FORM + NEED_FERMAT + NEED_GINSH + NEED_LOOPTOOLS + NEED_GFORTRAN
+  NEED_FORM + NEED_FERMAT + NEED_GINSH + NEED_LOOPTOOLS + NEED_GFORTRAN + NEED_LT_BUILD_TOOLS
 ))
 
 echo "------------------------------------------------------------------------"
@@ -834,6 +875,7 @@ fi
 
 # 4c. System packages (ONLY the missing ones! Never pass unavailable brew formulae)
 SYS_PKGS=()
+EXTRA_PKGS=()
 if [[ "${PKG_MGR}" == "apt" ]]; then
   [[ "${NEED_CXX}" -eq 1 ]] && SYS_PKGS+=(build-essential)
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja-build)
@@ -847,8 +889,9 @@ if [[ "${PKG_MGR}" == "apt" ]]; then
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(libboost-dev)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(libyaml-cpp-dev)
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
-  [[ "${NEED_GINSH}" -eq 1 ]] && SYS_PKGS+=(ginac-tools)
-  [[ "${NEED_GFORTRAN}" -eq 1 ]] && SYS_PKGS+=(gfortran)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac-tools)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gfortran)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && EXTRA_PKGS+=(build-essential)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing apt packages: ${SYS_PKGS[*]}"
     if sudo apt-get update -qq && sudo apt-get install -y "${SYS_PKGS[@]}"; then
@@ -872,8 +915,9 @@ elif [[ "${PKG_MGR}" == "brew" ]]; then
   [[ "${NEED_MPC}" -eq 1 ]] && SYS_PKGS+=(libmpc)
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp)
-  [[ "${NEED_GINSH}" -eq 1 ]] && SYS_PKGS+=(ginac)
-  [[ "${NEED_GFORTRAN}" -eq 1 ]] && SYS_PKGS+=(gcc)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gcc)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && record_skip "LoopTools build tools (install Xcode Command Line Tools)"
   if [[ "${NEED_MPSOLVE}" -eq 1 ]]; then
     has_cmd autoconf || SYS_PKGS+=(autoconf)
     has_cmd automake || SYS_PKGS+=(automake)
@@ -897,8 +941,9 @@ elif [[ "${PKG_MGR}" == "dnf" ]]; then
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost-devel)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp-devel)
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
-  [[ "${NEED_GINSH}" -eq 1 ]] && SYS_PKGS+=(ginac-utils)
-  [[ "${NEED_GFORTRAN}" -eq 1 ]] && SYS_PKGS+=(gcc-gfortran)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac-utils)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gcc-gfortran)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && EXTRA_PKGS+=(gcc make)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing dnf packages: ${SYS_PKGS[*]}"
     if sudo dnf install -y "${SYS_PKGS[@]}"; then
@@ -920,8 +965,9 @@ elif [[ "${PKG_MGR}" == "pacman" ]]; then
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp)
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
-  [[ "${NEED_GINSH}" -eq 1 ]] && SYS_PKGS+=(ginac)
-  [[ "${NEED_GFORTRAN}" -eq 1 ]] && SYS_PKGS+=(gcc-fortran)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gcc-fortran)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && EXTRA_PKGS+=(base-devel)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing pacman packages: ${SYS_PKGS[*]}"
     if sudo pacman -S --needed --noconfirm "${SYS_PKGS[@]}"; then
@@ -930,8 +976,29 @@ elif [[ "${PKG_MGR}" == "pacman" ]]; then
       record_fail "pacman install (${SYS_PKGS[*]}) failed"
     fi
   fi
-elif [[ $((NEED_POLYMAKE + NEED_CXX + NEED_CMAKE + NEED_GMP + NEED_MPFR + NEED_FLINT + NEED_MPC + NEED_BOOST + NEED_YAMLCPP + NEED_MPSOLVE + NEED_GINSH + NEED_GFORTRAN)) -gt 0 ]]; then
+elif [[ $((NEED_POLYMAKE + NEED_CXX + NEED_CMAKE + NEED_GMP + NEED_MPFR + NEED_FLINT + NEED_MPC + NEED_BOOST + NEED_YAMLCPP + NEED_MPSOLVE + NEED_GINSH + NEED_GFORTRAN + NEED_LT_BUILD_TOOLS)) -gt 0 ]]; then
   record_skip "No supported system package manager detected; install native C++/polymake dependencies manually"
+fi
+
+# Never let a missing optional package cancel a required transaction or
+# prevent an independent extra from being installed.
+if [[ ${#EXTRA_PKGS[@]} -gt 0 ]]; then
+  if [[ "${PKG_MGR}" == apt && ${#SYS_PKGS[@]} -eq 0 ]]; then
+    sudo apt-get update -qq || record_skip "apt-get update for optional packages failed"
+  fi
+  for pkg in "${EXTRA_PKGS[@]}"; do
+    case "${PKG_MGR}" in
+      brew) brew_safe_install "${pkg}" optional || true; continue ;;
+      apt)    install_cmd=(sudo apt-get install -y) ;;
+      dnf)    install_cmd=(sudo dnf install -y) ;;
+      pacman) install_cmd=(sudo pacman -S --needed --noconfirm) ;;
+    esac
+    if "${install_cmd[@]}" "${pkg}"; then
+      record_ok "${PKG_MGR}:${pkg}"
+    else
+      record_skip "${PKG_MGR} install ${pkg} failed (optional)"
+    fi
+  done
 fi
 
 # 4c-2. macOS MPSolve source build fallback (robol/MPSolve -> ~/.local/bin/mpsolve)
@@ -1259,9 +1326,11 @@ install_form_binary() {
   rm -rf "${dest}" && mv "${tmp}/form-${FORM_VERSION}-${plat}" "${dest}" || { rm -rf "${tmp}"; return 1; }
   rm -rf "${tmp}"
   [[ -x "${dest}/form" ]] || return 1
-  ln -sf "${dest}/form" "${FEYNALL_BIN}/form"
+  local major
+  major="$(form_major_version "${dest}/form")" || return 1
+  [[ -n "${major}" && "${major}" -ge 5 ]] || return 1
+  ln -sf "${dest}/form" "${FEYNALL_BIN}/form" || return 1
   [[ -x "${dest}/tform" ]] && ln -sf "${dest}/tform" "${FEYNALL_BIN}/tform"
-  "${FEYNALL_BIN}/form" -v >/dev/null 2>&1 || true
   return 0
 }
 
@@ -1283,30 +1352,33 @@ install_fermat_binary() {
   return 0
 }
 
-build_looptools() {
-  local src="${SRC_BASE}/LoopTools-${LOOPTOOLS_VERSION}" prefix="${OPT_DIR}/looptools"
+build_looptools() (
+  local prefix="${OPT_DIR}/looptools" work
   mkdir -p "${SRC_BASE}" "${OPT_DIR}" "${FEYNALL_BIN}" || return 1
-  if [[ ! -f "${src}/configure" ]]; then
-    curl -fsSL "${LOOPTOOLS_BASE}/LoopTools-${LOOPTOOLS_VERSION}.tar.gz" | tar -xz -C "${SRC_BASE}" || return 1
+  # A checkout in SRC_BASE (including a previous --keep-build) belongs to
+  # the user. Extract, build and clean up only inside our unique directory.
+  work="$(mktemp -d "${SRC_BASE}/looptools-build.XXXXXXXX")" || return 1
+  if [[ "${KEEP_BUILD}" -eq 1 ]]; then
+    echo "    Keeping LoopTools build in ${work}"
+  else
+    trap 'rm -rf -- "${work}"' EXIT
   fi
+  curl -fsSL "${LOOPTOOLS_BASE}/LoopTools-${LOOPTOOLS_VERSION}.tar.gz" | tar -xz -C "${work}" || return 1
   (
-    cd "${src}" || exit 1
+    cd "${work}/LoopTools-${LOOPTOOLS_VERSION}" || exit 1
     # LoopTools' configure auto-detects mcc (MathLink) and builds the
     # LoopTools MathLink executable when a Wolfram installation is present.
     FC="${FC:-gfortran}" ./configure --prefix="${prefix}" >/dev/null || exit 1
     make -j "${NCPU}" >/dev/null || exit 1
     make install >/dev/null || exit 1
   ) || return 1
-  [[ -x "${prefix}/bin/lt" ]] || return 1
-  ln -sf "${prefix}/bin/lt" "${FEYNALL_BIN}/lt"
+  is_looptools_lt "${prefix}/bin/lt" || return 1
+  ln -sf "${prefix}/bin/lt" "${FEYNALL_BIN}/lt" || return 1
   if [[ -x "${prefix}/bin/LoopTools" ]]; then
-    ln -sf "${prefix}/bin/LoopTools" "${FEYNALL_BIN}/LoopTools"
-  fi
-  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
-    rm -rf "${src}"
+    ln -sf "${prefix}/bin/LoopTools" "${FEYNALL_BIN}/LoopTools" || return 1
   fi
   return 0
-}
+)
 
 if [[ "${NEED_FORM}" -eq 1 ]]; then
   echo "==> Installing FORM ${FORM_VERSION} (official static binary)..."
@@ -1327,7 +1399,7 @@ if [[ "${NEED_FERMAT}" -eq 1 ]]; then
 fi
 
 if [[ "${NEED_GINSH}" -eq 1 ]]; then
-  if has_cmd ginsh; then
+  if working_ginsh; then
     record_ok "GiNaC ginsh ($(command -v ginsh))"
   else
     record_skip "GiNaC ginsh (install the GiNaC CLI package manually; only needed for SubTropica STVerify)"
@@ -1339,6 +1411,9 @@ if [[ "${NEED_LOOPTOOLS}" -eq 1 ]]; then
     echo "==> Building LoopTools ${LOOPTOOLS_VERSION} (${NCPU} threads)..."
     if build_looptools; then
       record_ok "LoopTools ${LOOPTOOLS_VERSION} (${OPT_DIR}/looptools; lt$([[ -x "${OPT_DIR}/looptools/bin/LoopTools" ]] && echo " + MathLink exe"))"
+      if [[ "${NEED_LT_MATHLINK}" -eq 1 && ! -x "${FEYNALL_BIN}/LoopTools" ]]; then
+        record_skip "LoopTools MathLink executable was not built (check mcc)"
+      fi
     else
       record_skip "LoopTools ${LOOPTOOLS_VERSION} (optional) build failed -- needs gfortran + make; re-run with --keep-build to inspect"
     fi

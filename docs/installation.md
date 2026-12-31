@@ -13,19 +13,22 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
   bash scripts/setup_deps.sh --with-pysecdec            # optional: pySecDec for the AMFlow-only auxiliary check
   bash scripts/setup_deps.sh --profile minimal --with-extras   # optional extras (default ON for --profile full)
   ```
-  **Optional extras** (`--with-extras`, default on for `--profile full`; `--no-extras` to skip). Install-time only: nothing is preloaded, so FeynALL's runtime is unchanged. Failures are reported as `[SKIP]` and never fail the installer.
+  **Optional extras** are enabled by default for `--profile full`. Use `--with-extras` on other profiles or `--no-extras` to skip them. Required packages install separately. An optional package failure produces `[SKIP]`, and a required package failure still returns a nonzero exit code.
 
   | Tool | Installed as | Used by |
   |---|---|---|
-  | FORM 5.0.2 (`form`, `tform`) | official static binary -> `~/.feynall/opt/form-5.0.2` | SubTropica `Integrator->"HyperFORM"` (needs FORM >= 5; apt ships 4.3) |
+  | FORM 5.0.2 (`form`, `tform`) | official static binary -> `~/.feynall/opt/form-5.0.2` | Pass `options={"integrator":"HyperFORM"}` to `generate_script(stage="subtropica", ...)` with HyperFORM installed separately. |
   | Fermat (`fer64`) | official binary (R. H. Lewis; Linux x86_64, macOS arm64/x86_64) -> `~/.feynall/opt/fermat` | Kira (`FERMATPATH` auto-exported by the local runner), FeynHelpers `FerSolve` |
   | GiNaC `ginsh` | `apt ginac-tools` / `brew ginac` / `dnf ginac-utils` / `pacman ginac` | SubTropica `STVerify` |
   | LoopTools 2.16 (`lt`, MathLink `LoopTools` if `mcc` exists) | built from source (needs `gfortran`) -> `~/.feynall/opt/looptools` | FeynHelpers `LToolsEvaluate`, numerical one-loop checks |
   | Package-X | `OneLoop.m` ships inside FeynHelpers; full X 2.1.1 (McMule mirror) via `--with-wl` | FeynHelpers `PaXEvaluate` |
 
-  Overrides: `FEYNALL_OPT_DIR`, `FEYNALL_FORM_VERSION`, `FEYNALL_LOOPTOOLS_VERSION`, `FERMATPATH`. `env_doctor` reports them as optional `tools.form` / `tools.ginsh` / `tools.looptools` (plus `tools.packagex` / `tools.looptools_mathlink` in verify mode).
-  ```bash
-  ```
+  Use `FEYNALL_OPT_DIR`, `FEYNALL_FORM_VERSION` and `FEYNALL_LOOPTOOLS_VERSION` to override installation defaults. LoopTools builds in its own temporary directory. Use `--keep-build` to retain it. Re-run setup after installing `mcc` to add a missing MathLink executable.
+
+  The quick doctor checks paths only. In verify mode it checks the FORM version, evaluates `1+1` in ginsh and requests the `bb0` coefficient from `lt 1 1 1`. Verification also checks for Package-X and the LoopTools MathLink file in the Wolfram installation. If an older installation has a standalone FeynHelpers directory, run setup with `--with-wl` to copy it into FeynCalc's AddOns directory while preserving the original.
+
+  Both quick Wolfram evaluations and local jobs respect profile entries `tools.fermat`, `tools.looptools_mathlink` and `tools.form`. Otherwise set `FERMATPATH`, `FEYNALL_LOOPTOOLS_MLINK` and `FEYNALL_FORM_PATH` or let the tools resolve from the worker's PATH. FeynHelpers loads only when `load_feynhelpers` is enabled.
+
   > **macOS 26/27 (Apple Clang 21 / libc++ 21) note**: `polymake` and `mpsolve` are no longer in Homebrew core, and upstream `polymake 4.15` does not compile under Apple Clang 21 / libc++ 21. `setup_deps.sh` automatically builds `mpsolve` from source (`~/.local/bin/mpsolve`), builds HyperFLINT (`hyperflint-cli` + `hyperflint_librarylink` with Homebrew `libomp`/`mimalloc`/static `libflint.a`) and AMFlow `desolver` with Apple Clang + `libomp`, and never aborts if `polymake` is skipped. To build `polymake 4.15` natively on macOS 26/27 via Homebrew `gcc` or `llvm@19` (with automatic `support/configure.pl` `-iwithsysroot` & GCC 14 `lrs` patches):
   > ```bash
   > bash scripts/build_polymake_macos.sh --yes
@@ -35,6 +38,7 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
   powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full -DryRun
   powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full
   ```
+  `-WithExtras` and `-NoExtras` apply to the CLI tools in WSL2 and, with `-WithWL`, to Package-X in native Wolfram. The caller's environment is restored after setup.
 - **Mathematica / Wolfram Packages Only** (`FeynArts`, `FeynCalc`, `FeynHelpers`, `FeynRules`, `SubTropica`, `AMFlow` — checks `$UserBaseDirectory/Applications`, skips existing packages, and falls back to `git clone` if Mathematica's `Import` hits proxy/503 errors):
   ```bash
   FEYNALL_WL_DRY_RUN=1 wolframscript -file scripts/install_wl_packages.wl dry-run

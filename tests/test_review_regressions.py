@@ -354,8 +354,8 @@ def test_polymake_cache_rejects_invalid_geometry_and_reruns(tmp_path):
 
 
 def test_doctor_quick_does_not_claim_polymake_verified(monkeypatch, tmp_path):
-    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda name: "/tmp/polymake" if name == "polymake" else None)
-    monkeypatch.setattr("feynall_mcp.doctor.discover_wolfram_candidates", lambda: [])
+    monkeypatch.setattr("feynall_mcp.doctor.which_augmented", lambda name, search_path=None: "/tmp/polymake" if name == "polymake" else None)
+    monkeypatch.setattr("feynall_mcp.doctor.discover_wolfram_candidates", lambda **kw: [])
     report = run_doctor(mode="quick", workspace_dir=tmp_path)
     assert report["tools"]["polymake"]["functional_probe"]["verified"] is False
     assert report["tools"]["polymake"]["functional_probe"]["status"] == "not_run"

@@ -546,7 +546,7 @@ def test_doctor_prefers_fixed_system_locations_before_path(monkeypatch: pytest.M
     monkeypatch.setattr(
         doctor,
         "which_augmented",
-        lambda name: "/tmp/hijack/wolframscript" if name == "wolframscript" else None,
+        lambda name, search_path=None: "/tmp/hijack/wolframscript" if name == "wolframscript" else None,
     )
 
     cands = doctor.discover_wolfram_candidates(sys_override="Linux")

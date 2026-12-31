@@ -44,6 +44,18 @@ If[!MemberQ[$Packages, "HyperIntica`"],
     Print["[FeynALL][ERROR] HyperIntica` is not loaded"]; Exit[1]]];
 
 (* Pin command variables for this job only; ConfigureSubTropica persists user config. *)
+{% if use_hyperform | default(false) %}
+(* Use the worker's PATH before a login shell can reset it. Keep explicit paths. *)
+Module[{form = Environment["FEYNALL_FORM_PATH"]},
+  If[!StringQ[form] || form === "",
+    form = If[StringQ[SubTropica`$FormPath] && SubTropica`$FormPath =!= "",
+      SubTropica`$FormPath, SubTropica`stFindOnPath["form"]]];
+  If[!StringQ[form] || !FileExistsQ[form],
+    Print["[FeynALL][ERROR] HyperFORM requires FORM 5. Set FEYNALL_FORM_PATH to the executable."];
+    Exit[1]];
+  SubTropica`$FormPath = form;
+];
+{% endif %}
 {% if polymake_path_wl | default(None) %}
 requestedPolymake = {{ polymake_path_wl }};
 SubTropica`$PolymakeCommand = requestedPolymake;
@@ -151,7 +163,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
         "Order" -> {{ order | default(0) }},
         "MethodPolysAndPairs" -> {{ wl_str(method_polys_and_pairs | default("Standard")) }},
         "KernelsAvailable" -> 1,
-        "Integrator" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
+        "Integrator" -> {% if use_hyperform | default(false) %}"HyperFORM"{% else %}If[hfAvailable, "HyperFLINT", "HyperIntica"]{% endif %},
         "LROrderBackend" -> lrBackend,
         "Normalization" -> normExpr,
         "Rationalize" -> {{ rationalize | default("Automatic") }}
@@ -255,7 +267,7 @@ Module[{tStart, tIntegTotal, tPostTotal, outJson, prop, kin, loops, expList,
     "subtropica_builtin_propagator_sign" -> stHasBuiltinPropSign,
     "D0" -> {{ d0 | default(4) }},
     "family_id" -> "{{ family_id }}",
-    "engine" -> If[hfAvailable, "HyperFLINT", "HyperIntica"],
+    "engine" -> {% if use_hyperform | default(false) %}"HyperFORM"{% else %}If[hfAvailable, "HyperFLINT", "HyperIntica"]{% endif %},
     "lr_order_backend" -> lrBackend,
     "method_polys_and_pairs" -> {{ wl_str(method_polys_and_pairs | default("Standard")) }},
     "subtraction" -> If[subtractionOpt === Automatic, "Automatic", subtractionOpt],

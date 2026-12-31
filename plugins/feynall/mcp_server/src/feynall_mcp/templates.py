@@ -648,6 +648,7 @@ def generate_stage_scripts(
             ),
             "rationalize": opts.get("rationalize", "Automatic"),
             "use_hyperflint": None if opts.get("use_hyperflint") is None else bool(opts["use_hyperflint"]),
+            "use_hyperform": opts.get("integrator") == "HyperFORM",
             "output_json_wl": encode_wl_path(out_json_target, quote=True),
         }
         rendered = render_template("subtropica_eval.wl.j2", ctx, templates_dir=templates_dir)
