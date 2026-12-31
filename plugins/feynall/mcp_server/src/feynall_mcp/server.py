@@ -389,7 +389,10 @@ def generate_script(
       - output_filename (str): Custom generated .wl filename inside the stage folder.
       - integrals (list[list[int]]): Override target integral index vectors.
       - subtropica: order (int), dimension (D0 - 2*eps), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool), use_hyperflint (bool, default false).
+        integrator="HyperFORM" opts into a separately installed HyperFORM and FORM 5 on the worker.
       - feyncalc: amp_file, incoming_momenta, outgoing_momenta, fa_rules_wl, projector_wl. Supply a complete ordered propagator basis.
+        load_feynhelpers (bool, default false; also feyncalc_auto): also load FeynHelpers (PaXEvaluate/LToolsEvaluate/FerSolve)
+        wired to the Fermat/LoopTools installed by setup_deps.sh --with-extras. Off by default to keep FeynCalc start-up fast.
       - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("MMA" for source-only or remote installs, "CPP" auto-selected for local solver binaries; explicit override supported), amflow_dir (str), threads (int), apply_msbar_factor (bool), ibp_reducer ("Blade"|"Kira"|"FiniteFlow+LiteRed"|"FIRE+LiteRed"), blade_dir (worker directory containing Blade.wl and install.m).
       - ibp_blade: blade_dir (worker path), threads (int), blade_prescriptions (one integer per propagator, distinct from AMFlow loop prescriptions),
         scaleless_zero_integrals (index vectors rechecked by Pak/Lee before omission from the reduction).

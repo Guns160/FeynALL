@@ -15,6 +15,13 @@
 #   ./scripts/setup_deps.sh --with-wl                 # Also check/install Mathematica packages via wolframscript
 #   ./scripts/setup_deps.sh --with-pysecdec           # Optional: pySecDec venv for the AMFlow-only cross-check
 #   ./scripts/setup_deps.sh --build-polymake          # Force patched macOS source build of polymake 4.15
+#   ./scripts/setup_deps.sh --profile minimal --with-extras   # uv + MCP venv + FORM/Fermat/GiNaC/LoopTools
+#   ./scripts/setup_deps.sh --profile full --no-extras        # Full stack WITHOUT the optional extras
+#
+# Extras (on by default for --profile full, opt-in elsewhere; install-time only, never loaded by default):
+#   FORM 5.x (form/tform), Fermat (fer64), GiNaC (ginsh), LoopTools (lt + MathLink when Wolfram is found).
+#   Package-X: PaXEvaluate uses the OneLoop.m library bundled with FeynHelpers 2; the full Package-X (X/)
+#   is installed by install_wl_packages.wl when --with-wl is given.
 # ==============================================================================
 
 set -euo pipefail
@@ -46,6 +53,16 @@ AMFLOW_REPO_UPSTREAM="https://gitlab.com/multiloop-pku/amflow.git"
 MPSOLVE_REPO="https://github.com/robol/MPSolve.git"
 MPSOLVE_TAG="3.2.1"
 
+# Optional extras (FORM / Fermat / GiNaC / LoopTools / Package-X). -1 = auto (on for profile=full).
+WITH_EXTRAS=-1
+OPT_DIR="${FEYNALL_OPT_DIR:-${HOME}/.feynall/opt}"
+FEYNALL_BIN="${HOME}/.feynall/bin"
+FORM_VERSION="${FEYNALL_FORM_VERSION:-5.0.2}"
+FORM_RELEASE_BASE="https://github.com/form-dev/form/releases/download"
+FERMAT_BASE="https://home.bway.net/lewis/fermat64"
+LOOPTOOLS_VERSION="${FEYNALL_LOOPTOOLS_VERSION:-2.16}"
+LOOPTOOLS_BASE="https://feynarts.de/looptools"
+
 usage() {
   cat <<'EOF'
 FeynALL Incremental Dependency Installer (macOS / Linux / WSL2 — Zero Docker)
@@ -60,6 +77,11 @@ Options:
   --with-wl         Also invoke scripts/install_wl_packages.wl if wolframscript is found
   --with-pysecdec   Optional: create ~/.feynall/venvs/pysecdec with pySecDec (GPL-3.0, external) for the
                     auxiliary cross-check of AMFlow-only masters. Not part of any profile.
+  --with-extras     Also install the optional extras: FORM 5.x, Fermat (fer64), GiNaC (ginsh) and
+                    LoopTools (CLI + MathLink when Wolfram is found) into ~/.feynall/{opt,bin}.
+                    Default: on for --profile full, off for minimal/analytic. Package-X comes with
+                    FeynHelpers 2 (OneLoop.m); --with-wl additionally installs the full Package-X.
+  --no-extras       Skip the optional extras even for --profile full.
   --build-polymake  On macOS, build polymake 4.15 from patched source via build_polymake_macos.sh
   --dry-run         Detect installed vs missing components without modifying the system
   --yes, -y         Skip confirmation prompts
@@ -102,6 +124,14 @@ while [[ $# -gt 0 ]]; do
       KEEP_BUILD=1
       shift
       ;;
+    --with-extras)
+      WITH_EXTRAS=1
+      shift
+      ;;
+    --no-extras)
+      WITH_EXTRAS=0
+      shift
+      ;;
     --help|-h)
       usage
       exit 0
@@ -121,6 +151,13 @@ case "${PROFILE}" in
     exit 2
     ;;
 esac
+
+# Optional extras (FORM / Fermat / GiNaC ginsh / LoopTools [+ Package-X via WL]):
+# on by default for the full profile, opt-in elsewhere. Install-time only --
+# nothing is loaded by FeynALL at runtime unless explicitly requested.
+if [[ "${WITH_EXTRAS}" -eq -1 ]]; then
+  if [[ "${PROFILE}" == "full" ]]; then WITH_EXTRAS=1; else WITH_EXTRAS=0; fi
+fi
 
 case "${CHANNEL}" in
   feynall-fast|upstream) ;;
@@ -190,7 +227,7 @@ record_fail() { FAILED_STEPS+=("$1"); echo "ERROR: $1" >&2; }
 has_cmd() { command -v "$1" >/dev/null 2>&1; }
 
 brew_safe_install() {
-  local pkg="$1"
+  local pkg="$1" policy="${2:-required}"
   if brew list --formula "${pkg}" >/dev/null 2>&1; then
     return 0
   fi
@@ -203,7 +240,11 @@ brew_safe_install() {
     record_ok "brew:${pkg}"
     return 0
   else
-    record_fail "brew install ${pkg} failed (check Xcode CLT / macOS compatibility)"
+    if [[ "${policy}" == optional ]]; then
+      record_skip "brew install ${pkg} failed (optional)"
+    else
+      record_fail "brew install ${pkg} failed (check Xcode CLT / macOS compatibility)"
+    fi
     return 1
   fi
 }
@@ -367,6 +408,84 @@ find_desolver_bin() {
   return 1
 }
 
+# --- Optional extras helpers (FORM / Fermat / ginsh / LoopTools) -------------
+find_form_bin() {
+  if has_cmd form; then command -v form; return 0; fi
+  [[ -x "${FEYNALL_BIN}/form" ]] && { echo "${FEYNALL_BIN}/form"; return 0; }
+  return 1
+}
+
+run_extra_probe() {
+  if has_cmd timeout; then
+    timeout -k 1 5 "$@"
+  elif has_cmd perl; then
+    # macOS has no GNU timeout.
+    perl -e 'alarm 5; exec @ARGV or die $!' "$@"
+  else
+    return 1
+  fi
+}
+
+form_major_version() {
+  run_extra_probe "$1" -v </dev/null 2>&1 |
+    sed -nE '1s/^.*FORM[[:space:]]+([0-9]{1,3})\.[0-9]+.*/\1/p'
+}
+
+working_ginsh() {
+  has_cmd ginsh && printf '1+1;\nquit;\n' | run_extra_probe ginsh 2>/dev/null |
+    grep -E '^[[:space:]]*2[[:space:]]*$' >/dev/null
+}
+
+find_fermat_bin() {
+  if [[ -n "${FERMATPATH:-}" && -x "${FERMATPATH}" ]]; then echo "${FERMATPATH}"; return 0; fi
+  if has_cmd fer64; then command -v fer64; return 0; fi
+  [[ -x "${FEYNALL_BIN}/fer64" ]] && { echo "${FEYNALL_BIN}/fer64"; return 0; }
+  return 1
+}
+
+# Other programs (including localtunnel) also install an "lt" command.
+# At unit masses and momentum the finite part of bb0 is 2 - pi/sqrt(3).
+is_looptools_lt() {
+  local exe="$1"
+  [[ -f "${exe}" && -x "${exe}" ]] || return 1
+  run_extra_probe "${exe}" 1 1 1 </dev/null 2>/dev/null |
+    LC_ALL=C awk 'tolower($0) ~ /^[[:space:]]*bb0[[:space:]]*=/ {
+      sub(/^[^=]*=[[:space:]]*[(]?[[:space:]]*/, "")
+      error = ($0 + 0) - 0.1862006358
+      if (error > -1e-5 && error < 1e-5) found = 1
+    } END { exit !found }'
+}
+
+find_looptools_lt() {
+  local b prev=""
+  for b in "${FEYNALL_BIN}/lt" "${OPT_DIR}/looptools/bin/lt" "$(command -v lt || true)"; do
+    [[ -n "${b}" && ! "${b}" -ef "${prev}" ]] || continue
+    if is_looptools_lt "${b}"; then echo "${b}"; return 0; fi
+    [[ -f "${b}" ]] && prev="${b}"
+  done
+  return 1
+}
+
+form_platform_suffix() {
+  case "${OS_RAW}-${ARCH_RAW}" in
+    Linux-x86_64)            echo "x86_64-linux" ;;
+    Linux-aarch64|Linux-arm64) echo "arm64-linux" ;;
+    Darwin-arm64)            echo "arm64-osx" ;;
+    Darwin-x86_64)           echo "x86_64-osx" ;;
+    *) return 1 ;;
+  esac
+}
+
+fermat_archive_for_platform() {
+  # Official Fermat 64-bit builds by R. H. Lewis (no Linux/arm64 build exists).
+  case "${OS_RAW}-${ARCH_RAW}" in
+    Linux-x86_64)  echo "Ferl7.tar.gz" ;;
+    Darwin-arm64)  echo "Ferm7a.tar.gz" ;;
+    Darwin-x86_64) echo "Ferm7i.tar.gz" ;;
+    *) return 1 ;;
+  esac
+}
+
 # ------------------------------------------------------------------------------
 # 3. Inventory Check — Determine Exact Delta (What is Found vs Missing)
 # ------------------------------------------------------------------------------
@@ -389,6 +508,13 @@ NEED_SUBTROPICA_CLONE=0
 NEED_HYPERFLINT_BUILD=0
 NEED_AMFLOW_CLONE=0
 NEED_DESOLVER_BUILD=0
+NEED_FORM=0
+NEED_FERMAT=0
+NEED_GINSH=0
+NEED_LOOPTOOLS=0
+NEED_GFORTRAN=0
+NEED_LT_BUILD_TOOLS=0
+NEED_LT_MATHLINK=0
 
 EST_MB=0
 
@@ -594,12 +720,83 @@ if [[ "${PROFILE}" == "full" ]]; then
   fi
 fi
 
+# Optional extras: FORM 5 / Fermat / GiNaC ginsh / LoopTools (+ Package-X note)
+if [[ "${WITH_EXTRAS}" -eq 1 ]]; then
+  echo "  --- optional extras (--with-extras; install-time only, never auto-loaded) ---"
+  FORM_BIN="$(find_form_bin || true)"
+  if [[ -n "${FORM_BIN}" ]]; then
+    if ! FORM_MAJOR="$(form_major_version "${FORM_BIN}")" || [[ -z "${FORM_MAJOR}" || "${FORM_MAJOR}" -lt 5 ]]; then
+      printf "  [MISSING] FORM >= 5        (found FORM %s at %s; HyperFORM needs 5.x) -> will add FORM %s to %s\n" \
+        "${FORM_MAJOR:-unverified}" "${FORM_BIN}" "${FORM_VERSION}" "${FEYNALL_BIN}"
+      NEED_FORM=1
+      EST_MB=$((EST_MB + 10))
+    else
+      printf "  [FOUND  ] FORM             (%s)\n" "${FORM_BIN}"
+    fi
+  elif form_platform_suffix >/dev/null; then
+    printf "  [MISSING] FORM %s       (~10 MB) -> official static binary -> %s\n" "${FORM_VERSION}" "${FEYNALL_BIN}"
+    NEED_FORM=1
+    EST_MB=$((EST_MB + 10))
+  else
+    printf "  [INFO   ] FORM             no official binary for %s/%s (build from github.com/form-dev/form)\n" "${OS_RAW}" "${ARCH_RAW}"
+  fi
+
+  FER_BIN="$(find_fermat_bin || true)"
+  if [[ -n "${FER_BIN}" ]]; then
+    printf "  [FOUND  ] Fermat (fer64)   (%s)\n" "${FER_BIN}"
+  elif fermat_archive_for_platform >/dev/null; then
+    printf "  [MISSING] Fermat (fer64)   (~15 MB) -> official binary (R. H. Lewis) -> %s\n" "${FEYNALL_BIN}"
+    NEED_FERMAT=1
+    EST_MB=$((EST_MB + 15))
+  else
+    printf "  [INFO   ] Fermat           no official build for %s/%s (Kira falls back to FireFly)\n" "${OS_RAW}" "${ARCH_RAW}"
+  fi
+
+  if working_ginsh; then
+    printf "  [FOUND  ] GiNaC ginsh      (%s)\n" "$(command -v ginsh)"
+  else
+    printf "  [MISSING] GiNaC ginsh      (~10 MB) -> will install via %s (SubTropica STVerify)\n" "${PKG_MGR}"
+    NEED_GINSH=1
+    EST_MB=$((EST_MB + 10))
+  fi
+
+  LT_BIN="$(find_looptools_lt || true)"
+  if has_cmd "${MCC:-mcc}" && ! has_cmd LoopTools &&
+     [[ ! -x "${OPT_DIR}/looptools/bin/LoopTools" && ! -x "${FEYNALL_LOOPTOOLS_MLINK:-}" ]]; then
+    NEED_LT_MATHLINK=1
+  fi
+  if [[ -n "${LT_BIN}" && "${NEED_LT_MATHLINK}" -eq 0 ]]; then
+    printf "  [FOUND  ] LoopTools (lt)   (%s)\n" "${LT_BIN}"
+  else
+    if [[ -n "${LT_BIN}" ]]; then
+      echo "  [INFO   ] LoopTools CLI found, but MathLink is missing and mcc is now available."
+    fi
+    printf "  [MISSING] LoopTools %s   (~20 MB) -> will build into %s/looptools%s\n" "${LOOPTOOLS_VERSION}" "${OPT_DIR}" \
+      "$([[ "${NEED_LT_MATHLINK}" -eq 1 ]] && echo " (+ MathLink exe)" || echo "")"
+    NEED_LOOPTOOLS=1
+    EST_MB=$((EST_MB + 20))
+    if ! has_cmd "${FC:-gfortran}"; then
+      printf "  [MISSING] gfortran         (~40 MB) -> will install (LoopTools build)\n"
+      NEED_GFORTRAN=1
+      EST_MB=$((EST_MB + 40))
+    fi
+    if [[ "${NEED_CXX}" -eq 0 ]] && { ! has_cmd make || ! has_cmd "${CC:-cc}"; }; then
+      printf "  [MISSING] make/cc          (~150 MB) -> will install (LoopTools build)\n"
+      NEED_LT_BUILD_TOOLS=1
+      EST_MB=$((EST_MB + 150))
+    fi
+  fi
+
+  printf "  [INFO   ] Package-X        OneLoop.m ships inside FeynHelpers (PaXEvaluate); full X 2.1.1 via --with-wl\n"
+fi
+
 TOTAL_MISSING=$((
   NEED_UV + NEED_MCP_SYNC + NEED_POLYMAKE + NEED_CMAKE + NEED_CXX +
   NEED_PKGCONF + NEED_LIBOMP + NEED_MIMALLOC +
   NEED_FLINT + NEED_GMP + NEED_MPFR + NEED_MPC + NEED_BOOST +
   NEED_YAMLCPP + NEED_MPSOLVE + NEED_SUBTROPICA_CLONE +
-  NEED_HYPERFLINT_BUILD + NEED_AMFLOW_CLONE + NEED_DESOLVER_BUILD
+  NEED_HYPERFLINT_BUILD + NEED_AMFLOW_CLONE + NEED_DESOLVER_BUILD +
+  NEED_FORM + NEED_FERMAT + NEED_GINSH + NEED_LOOPTOOLS + NEED_GFORTRAN + NEED_LT_BUILD_TOOLS
 ))
 
 echo "------------------------------------------------------------------------"
@@ -616,7 +813,12 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   fi
   if [[ "${WITH_WL}" -eq 1 && -n "${WOLFRAM_BIN}" ]]; then
     echo "[DRY-RUN] Previewing Wolfram Language package status..."
-    FEYNALL_WL_DRY_RUN=1 "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl" dry-run || true
+    FEYNALL_WL_EXTRAS="${WITH_EXTRAS}" FEYNALL_WL_DRY_RUN=1 "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl" dry-run || true
+  fi
+  if [[ "${WITH_EXTRAS}" -eq 1 ]]; then
+    echo "[DRY-RUN] Extras enabled: FORM/Fermat -> ${OPT_DIR} (symlinked into ${FEYNALL_BIN}), LoopTools built from source, ginsh via ${PKG_MGR}."
+  else
+    echo "[DRY-RUN] Extras (FORM/Fermat/ginsh/LoopTools) skipped; add --with-extras to include them."
   fi
   echo "[DRY-RUN] No changes were made. Re-run without --dry-run to install missing items."
   exit 0
@@ -673,6 +875,7 @@ fi
 
 # 4c. System packages (ONLY the missing ones! Never pass unavailable brew formulae)
 SYS_PKGS=()
+EXTRA_PKGS=()
 if [[ "${PKG_MGR}" == "apt" ]]; then
   [[ "${NEED_CXX}" -eq 1 ]] && SYS_PKGS+=(build-essential)
   [[ "${NEED_CMAKE}" -eq 1 ]] && SYS_PKGS+=(cmake ninja-build)
@@ -686,6 +889,9 @@ if [[ "${PKG_MGR}" == "apt" ]]; then
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(libboost-dev)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(libyaml-cpp-dev)
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac-tools)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gfortran)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && EXTRA_PKGS+=(build-essential)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing apt packages: ${SYS_PKGS[*]}"
     if sudo apt-get update -qq && sudo apt-get install -y "${SYS_PKGS[@]}"; then
@@ -709,6 +915,9 @@ elif [[ "${PKG_MGR}" == "brew" ]]; then
   [[ "${NEED_MPC}" -eq 1 ]] && SYS_PKGS+=(libmpc)
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gcc)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && record_skip "LoopTools build tools (install Xcode Command Line Tools)"
   if [[ "${NEED_MPSOLVE}" -eq 1 ]]; then
     has_cmd autoconf || SYS_PKGS+=(autoconf)
     has_cmd automake || SYS_PKGS+=(automake)
@@ -732,6 +941,9 @@ elif [[ "${PKG_MGR}" == "dnf" ]]; then
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost-devel)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp-devel)
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac-utils)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gcc-gfortran)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && EXTRA_PKGS+=(gcc make)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing dnf packages: ${SYS_PKGS[*]}"
     if sudo dnf install -y "${SYS_PKGS[@]}"; then
@@ -753,6 +965,9 @@ elif [[ "${PKG_MGR}" == "pacman" ]]; then
   [[ "${NEED_BOOST}" -eq 1 ]] && SYS_PKGS+=(boost)
   [[ "${NEED_YAMLCPP}" -eq 1 ]] && SYS_PKGS+=(yaml-cpp)
   [[ "${NEED_MPSOLVE}" -eq 1 ]] && SYS_PKGS+=(mpsolve)
+  [[ "${NEED_GINSH}" -eq 1 ]] && EXTRA_PKGS+=(ginac)
+  [[ "${NEED_GFORTRAN}" -eq 1 ]] && EXTRA_PKGS+=(gcc-fortran)
+  [[ "${NEED_LT_BUILD_TOOLS}" -eq 1 ]] && EXTRA_PKGS+=(base-devel)
   if [[ ${#SYS_PKGS[@]} -gt 0 ]]; then
     echo "==> Installing missing pacman packages: ${SYS_PKGS[*]}"
     if sudo pacman -S --needed --noconfirm "${SYS_PKGS[@]}"; then
@@ -761,8 +976,29 @@ elif [[ "${PKG_MGR}" == "pacman" ]]; then
       record_fail "pacman install (${SYS_PKGS[*]}) failed"
     fi
   fi
-elif [[ $((NEED_POLYMAKE + NEED_CXX + NEED_CMAKE + NEED_GMP + NEED_MPFR + NEED_FLINT + NEED_MPC + NEED_BOOST + NEED_YAMLCPP + NEED_MPSOLVE)) -gt 0 ]]; then
+elif [[ $((NEED_POLYMAKE + NEED_CXX + NEED_CMAKE + NEED_GMP + NEED_MPFR + NEED_FLINT + NEED_MPC + NEED_BOOST + NEED_YAMLCPP + NEED_MPSOLVE + NEED_GINSH + NEED_GFORTRAN + NEED_LT_BUILD_TOOLS)) -gt 0 ]]; then
   record_skip "No supported system package manager detected; install native C++/polymake dependencies manually"
+fi
+
+# Never let a missing optional package cancel a required transaction or
+# prevent an independent extra from being installed.
+if [[ ${#EXTRA_PKGS[@]} -gt 0 ]]; then
+  if [[ "${PKG_MGR}" == apt && ${#SYS_PKGS[@]} -eq 0 ]]; then
+    sudo apt-get update -qq || record_skip "apt-get update for optional packages failed"
+  fi
+  for pkg in "${EXTRA_PKGS[@]}"; do
+    case "${PKG_MGR}" in
+      brew) brew_safe_install "${pkg}" optional || true; continue ;;
+      apt)    install_cmd=(sudo apt-get install -y) ;;
+      dnf)    install_cmd=(sudo dnf install -y) ;;
+      pacman) install_cmd=(sudo pacman -S --needed --noconfirm) ;;
+    esac
+    if "${install_cmd[@]}" "${pkg}"; then
+      record_ok "${PKG_MGR}:${pkg}"
+    else
+      record_skip "${PKG_MGR} install ${pkg} failed (optional)"
+    fi
+  done
 fi
 
 # 4c-2. macOS MPSolve source build fallback (robol/MPSolve -> ~/.local/bin/mpsolve)
@@ -1073,11 +1309,124 @@ if [[ "${NEED_POLYMAKE}" -eq 1 && "${OS_RAW}" == "Darwin" ]] && ! has_cmd polyma
   fi
 fi
 
+# 4f-2. Optional extras: FORM 5 / Fermat / LoopTools (ginsh + gfortran came via 4c).
+# Failures are reported as [SKIP] (never fatal): the extras are optional.
+# Everything lands in ${OPT_DIR} with symlinks in ${FEYNALL_BIN}; nothing is
+# sourced or preloaded by FeynALL, so runtime start-up cost is unchanged.
+install_form_binary() {
+  local plat tmp dest
+  plat="$(form_platform_suffix)" || return 1
+  dest="${OPT_DIR}/form-${FORM_VERSION}"
+  tmp="$(mktemp -d)" || return 1
+  mkdir -p "${OPT_DIR}" "${FEYNALL_BIN}" || return 1
+  if ! curl -fsSL "${FORM_RELEASE_BASE}/v${FORM_VERSION}/form-${FORM_VERSION}-${plat}.tar.gz" -o "${tmp}/form.tar.gz" \
+     || ! tar -xzf "${tmp}/form.tar.gz" -C "${tmp}"; then
+    rm -rf "${tmp}"; return 1
+  fi
+  rm -rf "${dest}" && mv "${tmp}/form-${FORM_VERSION}-${plat}" "${dest}" || { rm -rf "${tmp}"; return 1; }
+  rm -rf "${tmp}"
+  [[ -x "${dest}/form" ]] || return 1
+  local major
+  major="$(form_major_version "${dest}/form")" || return 1
+  [[ -n "${major}" && "${major}" -ge 5 ]] || return 1
+  ln -sf "${dest}/form" "${FEYNALL_BIN}/form" || return 1
+  [[ -x "${dest}/tform" ]] && ln -sf "${dest}/tform" "${FEYNALL_BIN}/tform"
+  return 0
+}
+
+install_fermat_binary() {
+  local archive tmp dest fer
+  archive="$(fermat_archive_for_platform)" || return 1
+  dest="${OPT_DIR}/fermat"
+  tmp="$(mktemp -d)" || return 1
+  mkdir -p "${OPT_DIR}" "${FEYNALL_BIN}" || return 1
+  if ! curl -fsSL "${FERMAT_BASE}/${archive}" -o "${tmp}/${archive}" || ! tar -xzf "${tmp}/${archive}" -C "${tmp}"; then
+    rm -rf "${tmp}"; return 1
+  fi
+  rm -f "${tmp}/${archive}"
+  rm -rf "${dest}" && mv "${tmp}" "${dest}" || { rm -rf "${tmp}"; return 1; }
+  fer="$(find "${dest}" -maxdepth 3 -type f -name fer64 | head -n 1)"
+  [[ -n "${fer}" ]] || return 1
+  chmod +x "${fer}"
+  ln -sf "${fer}" "${FEYNALL_BIN}/fer64"
+  return 0
+}
+
+build_looptools() (
+  local prefix="${OPT_DIR}/looptools" work
+  mkdir -p "${SRC_BASE}" "${OPT_DIR}" "${FEYNALL_BIN}" || return 1
+  # A checkout in SRC_BASE (including a previous --keep-build) belongs to
+  # the user. Extract, build and clean up only inside our unique directory.
+  work="$(mktemp -d "${SRC_BASE}/looptools-build.XXXXXXXX")" || return 1
+  if [[ "${KEEP_BUILD}" -eq 1 ]]; then
+    echo "    Keeping LoopTools build in ${work}"
+  else
+    trap 'rm -rf -- "${work}"' EXIT
+  fi
+  curl -fsSL "${LOOPTOOLS_BASE}/LoopTools-${LOOPTOOLS_VERSION}.tar.gz" | tar -xz -C "${work}" || return 1
+  (
+    cd "${work}/LoopTools-${LOOPTOOLS_VERSION}" || exit 1
+    # LoopTools' configure auto-detects mcc (MathLink) and builds the
+    # LoopTools MathLink executable when a Wolfram installation is present.
+    FC="${FC:-gfortran}" ./configure --prefix="${prefix}" >/dev/null || exit 1
+    make -j "${NCPU}" >/dev/null || exit 1
+    make install >/dev/null || exit 1
+  ) || return 1
+  is_looptools_lt "${prefix}/bin/lt" || return 1
+  ln -sf "${prefix}/bin/lt" "${FEYNALL_BIN}/lt" || return 1
+  if [[ -x "${prefix}/bin/LoopTools" ]]; then
+    ln -sf "${prefix}/bin/LoopTools" "${FEYNALL_BIN}/LoopTools" || return 1
+  fi
+  return 0
+)
+
+if [[ "${NEED_FORM}" -eq 1 ]]; then
+  echo "==> Installing FORM ${FORM_VERSION} (official static binary)..."
+  if install_form_binary; then
+    record_ok "FORM ${FORM_VERSION} (${FEYNALL_BIN}/form, tform)"
+  else
+    record_skip "FORM ${FORM_VERSION} (optional) download/install failed -- see github.com/form-dev/form/releases"
+  fi
+fi
+
+if [[ "${NEED_FERMAT}" -eq 1 ]]; then
+  echo "==> Installing Fermat (fer64, R. H. Lewis)..."
+  if install_fermat_binary; then
+    record_ok "Fermat (${FEYNALL_BIN}/fer64; export FERMATPATH to override)"
+  else
+    record_skip "Fermat (optional) download/install failed -- see ${FERMAT_BASE}/ or set FERMATPATH"
+  fi
+fi
+
+if [[ "${NEED_GINSH}" -eq 1 ]]; then
+  if working_ginsh; then
+    record_ok "GiNaC ginsh ($(command -v ginsh))"
+  else
+    record_skip "GiNaC ginsh (install the GiNaC CLI package manually; only needed for SubTropica STVerify)"
+  fi
+fi
+
+if [[ "${NEED_LOOPTOOLS}" -eq 1 ]]; then
+  if has_cmd gfortran || [[ -n "${FC:-}" ]]; then
+    echo "==> Building LoopTools ${LOOPTOOLS_VERSION} (${NCPU} threads)..."
+    if build_looptools; then
+      record_ok "LoopTools ${LOOPTOOLS_VERSION} (${OPT_DIR}/looptools; lt$([[ -x "${OPT_DIR}/looptools/bin/LoopTools" ]] && echo " + MathLink exe"))"
+      if [[ "${NEED_LT_MATHLINK}" -eq 1 && ! -x "${FEYNALL_BIN}/LoopTools" ]]; then
+        record_skip "LoopTools MathLink executable was not built (check mcc)"
+      fi
+    else
+      record_skip "LoopTools ${LOOPTOOLS_VERSION} (optional) build failed -- needs gfortran + make; re-run with --keep-build to inspect"
+    fi
+  else
+    record_skip "LoopTools (gfortran not available; install it and re-run with --with-extras)"
+  fi
+fi
+
 # 4g. Optional Wolfram Language packages (FeynCalc / FeynArts / FeynHelpers / FeynRules / SubTropica / AMFlow)
 if [[ "${WITH_WL}" -eq 1 ]]; then
   if [[ -n "${WOLFRAM_BIN}" ]]; then
     echo "==> Checking/installing missing Mathematica packages via install_wl_packages.wl..."
-    if "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl"; then
+    if FEYNALL_WL_EXTRAS="${WITH_EXTRAS}" "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl"; then
       record_ok "Wolfram Language packages"
     else
       record_fail "install_wl_packages.wl reported one or more failed package installs (see output above)"

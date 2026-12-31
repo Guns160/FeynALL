@@ -115,6 +115,7 @@ class WSL2Runner(ExecutionRunner):
             'write_status() { printf \'{"job_id":"%s","state":"%s","pid":%s,"started_at":"%s","updated_at":"%s","exit_code":%s}\\n\' '
             f'"{job_id}" "$1" "$$" "$STARTED" "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$2" > "$STATUS_FILE.tmp" && mv "$STATUS_FILE.tmp" "$STATUS_FILE"; }}\n'
             'write_status "RUNNING" "null"\n'
+            'export PATH="$HOME/.feynall/bin:$HOME/.local/bin:$PATH"\n'
             'cd "$RUN_DIR/work"\n'
             f"{tool_cmd} >\"$RUN_DIR/logs/stdout.log\" 2>\"$RUN_DIR/logs/stderr.log\"\n"
             "RC=$?\n"

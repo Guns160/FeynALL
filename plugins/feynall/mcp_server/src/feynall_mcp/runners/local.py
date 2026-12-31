@@ -44,6 +44,28 @@ from feynall_mcp.runners.base import (
     parse_tool_progress,
 )
 
+
+def auto_extras_env(
+    tools: dict[str, Any], search_path: str, *, stage: str = "custom_wl",
+) -> dict[str, str]:
+    """Resolve local overrides once, using the launcher's PATH and the selected profile."""
+    extra: dict[str, str] = {}
+    helpers = stage in ("custom_wl", "feyncalc", "feyncalc_auto")
+    for key, variable, binary, needed in (
+        ("fermat", "FERMATPATH", "fer64", helpers or stage in ("ibp_kira", "ibp_fire", "amflow")),
+        ("looptools_mathlink", "FEYNALL_LOOPTOOLS_MLINK", "LoopTools", helpers),
+    ):
+        if tools.get(key):
+            extra[variable] = str(tools[key])
+        elif needed and not os.environ.get(variable):
+            path = shutil.which(binary, path=search_path)
+            if path:
+                extra[variable] = path
+    if tools.get("form"):
+        extra["FEYNALL_FORM_PATH"] = str(tools["form"])
+    return extra
+
+
 # Self-contained stdlib-only supervisor script written inside staged_dir and launched with `python -I`.
 _SUPERVISOR_PY = '''"""FeynALL detached local job supervisor (stdlib-only, isolated mode)."""
 import ctypes, hashlib, hmac, json, os, platform, shutil, signal, subprocess, sys, time
@@ -855,9 +877,7 @@ class LocalRunner(ExecutionRunner):
         )
         env_extra: dict[str, str] = {"PATH": safe_env.get("PATH", "")}
         tools = self.profile.get("tools") or {}
-        fermat_bin = tools.get("fermat")
-        if fermat_bin:
-            env_extra["FERMATPATH"] = str(fermat_bin)
+        env_extra.update(auto_extras_env(tools, env_extra["PATH"], stage=stage))
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)

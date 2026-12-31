@@ -55,16 +55,17 @@ def augmented_search_path() -> str:
 
     merged: list[str] = []
     seen: set[str] = set()
+    # Avoid constructing a Path object per entry on every fresh report.
     for p in extra + parts:
-        if p and p not in seen and Path(p).exists():
+        if p and p not in seen and os.path.exists(p):
             seen.add(p)
             merged.append(p)
     return os.pathsep.join(merged)
 
 
-def which_augmented(executable: str) -> str | None:
+def which_augmented(executable: str, search_path: str | None = None) -> str | None:
     """Locate an executable using the OS-augmented search PATH."""
-    return shutil.which(executable, path=augmented_search_path())
+    return shutil.which(executable, path=search_path if search_path is not None else augmented_search_path())
 
 
 # Fixed system locations checked before PATH fallback when WOLFRAMSCRIPT_PATH/FEYNALL_WOLFRAMSCRIPT are unset.
@@ -77,9 +78,11 @@ FIXED_WOLFRAMSCRIPT_LOCATIONS: tuple[str, ...] = (
 )
 
 
-def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[str, str]]:
+def discover_wolfram_candidates(sys_override: str | None = None, *, search_path: str | None = None) -> list[dict[str, str]]:
     """Return ordered list of candidate Wolfram CLI launchers, avoiding Windows GUI kernels."""
     sys_name = (sys_override or platform.system()).lower()
+    if search_path is None:
+        search_path = augmented_search_path()
     candidates: list[dict[str, str]] = []
     seen: set[str] = set()
 
@@ -118,7 +121,7 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
         if standalone.exists():
             _add(str(standalone), "wolframscript", "WolframScript")
         for name in ("wolframscript.exe", "wolframscript", "math.exe"):
-            found = which_augmented(name)
+            found = which_augmented(name, search_path)
             if found:
                 _add(found, name.replace(".exe", ""), "PATH")
     elif sys_name == "darwin":
@@ -138,7 +141,7 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
                 if cand.exists():
                     _add(str(cand), kind, app_p.name)
         for name in ("wolframscript", "wolfram", "math"):
-            found = which_augmented(name)
+            found = which_augmented(name, search_path)
             if found:
                 _add(found, name, "PATH")
     else:
@@ -156,7 +159,7 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
                         if cand.exists():
                             _add(str(cand), Path(exe).name, f"{bp.name}/{ver_dir.name}")
         for name in ("wolframscript", "wolfram", "math"):
-            found = which_augmented(name)
+            found = which_augmented(name, search_path)
             if found:
                 _add(found, name, "PATH")
 
@@ -684,7 +687,8 @@ def _probe_wsl2_environment() -> dict[str, Any]:
             "--",
             "bash",
             "-lc",
-            "for t in polymake kira fer64 FIRE7 wolframscript; do "
+            'export PATH="$HOME/.feynall/bin:$HOME/.local/bin:$PATH"; '
+            "for t in polymake kira fer64 FIRE7 wolframscript form ginsh lt LoopTools; do "
             "p=$(command -v $t 2>/dev/null || true); echo \"$t=$p\"; done",
         ],
         capture_output=True,
@@ -713,17 +717,41 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
     exe = wolfram_info["path"]
     kind = wolfram_info.get("kind", "wolframscript")
     wl_code = (
+        # Keep the same root order as install_wl_packages.wl, including the
+        # modern/legacy user directory split. No additional kernel or tree walk.
+        'appDirs = DeleteDuplicates[Join['
+        'FileNameJoin[{#, "Applications"}]& /@ {$UserBaseDirectory, $BaseDirectory},'
+        'FileNameJoin[{$HomeDirectory, #, "Applications"}]& /@ '
+        '{"Library/Wolfram", "Library/Mathematica", ".Wolfram", ".Mathematica"},'
+        'If[$OperatingSystem === "Windows", FileNameJoin[{Environment["APPDATA"], #, "Applications"}]& /@ '
+        '{"Wolfram","Mathematica"}, {}]]]; '
+        'fcDir = SelectFirst[appDirs, DirectoryQ[FileNameJoin[{#, "FeynCalc"}]] || '
+        'FileExistsQ[FileNameJoin[{#, "FeynCalc.m"}]]&, First[appDirs]]; '
+        'fhDir = FileNameJoin[{fcDir, "FeynCalc", "AddOns", "FeynHelpers"}]; '
+        'fhStandalone = !FileExistsQ[FileNameJoin[{fhDir, "FeynHelpers.m"}]]; '
+        'If[fhStandalone, fhDir = SelectFirst[FileNameJoin[{#, "FeynHelpers"}]& /@ appDirs, '
+        'FileExistsQ[FileNameJoin[{#, "FeynHelpers.m"}]]&, None]]; '
+        'fullX = AnyTrue[appDirs, DirectoryQ[FileNameJoin[{#, "X"}]] || '
+        'FileExistsQ[FileNameJoin[{#, "X.m"}]]&]; '
         'pkgs = <|'
-        '"FeynCalc" -> Quiet[Length[FileNames["FeynCalc.m", {$UserBaseDirectory, $BaseDirectory}, 4]] > 0],'
+        '"FeynCalc" -> (FileExistsQ[FileNameJoin[{fcDir, "FeynCalc", "FeynCalc.m"}]] || '
+        'FileExistsQ[FileNameJoin[{fcDir, "FeynCalc.m"}]]),'
         '"FeynArts" -> Quiet[Length[FileNames["FeynArts.m", {$UserBaseDirectory, $BaseDirectory}, 5]] > 0],'
         '"FeynRules" -> Quiet[Length[FileNames["FeynRules.m", {$UserBaseDirectory, $BaseDirectory}, 4]] > 0],'
-        '"FeynHelpers" -> Quiet[Length[FileNames["FeynHelpers.m", {$UserBaseDirectory, $BaseDirectory}, 5]] > 0],'
+        '"FeynHelpers" -> StringQ[fhDir],'
+        '"FeynHelpersStandalone" -> (fhStandalone && StringQ[fhDir]),'
         '"SubTropica" -> (PacletFind["SubTropica"] =!= {}),'
         '"HyperFLINT" -> (PacletFind["HyperFLINT"] =!= {}),'
         '"AMFlow" -> Quiet[Length[FileNames["AMFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
         '"Blade" -> Quiet[Length[FileNames["Blade.wl", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
         '"FiniteFlow" -> (PacletFind["FiniteFlow"] =!= {} || Quiet[Length[FileNames["FiniteFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]),'
-        '"LiteRed" -> Quiet[Length[FileNames[{"LiteRed.m", "LiteRed2.m"}, {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]'
+        '"LiteRed" -> Quiet[Length[FileNames[{"LiteRed.m", "LiteRed2.m"}, {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
+        # Optional extras: fixed-path checks only (O(1) stat calls, no recursive scan).
+        '"PackageXFull" -> fullX,'
+        '"PackageX" -> (fullX || (StringQ[fhDir] && '
+        'FileExistsQ[FileNameJoin[{fhDir, "ExternalTools", "OneLoopFromPackageX", "OneLoop.m"}]])),'
+        '"LoopTools_MathLink" -> (StringQ[fhDir] && '
+        'FileExistsQ[FileNameJoin[{fhDir, "ExternalTools", "LoopTools", "LoopTools"}]])'
         '|>; '
         'WriteString["stdout", "FEYNALL_PKGS|" <> ExportString[pkgs, "RawJSON", "Compact" -> True] <> "\\n"]'
     )
@@ -901,6 +929,86 @@ def _probe_pysecdec(mode: str) -> dict[str, Any]:
     return entry
 
 
+_EXTRAS_HINT = "Optional: bash scripts/setup_deps.sh --with-extras (Linux/macOS/WSL2); add --with-wl for Package-X/LoopTools MathLink."
+_OPTIONAL_WL_EXTRAS: dict[str, str] = {
+    "PackageX": "analytic one-loop integrals (FeynHelpers PaXEvaluate; OneLoop.m ships with FeynHelpers)",
+    "LoopTools_MathLink": "numerical one-loop integrals inside Mathematica (FeynHelpers LToolsEvaluate)",
+}
+_CLI_EXTRAS: tuple[tuple[str, tuple[str, ...], str], ...] = (
+    ("form", ("form", "tform"), "FORM >= 5 symbolic engine (SubTropica Integrator->\"HyperFORM\")"),
+    ("ginsh", ("ginsh",), "GiNaC interactive shell (SubTropica STVerify high-precision checks)"),
+    ("looptools", ("lt",), "LoopTools one-loop numerics (lt CLI; MathLink exe for FeynHelpers)"),
+)
+
+
+def _probe_cli_version(argv: list[str], stdin: str = "", timeout: float = 5.0) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            argv, input=stdin, capture_output=True, text=True, timeout=timeout, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+        return False, str(exc)
+    return proc.returncode == 0, (proc.stdout or proc.stderr).strip()
+
+
+def _verify_extra(key: str, entry: dict[str, Any], argv: list[str]) -> None:
+    if key == "form":
+        ok, output = _probe_cli_version([*argv, "-v"])
+        first = output.splitlines()[0] if output else ""
+        match = re.search(r"\bFORM\s+([0-9]{1,3})\.([0-9]+)(?:\.([0-9]+))?", first)
+        entry["version"] = ".".join(g for g in match.groups() if g) if match else None
+        passed = ok and match is not None and int(match.group(1)) >= 5
+        if match and int(match.group(1)) < 5:
+            entry["note"] = "FORM < 5: SubTropica HyperFORM needs FORM 5.x (setup_deps.sh --with-extras installs 5.0.2)."
+        detail = first[:200]
+    elif key == "ginsh":
+        ok, output = _probe_cli_version(argv, stdin="1+1;\nquit;\n")
+        passed = ok and any(line.strip() == "2" for line in output.splitlines())
+        detail = output[-200:]
+    else:
+        # At unit masses and momentum the finite part is 2 - pi/sqrt(3).
+        ok, output = _probe_cli_version([*argv, "1", "1", "1"])
+        match = re.search(r"^\s*bb0\s*=\s*\(?\s*([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?).*$", output, re.I | re.M)
+        passed = ok and match is not None and abs(float(match[1]) - 0.1862006358) < 1e-5
+        detail = match.group().strip()[:200] if match else output[-200:]
+    entry["status"] = "ok" if passed else "degraded"
+    entry["functional_probe"] = {"verified": passed, "status": entry["status"], "detail": detail}
+
+
+def _probe_extras(mode: str, search_path: str | None = None) -> dict[str, dict[str, Any]]:
+    """Optional FORM / ginsh / LoopTools entries.
+
+    Quick mode only performs ``which``-style lookups (no subprocesses), so the
+    default doctor cost is unchanged; verify mode adds short, bounded version probes.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    search = search_path if search_path is not None else augmented_search_path()
+    for key, names, role in _CLI_EXTRAS:
+        found = None
+        for name in names:
+            found = shutil.which(name, path=search)
+            if found:
+                break
+        entry: dict[str, Any] = {
+            "status": "ok" if found else "missing",
+            "path": found,
+            "backend": "native" if found else "none",
+            "optional": True,
+            "role": role,
+            "install_hint": _EXTRAS_HINT,
+        }
+        if key == "looptools":
+            mlink = shutil.which("LoopTools", path=search)
+            if mlink:
+                entry["mathlink_exe"] = mlink
+        if found and mode == "verify":
+            _verify_extra(key, entry, [found])
+        elif found:
+            entry["functional_probe"] = {"verified": False, "status": "not_run"}
+        out[key] = entry
+    return out
+
+
 def run_doctor(
     *,
     mode: Literal["quick", "verify"] = "quick",
@@ -929,7 +1037,9 @@ def run_doctor(
         )
 
     # 1. Wolfram discovery
-    wl_candidates = discover_wolfram_candidates()
+    # Snapshot the search path once per report. A later call sees newly installed tools.
+    search_path = augmented_search_path()
+    wl_candidates = discover_wolfram_candidates(search_path=search_path)
     active_wl: dict[str, Any] | None = None
     skipped_wl: list[dict[str, Any]] = []
     if mode == "verify" and wl_candidates:
@@ -966,12 +1076,24 @@ def run_doctor(
     # 2. HEP Mathematica packages (in verify mode when Wolfram is working)
     hep_pkgs: dict[str, Any] = {}
     if active_wl and mode == "verify":
-        hep_pkgs = _probe_hep_packages_in_wolfram(active_wl)
+        hep_pkgs = _probe_hep_packages_in_wolfram(active_wl).copy()
+        standalone = hep_pkgs.pop("FeynHelpersStandalone", False)
+        full_x = hep_pkgs.pop("PackageXFull", False)
         for pkg_name, present in hep_pkgs.items():
             tools[pkg_name.lower()] = {
                 "status": "ok" if present else "missing",
                 "backend": "wolfram_native",
             }
+            if pkg_name in _OPTIONAL_WL_EXTRAS:
+                tools[pkg_name.lower()].update(
+                    {"optional": True, "role": _OPTIONAL_WL_EXTRAS[pkg_name], "install_hint": _EXTRAS_HINT}
+                )
+        if standalone:
+            note = "Standalone FeynHelpers found. Re-run setup with --with-wl to copy it into FeynCalc/AddOns."
+            warnings.append(note)
+            for key in ("feynhelpers", "packagex", "looptools_mathlink"):
+                if tools.get(key, {}).get("status") == "ok" and not (key == "packagex" and full_x):
+                    tools[key].update(status="degraded", note=note)
 
     # 2b. Bundled plugin engines & configured fork checkouts (SubTropica & AMFlow)
     engine_info = _resolve_bundled_and_configured_engines(workspace_dir)
@@ -1028,8 +1150,14 @@ def run_doctor(
         ("uv", ("uv",)),
     ):
         found = None
+        if key == "fermat":
+            env_fer = os.environ.get("FERMATPATH", "").strip()
+            if env_fer and Path(env_fer).is_file() and os.access(env_fer, os.X_OK):
+                found = env_fer
         for b in bin_names:
-            found = which_augmented(b)
+            if found:
+                break
+            found = which_augmented(b, search_path)
             if found:
                 break
         tools[key] = {
@@ -1087,6 +1215,9 @@ def run_doctor(
             tools["fire7"]["backend"] = "docker"
             tools["fire7"]["note"] = "Native FIRE7 not found; Docker available (docker pull asmirnov80/fire:7.2.0)."
 
+    # 4b. Optional extras (FORM / GiNaC ginsh / LoopTools); PATH lookups only in quick mode
+    tools.update(_probe_extras(mode, search_path))
+
     # 5. Windows WSL2 bridge & polymake shim
     wsl_info = _probe_wsl2_environment()
     if sys_lower == "windows":
@@ -1096,6 +1227,15 @@ def run_doctor(
                 key = "fermat" if t == "fer64" else ("fire7" if t == "FIRE7" else t)
                 if t in wsl_tools and tools[key]["status"] == "missing":
                     tools[key] = {"status": "ok", "path": wsl_tools[t], "backend": "wsl2"}
+            for t, key in (("form", "form"), ("ginsh", "ginsh"), ("lt", "looptools")):
+                if t in wsl_tools and tools.get(key, {}).get("status") == "missing":
+                    tools[key].update({"status": "ok", "path": wsl_tools[t], "backend": "wsl2"})
+                    if key == "looptools" and "LoopTools" in wsl_tools:
+                        tools[key]["mathlink_exe"] = wsl_tools["LoopTools"]
+                    if mode == "verify":
+                        _verify_extra(key, tools[key], ["wsl.exe", "-d", wsl_info["default_distro"], "--", wsl_tools[t]])
+                    else:
+                        tools[key]["functional_probe"] = {"verified": False, "status": "not_run"}
             if install_wsl_shims and "polymake" in wsl_tools:
                 shim_dir = get_ascii_scratch_root().parent / "shims"
                 cmd_path, wl_snippet = generate_polymake_wsl_cmd(

@@ -8,8 +8,20 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_str(v) -%}{%- if v is string and v.startswith('"') and v.endswith('"') -%}{{ v }}{%- else -%}"{{ v }}"{%- endif -%}{%- endmacro %}
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
-$LoadAddOns = {"FeynArts"};
+$LoadAddOns = {"FeynArts"{% if load_feynhelpers | default(false) %}, "FeynHelpers"{% endif %}};
 If[Quiet[Needs["FeynCalc`"], FrontEndObject::notavail] === $Failed, Exit[1]];
+{% if load_feynhelpers | default(false) %}
+(* Opt-in (load_feynhelpers=True): FeynHelpers 2 interfaces to Package-X (PaXEvaluate),
+   LoopTools (LToolsEvaluate) and Fermat (FerSolve/FerRowReduce). Paths come from the
+   tools installed by `setup_deps.sh --with-extras`; nothing is loaded eagerly. *)
+Quiet @ Module[{fer = Environment["FERMATPATH"], lt = Environment["FEYNALL_LOOPTOOLS_MLINK"]},
+  If[StringQ[fer] && FileExistsQ[fer],
+    Scan[If[MemberQ[Keys[Options[#]], FerPath], SetOptions[#, FerPath -> fer]] &,
+      {FerSolve, FerRowReduce, FerRunScript}]];
+  If[StringQ[lt] && FileExistsQ[lt] && MemberQ[Keys[Options[LToolsLoadLibrary]], LToolsPath],
+    SetOptions[LToolsLoadLibrary, LToolsPath -> lt]];
+];
+{% endif %}
 
 Module[{tStart, tConvert, tAlg, tMap, ampFile, outJson, outM, rawAmp, fcAmp,
         algAmp, mappedAmp, gliList, gliTerms, summaryAssoc, loops, extMoms,

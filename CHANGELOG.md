@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Optional FORM 5, Fermat, GiNaC, LoopTools and Package-X support.** The full profile enables extras by default. Use `--with-extras` or `--no-extras` to override it. PowerShell applies the same choice in WSL2 and native Wolfram. Missing optional packages do not block required dependencies. LoopTools builds in a fresh directory and can add MathLink on a later run.
+- With `--with-wl`, setup preserves standalone FeynHelpers installations and copies them into FeynCalc's AddOns directory. Enabling extras also requests full Package-X and the LoopTools MathLink executable for FeynHelpers. Quick Wolfram evaluations and local jobs honor the same tool paths. Set `load_feynhelpers=true` for FeynCalc or `integrator="HyperFORM"` for SubTropica to opt in.
+
+### Performance
+- `env_doctor(mode="quick")` builds the augmented search path once per report. FORM, ginsh and LoopTools run bounded checks only in verify mode. Package-X and MathLink use the existing Wolfram package probe.
+- `generate_script` template rendering ~11x faster on repeat calls (33 -> 3 ms for feyncalc + feyncalc_auto): one cached Jinja `Environment` per templates directory keeps compiled templates warm (`auto_reload` still picks up edited templates).
+
 ### Security
 - **pySecDec driver: `parse_expr` code-execution escape closed**: `wl_to_sympy` and the generated `pysecdec_aux.py.j2` driver now validate every expression with an AST whitelist (identifiers without leading underscore, int/float literals, `+ - * / **`, unary `+/-`, `sqrt(x)`) before sympy's `eval`-based `parse_expr`; attribute chains such as `().__class__.__base__` are rejected. The generated header comment now strips every line-breaking control character (`\r`, `\x0b`, `\x0c`, `\x85`, `\u2028`, `\u2029`), not only `\n`.
 

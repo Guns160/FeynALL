@@ -120,6 +120,8 @@ The installers detect already-installed tools on your machine and install only m
 # Linux / macOS / WSL2: preview first, then install missing tools & WL packages
 bash scripts/setup_deps.sh --profile full --dry-run
 bash scripts/setup_deps.sh --profile full --with-wl
+# Optional extras (default ON for full, opt-in elsewhere): FORM 5, Fermat, GiNaC ginsh, LoopTools (+ Package-X via --with-wl)
+bash scripts/setup_deps.sh --profile analytic --with-extras
 
 # Mathematica / Wolfram packages only (FeynRules, FeynArts, FeynCalc, FeynHelpers, SubTropica, AMFlow)
 wolframscript -file scripts/install_wl_packages.wl
@@ -131,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full -D
 powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full
 ```
 
-Available profiles: `minimal` (`uv` + `feynall-mcp`), `analytic` (+ `polymake` + optional `HyperFLINT`), `numeric` (+ `mpsolve` + optional AMFlow C++ `desolver`), and `full` (all stages). On macOS 26/27 (Apple Clang 21), use `bash scripts/build_polymake_macos.sh --yes` for `polymake 4.15` and `bash scripts/build_amflow_blade_macos.sh` for Apple Silicon `Blade`.
+Available profiles: `minimal` (`uv` + `feynall-mcp`), `analytic` (+ `polymake` + optional `HyperFLINT`), `numeric` (+ `mpsolve` + optional AMFlow C++ `desolver`), and `full` (all stages). `--with-extras` / `--no-extras` (PowerShell: `-WithExtras` / `-NoExtras`) control the optional extras: **FORM 5.0.2** (SubTropica `Integrator->"HyperFORM"`), **Fermat** (`fer64`, auto-exported as `FERMATPATH` for Kira), **GiNaC `ginsh`** (SubTropica `STVerify`), **LoopTools 2.16** and **Package-X** (FeynHelpers `PaXEvaluate`/`LToolsEvaluate`). They are installed to `~/.feynall/opt` (symlinks in `~/.feynall/bin`) and are never loaded by default, so pipeline speed is unchanged; FeynCalc stages load FeynHelpers only with `load_feynhelpers=true`. On macOS 26/27 (Apple Clang 21), use `bash scripts/build_polymake_macos.sh --yes` for `polymake 4.15` and `bash scripts/build_amflow_blade_macos.sh` for Apple Silicon `Blade`.
 
 ### 3. Verify Environment & Run Offline Tests
 

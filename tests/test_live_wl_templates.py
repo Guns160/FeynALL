@@ -193,6 +193,7 @@ def test_subtropica_template_tristate_hyperflint_and_postprocess_rules(tmp_path:
         generate_stage_scripts(stage="subtropica", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]
     ).read_text(encoding="utf-8")
     assert wl_auto.isascii()
+    assert "FEYNALL_FORM_PATH" not in wl_auto and "HyperFORM" not in wl_auto
     assert 'hfAvailable = (stHasBuiltinPropSign || $SystemID =!= "MacOSX-ARM64") && TrueQ[SubTropica`$HyperFLINTAvailable];' in wl_auto
     assert 'lrBackend = If[hfAvailable && (stHasBuiltinPropSign || $SystemID =!= "MacOSX-ARM64"), "HyperFLINT", "HyperIntica"];' in wl_auto
     assert "PolyGamma[1] -> -EulerGamma" in wl_auto
@@ -220,6 +221,82 @@ def test_subtropica_template_tristate_hyperflint_and_postprocess_rules(tmp_path:
     ).read_text(encoding="utf-8")
     assert "hfAvailable = False;" in wl_false
     assert "Requested HyperFLINT is unavailable" not in wl_false
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None or os.name == "nt", reason="needs a POSIX Wolfram kernel")
+def test_subtropica_hyperform_uses_worker_path(tmp_path: Path):
+    form = tmp_path / "bin" / "form"
+    form.parent.mkdir()
+    form.write_text("#!/bin/sh\nexit 0\n")
+    form.chmod(0o755)
+    result = generate_stage_scripts(
+        stage="subtropica", workspace_dir=tmp_path, spec_path=_write_tadpole_spec(tmp_path),
+        options={"integrator": "HyperFORM", "subtropica_dir": str(BUNDLED_SUBTROPICA)},
+    )
+    wl = Path(result["entry_script_path"]).read_text()
+    assert '"Integrator" -> "HyperFORM"' in wl and '"engine" -> "HyperFORM"' in wl
+    # Run the real loader and path setup, stopping before the polymake dependency gate.
+    script = tmp_path / "check-path.wl"
+    script.write_text(wl.split("requestedPolymake =", 1)[0] + """
+If[SubTropica`stHyperFormBinary[] === Environment["EXPECTED_FORM"], Print["FORM_PATH_OK"], Exit[2]];
+""")
+    proc = _run_wl(script, tmp_path, env_updates={
+        "PATH": str(form.parent) + os.pathsep + os.environ["PATH"],
+        "FEYNALL_FORM_PATH": None, "EXPECTED_FORM": str(form),
+    })
+    assert proc.returncode == 0 and "FORM_PATH_OK" in proc.stdout, proc.stdout + proc.stderr
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None or os.name == "nt", reason="needs a POSIX Wolfram kernel")
+def test_wl_installer_and_doctor_agree_on_addons(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    apps = tmp_path / "Applications"
+    (apps / "FeynCalc").mkdir(parents=True)
+    (apps / "FeynCalc/FeynCalc.m").touch()
+    legacy = apps / "FeynHelpers"
+    core = legacy / "ExternalTools/OneLoopFromPackageX/OneLoop.m"
+    core.parent.mkdir(parents=True)
+    core.touch()
+    (legacy / "FeynHelpers.m").touch()
+    (apps / "X").mkdir()
+    st = tmp_path / ".feynall/engines/subtropica/feynall-fast"
+    st.mkdir(parents=True)
+    (st / "SubTropica.wl").touch()
+    source = tmp_path / ".feynall/bin/LoopTools"
+    source.parent.mkdir()
+    source.write_text("test executable")
+    nested = apps / "FeynCalc/AddOns/FeynHelpers"
+    target = nested / "ExternalTools/LoopTools/LoopTools"
+    # Bind all Wolfram application roots to the fixture for both scripts.
+    monkeypatch.setenv("TEST_APPS_ROOT", str(tmp_path))
+    monkeypatch.delenv("FEYNALL_LOOPTOOLS_MLINK", raising=False)
+    prefix = ('With[{$UserBaseDirectory=Environment["TEST_APPS_ROOT"],'
+              '$BaseDirectory=Environment["TEST_APPS_ROOT"],$HomeDirectory=Environment["TEST_APPS_ROOT"]},\n')
+    script = tmp_path / "installer.wl"
+    source_wl = (PLUGIN.parents[1] / "scripts/install_wl_packages.wl").read_text(encoding="ascii")
+    script.write_text(prefix + source_wl + "\n];")
+    isolated = doctor._run_isolated_subprocess
+
+    def probe(argv, **kwargs):
+        return isolated([*argv[:-1], prefix + argv[-1] + "]"], **kwargs)
+
+    monkeypatch.setattr(doctor, "_run_isolated_subprocess", probe)
+    kernel = {"path": WOLFRAM_KERNEL, "kind": "kernel"}
+    before = doctor._probe_hep_packages_in_wolfram(kernel)
+    assert before["FeynHelpersStandalone"] and before["FeynCalc"]
+    for enabled, dry_run in (("0", "0"), ("1", "1"), ("1", "0")):
+        proc = _run_wl(script, tmp_path, env_updates={
+            "FEYNALL_WL_EXTRAS": enabled, "FEYNALL_WL_DRY_RUN": dry_run, "FEYNALL_WL_FORCE": None,
+        })
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert core.exists() and (nested / "FeynHelpers.m").exists()
+        assert target.exists() == (enabled == "1" and dry_run == "0")
+    assert target.read_text() == source.read_text() and os.access(target, os.X_OK)
+    (apps / "X").rmdir()
+    report = doctor._probe_hep_packages_in_wolfram(kernel)
+    assert report["FeynCalc"] and report["FeynHelpers"] and not report["FeynHelpersStandalone"]
+    assert report["PackageX"] and report["LoopTools_MathLink"]
 
 
 def test_subtropica_template_v2_subtraction_route_messages_and_50k_guard(tmp_path: Path) -> None:
