@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -330,13 +331,44 @@ def configure_accel(
     return {"saved_to": saved_to, "accel": cfg["accel"], "resolved_paths": resolve_engine_paths(workspace_dir)}
 
 
+def _autodiscover_engine_record(engine: EngineName, channel: str) -> dict[str, Any] | None:
+    """Auto-discover a locally installed engine checkout (e.g. from setup_deps.sh) without requiring engines.yaml."""
+    spec = FORK_REGISTRY.get(engine, {}).get(channel)
+    if not spec:
+        return None
+    roots: list[Path] = [resolve_data_dir() / "engines"]
+    extra_root = (os.environ.get("FEYNALL_ENGINES_ROOT") or "").strip()
+    if extra_root:
+        roots.append(Path(extra_root).expanduser().resolve())
+    marker_name = spec["entry_marker"]
+    for root in roots:
+        cand = root / engine / channel
+        if (cand / marker_name).is_file():
+            desolver_bin = None
+            if engine == "amflow":
+                ds = cand / "diffeq_solver" / "desolver"
+                if ds.is_file():
+                    desolver_bin = normalize_posix_path(ds)
+            return {
+                "path": normalize_posix_path(cand),
+                "commit_sha": None,
+                "desolver_bin": desolver_bin,
+                "auto_discovered": True,
+            }
+    return None
+
+
 def resolve_engine_paths(workspace_dir: str | Path | None = None) -> dict[str, Any]:
     """Resolve active SubTropica & AMFlow paths and Mathematica load snippets for generate_script."""
     cfg = load_engines_config(workspace_dir)
     st_ch = cfg["accel"].get("subtropica_channel", "feynall-fast")
     amf_ch = cfg["accel"].get("amflow_channel", "feynall-fast")
     st_rec = cfg["installed"]["subtropica"].get(st_ch)
+    if not st_rec or not st_rec.get("path") or not (Path(st_rec["path"]) / "SubTropica.wl").is_file():
+        st_rec = _autodiscover_engine_record("subtropica", st_ch) or st_rec
     amf_rec = cfg["installed"]["amflow"].get(amf_ch)
+    if not amf_rec or not amf_rec.get("path") or not (Path(amf_rec["path"]) / "AMFlow.m").is_file():
+        amf_rec = _autodiscover_engine_record("amflow", amf_ch) or amf_rec
 
     st_header = (
         f'PacletDirectoryLoad[{encode_wl_path(st_rec["path"])}]; Needs["SubTropica`"];'

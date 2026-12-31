@@ -193,8 +193,8 @@ def test_subtropica_template_tristate_hyperflint_and_postprocess_rules(tmp_path:
         generate_stage_scripts(stage="subtropica", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]
     ).read_text(encoding="utf-8")
     assert wl_auto.isascii()
-    assert 'hfAvailable = ($SystemID =!= "MacOSX-ARM64") && TrueQ[SubTropica`$HyperFLINTAvailable];' in wl_auto
-    assert 'lrBackend = If[hfAvailable && $SystemID =!= "MacOSX-ARM64", "HyperFLINT", "HyperIntica"];' in wl_auto
+    assert 'hfAvailable = (stHasBuiltinPropSign || $SystemID =!= "MacOSX-ARM64") && TrueQ[SubTropica`$HyperFLINTAvailable];' in wl_auto
+    assert 'lrBackend = If[hfAvailable && (stHasBuiltinPropSign || $SystemID =!= "MacOSX-ARM64"), "HyperFLINT", "HyperIntica"];' in wl_auto
     assert "PolyGamma[1] -> -EulerGamma" in wl_auto
     assert "PolyGamma[0, 1] -> -EulerGamma" in wl_auto
     assert "PolyGamma[n_Integer?Positive, 1] :> (-1)^(n + 1) * Factorial[n] * Zeta[n + 1]" in wl_auto

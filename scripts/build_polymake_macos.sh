@@ -363,10 +363,8 @@ CONFIGURE_ARGS=(
   --without-singular
   --without-scip
   --without-soplex
-  --without-polydb
   --without-ppl
   --without-bliss
-  --without-nauty
   --without-sympol
   --without-libnormaliz
 )

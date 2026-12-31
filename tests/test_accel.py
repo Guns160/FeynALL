@@ -464,3 +464,56 @@ def test_upstream_forks_manager_and_license_isolation(tmp_path: Path, monkeypatc
     cfg = configure_accel(mode="baseline", workspace_dir=ws)
     assert cfg["accel"]["pak_dedup"] is False and cfg["accel"]["subtropica_channel"] == "upstream"
     assert get_accel_status(ws)["accel"]["mode"] == "baseline"
+
+
+def test_resolve_engine_paths_autodiscovers_setup_deps_fast_engines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """After setup_deps.sh installs into ~/.feynall/engines/*/feynall-fast, default runs auto-use them without engines.yaml."""
+    from feynall_mcp.accel.upstream_forks import resolve_engine_paths
+    from feynall_mcp.templates import generate_stage_scripts
+
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("FEYNALL_ENGINES_ROOT", raising=False)
+
+    st_fast = tmp_path / "data" / "engines" / "subtropica" / "feynall-fast"
+    st_fast.mkdir(parents=True)
+    (st_fast / "SubTropica.wl").write_text("(* mock fast *)\n", encoding="utf-8")
+
+    amf_fast = tmp_path / "data" / "engines" / "amflow" / "feynall-fast"
+    (amf_fast / "diffeq_solver").mkdir(parents=True)
+    (amf_fast / "AMFlow.m").write_text("(* mock fast *)\n", encoding="utf-8")
+    (amf_fast / "diffeq_solver" / "desolver").write_text("#!/bin/sh\n", encoding="utf-8")
+
+    resolved = resolve_engine_paths()
+    assert resolved["subtropica"]["installed"] is True
+    assert resolved["subtropica"]["path"] == str(st_fast.resolve())
+    assert resolved["amflow"]["installed"] is True
+    assert resolved["amflow"]["path"] == str(amf_fast.resolve())
+    assert resolved["amflow"]["desolver_bin"] == str((amf_fast / "diffeq_solver" / "desolver").resolve())
+
+    # Default generate_script picks up feynall-fast and auto-enables DESolver -> "CPP"
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    spec = ws / "fam.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "diagram_label": "tad",
+                "families": [
+                    {
+                        "family_id": "tad1",
+                        "loops": ["k1"],
+                        "external_momenta": [],
+                        "kinematics_wl": [],
+                        "propagators_wl": ["k1^2 - 1"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    st_wl = Path(generate_stage_scripts(stage="subtropica", workspace_dir=ws, spec_path=spec)["entry_script_path"]).read_text(encoding="utf-8")
+    amf_wl = Path(generate_stage_scripts(stage="amflow", workspace_dir=ws, spec_path=spec)["entry_script_path"]).read_text(encoding="utf-8")
+    assert str(st_fast.resolve()) in st_wl
+    assert str(amf_fast.resolve()) in amf_wl
+    assert '"DESolver" -> "CPP"' in amf_wl
+
