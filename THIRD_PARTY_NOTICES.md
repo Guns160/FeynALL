@@ -118,9 +118,9 @@ If a user optionally compiles AMFlow's C++ differential-equation solver (`diffeq
 
 ---
 
-## 3. Maintained Upstream Forks & Optional Accelerated Channels (`feynall-fast`)
+## 3. Maintained Upstream Forks
 
-FeynALL maintains two dedicated MIT-licensed upstream forks — preserving full upstream Git history and copyrights — for portability fixes, bug fixes, and optional native acceleration (`feynall-fast`, documented in [docs/roadmap-3x-speedup.md](docs/roadmap-3x-speedup.md)), with upstream PRs planned for broadly applicable fixes and optimizations:
+FeynALL maintains two dedicated MIT-licensed upstream forks — preserving full upstream Git history and copyrights — for portability and bug fixes:
 
 - **[`SubTropica/SubTropica`](https://github.com/SubTropica/SubTropica) → [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica/tree/feat/feynall-10x-accel)** (branch `feat/feynall-10x-accel`): MIT-licensed code preserving upstream copyright and Git history; upstream `library-bundled/` data remains untouched under CC BY-NC-SA 4.0 (No Machine Learning) and is never copied into `FeynALL`.
 - **[`multiloop-pku/amflow`](https://gitlab.com/multiloop-pku/amflow) → [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow/tree/feat/feynall-10x-accel)** (branch `feat/feynall-10x-accel`): MIT-licensed fork preserving full upstream Git history and copyright.
