@@ -77,6 +77,14 @@ FIXED_WOLFRAMSCRIPT_LOCATIONS: tuple[str, ...] = (
 )
 
 
+def wolfram_launcher_kind(path: str | Path) -> str:
+    """Use the same command-line flags for explicit environment and profile paths."""
+    name = Path(normalize_posix_path(path)).name.lower()
+    if name in {"math", "math.exe", "wolfram", "wolfram.exe", "wolframkernel", "mathkernel"}:
+        return "kernel"
+    return "wolframscript"
+
+
 def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[str, str]]:
     """Return ordered list of candidate Wolfram CLI launchers, avoiding Windows GUI kernels."""
     sys_name = (sys_override or platform.system()).lower()
@@ -85,7 +93,7 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
 
     def _add(path_str: str, kind: str, source: str) -> None:
         norm = normalize_posix_path(path_str)
-        low_name = Path(path_str).name.lower()
+        low_name = Path(norm).name.lower()
         if sys_name == "windows" and low_name in WINDOWS_FORBIDDEN_STDIO_KERNELS:
             return
         if norm and norm not in seen:
@@ -95,9 +103,9 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
     env_ws = os.environ.get("FEYNALL_WOLFRAMSCRIPT", "").strip()
     env_ws_path = os.environ.get("WOLFRAMSCRIPT_PATH", "").strip()
     if env_ws:
-        _add(env_ws, "wolframscript", "env:FEYNALL_WOLFRAMSCRIPT")
+        _add(env_ws, wolfram_launcher_kind(env_ws), "env:FEYNALL_WOLFRAMSCRIPT")
     if env_ws_path:
-        _add(env_ws_path, "wolframscript", "env:WOLFRAMSCRIPT_PATH")
+        _add(env_ws_path, wolfram_launcher_kind(env_ws_path), "env:WOLFRAMSCRIPT_PATH")
     has_explicit_env = bool(env_ws or env_ws_path)
 
     if sys_name == "windows":

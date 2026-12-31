@@ -1,6 +1,6 @@
 """Run the supported two-loop calculations locally from new FeynRules models.
 
-One kernel at a time. No benchmark answers, old outputs or MI cache are inputs.
+One kernel at a time by default. No benchmark answers, old outputs or MI cache are inputs.
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -20,9 +19,9 @@ from model_check import PROCESSES, audit, engine_header, server
 from feynall_mcp.encoding import encode_wl_path
 from graphs import compare, extract
 import masters
+from local_jobs import DEFAULT_TIMEOUT_SEC, run_job, run_jobs
 
 SPECS_DIR = HERE.parent / 'specs'
-DEFAULT_TIMEOUT_SEC = 2400
 
 
 def load_process_spec(case: str, ws: Path | None = None) -> dict:
@@ -45,34 +44,6 @@ def _positive_int(raw: str) -> int:
 
 def write(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
-
-
-def run_job(ws, entry, jobs, resources=None, *, stage="custom_wl", timeout_sec=DEFAULT_TIMEOUT_SEC):
-    if isinstance(timeout_sec, bool) or not isinstance(timeout_sec, int) or timeout_sec <= 0:
-        raise ValueError("timeout_sec must be a positive integer")
-    submission = server.submit_job(str(ws),stage,str(entry),profile='local',
-                                   resources=resources or {'threads':1,'stage_inputs':True})
-    ticket = dict(workspace_dir=str(ws),job_id=submission['job_id'])
-    print(entry.name, ticket['job_id'], flush=True)
-    limit=time.monotonic()+timeout_sec
-    try:
-        while True:
-            state=server.job_status(**ticket,wait_seconds=15)['state']
-            if state in {'SUCCEEDED','FAILED','CANCELLED'}: break
-            if time.monotonic()>limit:
-                raise TimeoutError(ticket)
-    except (KeyboardInterrupt, TimeoutError):
-        # 只取消本次提交的任务，不碰用户已有的 Wolfram 服务。
-        server.job_cancel(**ticket)
-        raise
-    fetched=server.job_fetch_outputs(**ticket)
-    dest=Path(fetched['dest_dir'])
-    jobs.append({'id':ticket['job_id'],'stage':stage,'state':state,'path':str(dest.relative_to(ws)),
-                 'checksums_ok':fetched['checksums_ok']})
-    write(ws/'jobs.json',jobs)
-    if state!='SUCCEEDED' or not fetched['checksums_ok']:
-        raise RuntimeError((jobs[-1],server.job_logs(**ticket,tail_lines=15)))
-    return dest
 
 
 def qed_classes(records):
@@ -222,6 +193,8 @@ def main():
     ap.add_argument('--blade-dir', type=Path, help='Built Blade directory containing Blade.wl and install.m')
     ap.add_argument('--timeout', type=_positive_int, default=DEFAULT_TIMEOUT_SEC,
                     help=f'Per-job wall-clock timeout in seconds (positive integer, default: {DEFAULT_TIMEOUT_SEC})')
+    ap.add_argument('--parallel-masters', action='store_true',
+                    help='Run SubTropica and AMFlow together. Requires two available Wolfram kernels.')
     args=ap.parse_args()
     if args.output:
         root=args.output.expanduser().resolve()
@@ -234,7 +207,9 @@ def main():
     # 只提交所选题目需要的族；同一次运行中每族只提交一次。
     keys = dict.fromkeys(key for case in selected for key in masters.families_for(case))
     job_runner = partial(run_job, timeout_sec=args.timeout)
-    shared = {key: masters.solve(root/'masters'/key, key, job_runner, args.blade_dir) for key in keys}
+    run_pair = partial(run_jobs, timeout_sec=args.timeout) if args.parallel_masters else None
+    shared = {key: masters.solve(root/'masters'/key, key, job_runner, args.blade_dir, run_pair=run_pair)
+              for key in keys}
     summaries=[]
     for name in selected:
         summaries.append(calculate(name,root/name,args.engine_root,shared,timeout_sec=args.timeout))

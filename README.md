@@ -143,6 +143,9 @@ uv run --project plugins/feynall/mcp_server pytest -v tests/
 
 # Offline 50-digit verification of all 5 published-paper benchmark contracts
 uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
+
+# Local plugin timings with output checks (no Wolfram license needed)
+uv run --project plugins/feynall/mcp_server python benchmarks/benchmark_runtime.py
 ```
 
 ### 4. Optional: Connect Wolfram Official Cloud MCP
@@ -185,6 +188,10 @@ See [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-m
 | 5 | [`05_classic_2loop_qcd`](benchmarks/papers/05_classic_2loop_qcd/benchmark.json) | Gehrmann, Huber, Maître (`hep-ph/0507061`, PLB 622 (2005) 295) | 2-loop Euclidean ($q^2=-1$) form factors ($A_4$ & non-planar $A_6$) | **35 digits** ($\epsilon^{-4}\dots\epsilon^{1}$) |
 
 ### Live Multi-Loop Validation Cases (`benchmarks/live_cases/` & Generic `pipeline.py`)
+
+With two available Wolfram kernel seats, add `--parallel-masters` to `pipeline.py` or `run.py` to overlap SubTropica and AMFlow within each family. Both scripts default to sequential execution. Each job keeps its own working directory and the pair must still pass the analytic–numeric comparison.
+
+On Linux and macOS, setting `FEYNALL_WOLFRAMSCRIPT` to the full path of a licensed `WolframKernel` launches it directly with `-noinit -noprompt -script`. This can reduce startup time for short jobs. Keep the normal launcher if your workflow needs kernel initialization files. See the [runtime comparison](benchmarks/README.md#local-runtime-comparison) for an AMFlow example.
 
 A generic, schema-driven 6-stage orchestrator (`plugins/feynall/skills/feynall-run/scripts/pipeline.py --spec <spec.json>`, backed by `feyncalc_auto_family` and `blade_run`) drives arbitrary processes from JSON specs without per-process boilerplate — validated end-to-end on the brand-new 2-loop $\phi^4$ zero-momentum mass shift (`specs/phi4_selfenergy.json`, Clausen $\mathrm{Cl}_2(\pi/3)$ finite part) as well as four classic two-loop physics cases (`benchmarks/live_cases/verify.py`):
 - **`phi4_selfenergy`**: 1- and 2-loop real scalar $\phi^4$ self-energy $\Sigma(p=0)$ via pure JSON spec (auto-discovered `SFAD`/`GLI` families, Blade IBP, SubTropica + AMFlow dual-backend cross-check).

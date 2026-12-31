@@ -9,17 +9,21 @@ import ast
 import hashlib
 import itertools
 import json
+import os
 import re
 import sqlite3
 import time
 from collections import defaultdict
+from contextlib import closing
+from copy import deepcopy
 from datetime import datetime, timezone
 from fractions import Fraction
+from functools import lru_cache
 from graphlib import TopologicalSorter
+from math import gcd
+from operator import add, itemgetter
 from pathlib import Path
-from typing import Any, Sequence
-
-import os
+from typing import Any, Iterator, Sequence
 
 from feynall_mcp.accel.cnickel import (
     CNickelError,
@@ -51,6 +55,7 @@ SUBTROPICA_DATA_ATTRIBUTION = (
 ScalarExpr = dict[tuple[tuple[str, int], ...], Fraction]
 # Sparse polynomial in Feynman parameters x_0..x_{m-1}: {exp_tuple -> ScalarExpr}
 FeynPoly = dict[tuple[int, ...], ScalarExpr]
+QuadraticForm = tuple[list[list[Fraction]], list[list[Fraction]], ScalarExpr]
 
 _UNIT_MON: tuple[tuple[str, int], ...] = ()
 
@@ -91,7 +96,9 @@ def _scalar_add(a: ScalarExpr, b: ScalarExpr, scale: Fraction = Fraction(1)) -> 
         return dict(a)
     out = dict(a)
     for m, c in b.items():
-        nv = out.get(m, Fraction(0)) + c * scale
+        nv = c if scale == 1 else c * scale
+        if m in out:
+            nv += out[m]
         if nv == 0:
             out.pop(m, None)
         else:
@@ -102,11 +109,17 @@ def _scalar_add(a: ScalarExpr, b: ScalarExpr, scale: Fraction = Fraction(1)) -> 
 def _scalar_mul(a: ScalarExpr, b: ScalarExpr) -> ScalarExpr:
     if not a or not b:
         return {}
+    if len(a) == 1 and _UNIT_MON in a:
+        return _scalar_scale(b, a[_UNIT_MON])
+    if len(b) == 1 and _UNIT_MON in b:
+        return _scalar_scale(a, b[_UNIT_MON])
     out: ScalarExpr = {}
     for m1, c1 in a.items():
         for m2, c2 in b.items():
             m = _mul_mon(m1, m2)
-            nv = out.get(m, Fraction(0)) + c1 * c2
+            nv = c1 * c2
+            if m in out:
+                nv += out[m]
             if nv == 0:
                 out.pop(m, None)
             else:
@@ -117,6 +130,8 @@ def _scalar_mul(a: ScalarExpr, b: ScalarExpr) -> ScalarExpr:
 def _scalar_scale(a: ScalarExpr, f: Fraction) -> ScalarExpr:
     if f == 0 or not a:
         return {}
+    if f == 1:
+        return dict(a)
     return {m: c * f for m, c in a.items()}
 
 
@@ -561,7 +576,7 @@ def parse_propagator_quadratic_form(
     gram: dict[tuple[int, int], ScalarExpr],
     *,
     external_vectors: MomentumVectors | None = None,
-) -> tuple[list[list[Fraction]], list[list[Fraction]], ScalarExpr]:
+) -> QuadraticForm:
     """Parse a quadratic or linear Minkowski propagator D_e into (A, B, C):
         D_e = sum_{i,j} A_{ij} (k_i·k_j) + 2 sum_{i,a} B_{i,a} (k_i·p_a) + C
     where A is L x L symmetric Fraction matrix, B is L x E Fraction matrix, C is ScalarExpr.
@@ -691,7 +706,7 @@ def _poly_mul(a: FeynPoly, b: FeynPoly) -> FeynPoly:
             prod = _scalar_mul(c1, c2)
             if not prod:
                 continue
-            nv = _scalar_add(out.get(e, {}), prod)
+            nv = _scalar_add(out[e], prod) if e in out else prod
             if nv:
                 out[e] = nv
             else:
@@ -735,6 +750,73 @@ def _poly_adjugate(mat: list[list[FeynPoly]], n_vars: int) -> list[list[FeynPoly
     return adj
 
 
+class _SymanzikFamily:
+    """Reuse the Gram matrix and only parse propagators active in this batch."""
+
+    def __init__(
+        self, loops: Sequence[str], external: Sequence[str], propagators: Sequence[str],
+        kinematics: Sequence[str], conservation: Sequence[str],
+    ) -> None:
+        self.loops = loops
+        self.external = external
+        self.propagators = propagators
+        self.vectors = _external_vectors(external, conservation)
+        if set(loops).intersection(self.vectors):
+            raise ValueError("Loop and external momentum names (including aliases) must be distinct")
+        self.gram = _build_external_gram_matrix(external, kinematics, conservation, self.vectors)
+        self._forms: dict[int, QuadraticForm] = {}
+
+    def form(self, index: int) -> QuadraticForm:
+        if index not in self._forms:
+            self._forms[index] = parse_propagator_quadratic_form(
+                self.propagators[index], self.loops, self.external, self.gram, external_vectors=self.vectors
+            )
+        return self._forms[index]
+
+
+def _sector_polynomials(family: _SymanzikFamily, active_pos: Sequence[int]) -> tuple[FeynPoly, FeynPoly]:
+    """Positive powers select propagators. Their magnitudes do not enter U or F."""
+    n_active = len(active_pos)
+    if not n_active:
+        return {}, {}
+    n_l = len(family.loops)
+    n_e = len(family.external)
+    # Build L x L matrix M(x), L x E matrix Q(x), and scalar J(x) as FeynPoly over x_0..x_{n_active-1}
+    M: list[list[FeynPoly]] = [[{} for _ in range(n_l)] for _ in range(n_l)]
+    Q: list[list[FeynPoly]] = [[{} for _ in range(n_e)] for _ in range(n_l)]
+    J: FeynPoly = {}
+
+    for var_i, prop_idx in enumerate(active_pos):
+        A, B, C = family.form(prop_idx)
+        unit_e = tuple(1 if k == var_i else 0 for k in range(n_active))
+        for i in range(n_l):
+            for j in range(n_l):
+                if A[i][j] != 0:
+                    M[i][j][unit_e] = _scalar_const(A[i][j])
+            for a in range(n_e):
+                if B[i][a] != 0:
+                    Q[i][a][unit_e] = _scalar_const(B[i][a])
+        if C:
+            J[unit_e] = C
+
+    U = _poly_det(M, n_active)
+    # adj(M) and the Gram matrix are symmetric. Accumulate each off-diagonal
+    # pair once and double it using exact rational arithmetic.
+    qt_adj_q: FeynPoly = {}
+    nonzero = [(i, a) for i in range(n_l) for a in range(n_e) if Q[i][a]]
+    if nonzero:
+        adjM = _poly_adjugate(M, n_active)
+        for (i, a), (j, b) in itertools.combinations_with_replacement(nonzero, 2):
+            g_ab = family.gram[a, b]
+            if not g_ab or not adjM[i][j]:
+                continue
+            term = _poly_mul(_poly_mul(Q[i][a], Q[j][b]), adjM[i][j])
+            scaled = {exp: _scalar_mul(sc, g_ab) for exp, sc in term.items()}
+            qt_adj_q = _poly_add(qt_adj_q, scaled, Fraction(1 if (i, a) == (j, b) else 2))
+
+    return U, _poly_add(qt_adj_q, _poly_mul(U, J), Fraction(-1))
+
+
 def compute_symanzik_uf(
     loops: Sequence[str],
     external_momenta: Sequence[str],
@@ -756,79 +838,8 @@ def compute_symanzik_uf(
     active_pos = [idx for idx, nu in enumerate(indices) if nu > 0]
     active_nu = [int(indices[idx]) for idx in active_pos]
     numerator_pos = [(idx, int(indices[idx])) for idx, nu in enumerate(indices) if nu < 0]
-    n_active = len(active_pos)
-    n_l = len(loops)
-    n_e = len(external_momenta)
-
-    vectors = _external_vectors(external_momenta, conservation)
-    if set(loops).intersection(vectors):
-        raise ValueError("Loop and external momentum names (including aliases) must be distinct")
-    gram = _build_external_gram_matrix(external_momenta, kinematics_wl, conservation, vectors)
-
-    if n_active == 0:
-        return {
-            "active_indices": [],
-            "active_exponents": [],
-            "numerator_exponents": numerator_pos,
-            "U": {},
-            "F": {},
-            "U_terms": 0,
-            "F_terms": 0,
-        }
-
-    # Build L x L matrix M(x), L x E matrix Q(x), and scalar J(x) as FeynPoly over x_0..x_{n_active-1}
-    M: list[list[FeynPoly]] = [[{} for _ in range(n_l)] for _ in range(n_l)]
-    Q: list[list[FeynPoly]] = [[{} for _ in range(n_e)] for _ in range(n_l)]
-    J: FeynPoly = {}
-
-    for var_i, prop_idx in enumerate(active_pos):
-        A, B, C = parse_propagator_quadratic_form(
-            propagators_wl[prop_idx], loops, external_momenta, gram, external_vectors=vectors
-        )
-        unit_e = tuple(1 if k == var_i else 0 for k in range(n_active))
-        for i in range(n_l):
-            for j in range(n_l):
-                if A[i][j] != 0:
-                    M[i][j] = _poly_add(M[i][j], {unit_e: _scalar_const(A[i][j])})
-            for a in range(n_e):
-                if B[i][a] != 0:
-                    Q[i][a] = _poly_add(Q[i][a], {unit_e: _scalar_const(B[i][a])})
-        if C:
-            J = _poly_add(J, {unit_e: C})
-
-    U = _poly_det(M, n_active)
-    adjM = _poly_adjugate(M, n_active)
-
-    # Compute Q^T adj(M) Q = sum_{i,j,a,b} Q[i][a] * adjM[i][j] * Q[j][b] * gram[(a,b)]
-    qt_adj_q: FeynPoly = {}
-    for i in range(n_l):
-        for j in range(n_l):
-            adj_ij = adjM[i][j]
-            if not adj_ij:
-                continue
-            for a in range(n_e):
-                q_ia = Q[i][a]
-                if not q_ia:
-                    continue
-                for b in range(n_e):
-                    q_jb = Q[j][b]
-                    g_ab = gram.get((a, b), {})
-                    if not q_jb or not g_ab:
-                        continue
-                    q_prod = _poly_mul(q_ia, q_jb)
-                    term = _poly_mul(q_prod, adj_ij)
-                    # Multiply term by scalar g_ab
-                    scaled: FeynPoly = {}
-                    for exp_t, sc in term.items():
-                        sv = _scalar_mul(sc, g_ab)
-                        if sv:
-                            scaled[exp_t] = sv
-                    qt_adj_q = _poly_add(qt_adj_q, scaled)
-
-    uj = _poly_mul(U, J)
-    # F = Q^T adj(M) Q - U*J (Euclidean-positive convention)
-    F = _poly_add(qt_adj_q, uj, Fraction(-1))
-
+    family = _SymanzikFamily(loops, external_momenta, propagators_wl, kinematics_wl, conservation)
+    U, F = _sector_polynomials(family, active_pos)
     return {
         "active_indices": active_pos,
         "active_exponents": active_nu,
@@ -856,46 +867,39 @@ def detect_scaleless_lee(U: FeynPoly, F: FeynPoly, n_active: int) -> tuple[bool,
     if not F:
         return True, "F_identically_zero", None
 
-    # Support exponent vectors of G = U + F (if a monomial cancels between U and F? U has deg L, F has deg L+1
-    # for standard quadratic props, or distinct homogeneous degrees; combine via _poly_add for exactness)
-    G = _poly_add(U, F)
-    exps = sorted(G.keys())
+    # U and F normally have distinct homogeneous degrees. If they share
+    # monomials, combine coefficients first to respect exact cancellation.
+    exps = sorted((*U, *F)) if U.keys().isdisjoint(F) else sorted(_poly_add(U, F))
     if not exps:
         return True, "G_identically_zero", None
 
-    # Solve V * c = [1, 1, ..., 1]^T over exact Fractions
-    m = len(exps)
-    mat = [[Fraction(e[j]) for j in range(n_active)] + [Fraction(1)] for e in exps]
-
-    piv_cols: list[int] = []
-    r_idx = 0
-    for col in range(n_active):
-        pivot = None
-        for r in range(r_idx, m):
-            if mat[r][col] != 0:
-                pivot = r
+    # The exponent matrix is integral. Fraction-free elimination only needs
+    # one row per pivot, and a single inconsistent row disproves scalelessness.
+    pivots: dict[int, list[int]] = {}
+    for exp in exps:
+        row = [*exp, 1]
+        for col in range(n_active):
+            factor = row[col]
+            if not factor:
+                continue
+            if col not in pivots:
+                pivots[col] = row
                 break
-        if pivot is None:
-            continue
-        mat[r_idx], mat[pivot] = mat[pivot], mat[r_idx]
-        inv_p = Fraction(1) / mat[r_idx][col]
-        mat[r_idx] = [v * inv_p for v in mat[r_idx]]
-        for r in range(m):
-            if r != r_idx and mat[r][col] != 0:
-                fac = mat[r][col]
-                mat[r] = [mat[r][c] - fac * mat[r_idx][c] for c in range(n_active + 1)]
-        piv_cols.append(col)
-        r_idx += 1
+            pivot = pivots[col]
+            common = gcd(factor, pivot[col])
+            left, right = pivot[col] // common, factor // common
+            for j in range(col, n_active + 1):
+                row[j] = left * row[j] - right * pivot[j]
+        else:
+            if row[-1]:
+                return False, "non_scaleless", None
 
-    # Check consistency of remaining rows (0 == rhs)
-    for r in range(r_idx, m):
-        if mat[r][n_active] != 0:
-            return False, "non_scaleless", None
-
-    # Extract particular witness vector c (free variables = 0)
+    # Back-substitute over Q with the same zero choice for free variables.
     witness = [Fraction(0)] * n_active
-    for r, pcol in enumerate(piv_cols):
-        witness[pcol] = mat[r][n_active]
+    for col in sorted(pivots, reverse=True):
+        row = pivots[col]
+        rhs = row[-1] - sum(row[j] * witness[j] for j in range(col + 1, n_active) if row[j])
+        witness[col] = Fraction(rhs, row[col])
     return True, "lee_criterion_Vc_eq_1", [str(w) for w in witness]
 
 
@@ -904,8 +908,30 @@ def detect_scaleless_lee(U: FeynPoly, F: FeynPoly, n_active: int) -> tuple[bool,
 # ---------------------------------------------------------------------------
 
 
+class _PakRows:
+    """Prepare exact, order-preserving row codes once for all weights of a polynomial."""
+
+    def __init__(self, poly: FeynPoly) -> None:
+        self.raw = [(exp, _scalar_canonical_key(sc)) for exp, sc in poly.items()]
+        ranks = {key: i for i, key in enumerate(sorted({key for _, key in self.raw}))}
+        self.coeffs = [ranks[key] for _, key in self.raw]
+        # After shifting exponents to start at zero, the code for (e1, e2, coeff)
+        # is (e1 * radix + e2) * n_coeffs + rank(coeff). Equal-length codes
+        # preserve lexicographic order and ties, even for negative exponents.
+        minimum = min(map(min, poly), default=0)
+        self.radix = max(map(max, poly), default=0) - minimum + 1
+        self.columns = [[(e - minimum) * len(ranks) for e in col] for col in zip(*poly)]
+
+    def project(self, perm: list[int]) -> list[tuple[tuple[int, ...], tuple[Any, ...]]]:
+        """Materialize the original exponents and coefficients only for the winner."""
+        if len(perm) == 1:
+            return sorted(self.raw)
+        reorder = itemgetter(*perm)
+        return sorted((reorder(exp), coeff) for exp, coeff in self.raw)
+
+
 def _pak_canonicalize_poly(
-    poly: FeynPoly,
+    poly: FeynPoly | _PakRows,
     n_vars: int,
     *,
     edge_weights: Sequence[tuple[int, int]] | None = None,
@@ -919,49 +945,48 @@ def _pak_canonicalize_poly(
     if n_vars == 0 or not poly:
         return list(range(n_vars)), []
 
-    # Encode polynomial rows as (exponent_tuple, canonical_coeff_key)
-    raw_rows = [(exp_t, _scalar_canonical_key(sc)) for exp_t, sc in poly.items()]
+    rows = poly if isinstance(poly, _PakRows) else _PakRows(poly)
+    if not rows.raw:
+        return list(range(n_vars)), []
+    columns, coeffs, radix = rows.columns, rows.coeffs, rows.radix
 
-    # Candidate partial permutations: each is a tuple of chosen old_col indices
+    # Weights are the first component of the comparison key. Every survivor
+    # has the same weight prefix, so only the largest remaining weight can win.
+    weights = [(0, 0)] * n_vars if edge_weights is None else edge_weights
+    weight_order = sorted(weights, reverse=True)
     candidates: list[tuple[int, ...]] = [()]
 
     for step in range(n_vars):
         best_sig = None
         next_candidates: list[tuple[int, ...]] = []
+        eligible = [i for i, w in enumerate(weights) if w == weight_order[step]]
 
         for partial in candidates:
-            used = set(partial)
-            for old_col in range(n_vars):
-                if old_col in used:
+            # Only store one prefix's row codes at a time, even on a highly
+            # symmetric graph with hundreds of tied column permutations.
+            base = coeffs
+            if partial:
+                prefix = columns[partial[0]]
+                for c in partial[1:]:
+                    prefix = [p * radix + e for p, e in zip(prefix, columns[c])]
+                base = [p * radix + rank for p, rank in zip(prefix, coeffs)]
+            for old_col in eligible:
+                if old_col in partial:
                     continue
                 new_partial = partial + (old_col,)
-                # Project each row onto chosen columns + coefficient key, sort descending
-                projected = sorted(
-                    (
-                        tuple(exp_t[c] for c in new_partial),
-                        coeff_k,
-                    )
-                    for exp_t, coeff_k in raw_rows
-                )
-                w_sig = tuple(edge_weights[c] for c in new_partial) if edge_weights is not None else ()
-                sig = (w_sig, tuple(projected))
+                sig = sorted(map(add, base, columns[old_col]))
                 if best_sig is None or sig > best_sig:
                     best_sig = sig
                     next_candidates = [new_partial]
-                elif sig == best_sig:
+                elif sig == best_sig and len(next_candidates) < 512:
                     next_candidates.append(new_partial)
 
-        # Cap pathological huge-symmetry explosion while staying deterministic
-        if len(next_candidates) > 512:
-            next_candidates = sorted(next_candidates)[:512]
+        # Both loops enumerate lexicographically, so the first 512 ties
+        # implement the same deterministic symmetry cap at bounded cost.
         candidates = next_candidates
 
-    win_perm = list(sorted(candidates)[0])
-    canon_rows = sorted(
-        (tuple(exp_t[c] for c in win_perm), coeff_k)
-        for exp_t, coeff_k in raw_rows
-    )
-    return win_perm, canon_rows
+    win_perm = list(candidates[0])
+    return win_perm, rows.project(win_perm)
 
 
 def _normalize_kinematic_symbols(poly: FeynPoly) -> tuple[FeynPoly, dict[str, str]]:
@@ -973,6 +998,8 @@ def _normalize_kinematic_symbols(poly: FeynPoly) -> tuple[FeynPoly, dict[str, st
         for mon, coeff in sc.items():
             for sym, p in mon:
                 sym_stats[sym].append((deg, p, coeff.numerator))
+    if not sym_stats:
+        return poly, {}
     ordered_syms = sorted(sym_stats.keys(), key=lambda s: (sorted(sym_stats[s]), s))
     rename = {s: f"K{i}" for i, s in enumerate(ordered_syms)}
     norm: FeynPoly = {}
@@ -983,6 +1010,85 @@ def _normalize_kinematic_symbols(poly: FeynPoly) -> tuple[FeynPoly, dict[str, st
             new_sc[new_mon] = new_sc.get(new_mon, Fraction(0)) + coeff
         norm[exp_t] = new_sc
     return norm, rename
+
+
+class _PakSector:
+    """One Lee test and one topology hash per set of active propagators."""
+
+    def __init__(self, U: FeynPoly, F: FeynPoly, n_active: int) -> None:
+        self.scaleless, self.reason, self.witness = detect_scaleless_lee(U, F, n_active)
+        if self.scaleless:
+            self.sector_hash = hashlib.sha256(f"SCALELESS|{self.reason}".encode("utf-8")).hexdigest()
+            return
+
+        exact = _poly_mul(U, F)
+        normalized, self.renaming = _normalize_kinematic_symbols(exact)
+        normalized_rows = _PakRows(normalized)
+        self.permutation, rows = _pak_canonicalize_poly(normalized_rows, n_active)
+        payload = json.dumps({"n_active": n_active, "sector_rows": rows}, sort_keys=True, default=str)
+        self.sector_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+        # Renaming preserves the exponent order. When it also preserves all
+        # coefficient ranks, equal edge weights give the same winning permutation.
+        exact_rows = _PakRows(exact) if self.renaming else normalized_rows
+        same_order = self.permutation if exact_rows.coeffs == normalized_rows.coeffs else None
+
+        # The sorted JSON cache key starts with four fields shared by numerator
+        # variants. Retain the hash state up to the comma before momentum_basis,
+        # so large polynomial rows are serialized only once per set of weights.
+        @lru_cache(maxsize=4)
+        def weighted_prefix(weights: tuple[tuple[int, int], ...], conventions: str):
+            if same_order is not None and len(set(weights)) == 1:
+                perm, int_rows = same_order, exact_rows.project(same_order)
+            else:
+                perm, int_rows = _pak_canonicalize_poly(exact_rows, n_active, edge_weights=weights)
+            powers = [int(weights[c][0]) for c in perm]
+            prefix = json.dumps(
+                {"canon_exponents": powers, "conventions": conventions,
+                 "cuts": [weights[c][1] for c in perm], "int_rows": int_rows},
+                sort_keys=True, default=str,
+            )
+            return perm, powers, hashlib.sha256((prefix[:-1] + ", ").encode("utf-8"))
+
+        self.weighted_prefix = weighted_prefix
+
+    def integral(
+        self, active_exponents: Sequence[int], active_cuts: Sequence[int] | None,
+        momentum_basis: dict[str, Any] | None, conventions_key: str,
+    ) -> dict[str, Any]:
+        n_active = len(active_exponents)
+        if self.scaleless:
+            return {
+                "scaleless_zero": True,
+                "scaleless_reason": self.reason,
+                "scaleless_witness": self.witness.copy() if self.witness is not None else None,
+                "pak_sector_hash": self.sector_hash,
+                "pak_integral_hash": self.sector_hash,
+                "canonical_permutation": list(range(n_active)),
+                "kinematic_renaming": {},
+            }
+
+        cuts = [0] * n_active if active_cuts is None else list(active_cuts)
+        int_perm, canon_nu, prefix = self.weighted_prefix(
+            tuple(zip(active_exponents, cuts, strict=True)), conventions_key,
+        )
+        suffix = json.dumps(
+            {"momentum_basis": momentum_basis, "n_active": n_active}, sort_keys=True, default=str,
+        )
+        digest = prefix.copy()
+        digest.update(suffix[1:].encode("utf-8"))
+
+        return {
+            "scaleless_zero": False,
+            "scaleless_reason": "non_scaleless",
+            "scaleless_witness": None,
+            "pak_sector_hash": self.sector_hash,
+            "pak_integral_hash": digest.hexdigest(),
+            "canonical_permutation": int_perm.copy(),
+            "sector_permutation": self.permutation.copy(),
+            "canonical_exponents": canon_nu.copy(),
+            "kinematic_renaming": self.renaming.copy(),
+        }
 
 
 def pak_canonicalize_uf(
@@ -996,65 +1102,10 @@ def pak_canonicalize_uf(
     conventions_key: str = "metric=+---|d=4-2*eps|measure=msbar",
 ) -> dict[str, Any]:
     """Compute Pak sector hash (topology/sector isomorphism) and Pak integral hash (exact cache key)."""
-    n_active = len(active_exponents)
-    scaleless, scale_reason, witness = detect_scaleless_lee(U, F, n_active)
-    if scaleless:
-        zero_hash = hashlib.sha256(f"SCALELESS|{scale_reason}".encode("utf-8")).hexdigest()
-        return {
-            "scaleless_zero": True,
-            "scaleless_reason": scale_reason,
-            "scaleless_witness": witness,
-            "pak_sector_hash": zero_hash,
-            "pak_integral_hash": zero_hash,
-            "canonical_permutation": list(range(n_active)),
-            "kinematic_renaming": {},
-        }
-
-    # Characteristic polynomial P = U * F (exact Alexey Pak arXiv:1111.0868)
-    P_exact = _poly_mul(U, F)
-    P_norm, kin_rename = _normalize_kinematic_symbols(P_exact)
-
-    # 1. Sector-level canonicalization (ignoring propagator powers nu_e -> identifies isomorphic topologies)
-    sector_perm, sector_rows = _pak_canonicalize_poly(P_norm, n_active, edge_weights=None)
-    sector_payload = json.dumps(
-        {"n_active": n_active, "sector_rows": sector_rows},
-        sort_keys=True,
-        default=str,
-    )
-    pak_sector_hash = hashlib.sha256(sector_payload.encode("utf-8")).hexdigest()
-
-    # 2. Integral-level canonicalization (preserving exact active_exponents + exact kinematic names + numerators)
-    if numerator_exponents and not momentum_basis:
+    sector = _PakSector(U, F, len(active_exponents))
+    if not sector.scaleless and numerator_exponents and not momentum_basis:
         raise ValueError("Numerator identity requires the original momentum basis")
-    cuts = [0] * n_active if active_cuts is None else list(active_cuts)
-    weights = list(zip(active_exponents, cuts, strict=True))
-    int_perm, int_rows = _pak_canonicalize_poly(P_exact, n_active, edge_weights=weights)
-    canon_nu = [int(active_exponents[c]) for c in int_perm]
-    int_payload = json.dumps(
-        {
-            "n_active": n_active,
-            "canon_exponents": canon_nu,
-            "cuts": [cuts[c] for c in int_perm],
-            "momentum_basis": momentum_basis,
-            "int_rows": int_rows,
-            "conventions": conventions_key,
-        },
-        sort_keys=True,
-        default=str,
-    )
-    pak_integral_hash = hashlib.sha256(int_payload.encode("utf-8")).hexdigest()
-
-    return {
-        "scaleless_zero": False,
-        "scaleless_reason": "non_scaleless",
-        "scaleless_witness": None,
-        "pak_sector_hash": pak_sector_hash,
-        "pak_integral_hash": pak_integral_hash,
-        "canonical_permutation": int_perm,
-        "sector_permutation": sector_perm,
-        "canonical_exponents": canon_nu,
-        "kinematic_renaming": kin_rename,
-    }
+    return sector.integral(active_exponents, active_cuts, momentum_basis, conventions_key)
 
 
 def canonicalize_family_integrals(
@@ -1082,49 +1133,57 @@ def canonicalize_family_integrals(
     scaleless_zeros: list[dict[str, Any]] = []
     symmetry_map: dict[str, list[int]] = defaultdict(list)
 
+    # Group only within this family. Fill the result slots in place so that
+    # representatives, symmetry maps and zeros keep their original input order.
+    sectors: dict[tuple[int, ...], list[dict[str, Any]]] = defaultdict(list)
     for idx_pos, nu_vec in enumerate(integrals):
         nu_list = [int(x) for x in nu_vec]
-        uf = compute_symanzik_uf(loops, ext, props, kin, nu_list, conservation=cons)
-        # U、F 的列置换不能证明分子或非标准圈处方在动量平移下等价。
-        # 这些情况保留完整动量基，只允许传播子与其指标一起重排。
-        basis = None
-        if uf["numerator_exponents"] or any(p != 1 for p in prescriptions) or any(
-            cut and nu <= 0 for cut, nu in zip(cuts, nu_list)
-        ):
-            basis = {
-                "loops": loops, "external": ext, "kinematics": kin, "conservation": cons,
-                "prescriptions": prescriptions, "terms": sorted(zip(props, nu_list, cuts)),
-            }
-        pak = pak_canonicalize_uf(
-            uf["U"],
-            uf["F"],
-            uf["active_exponents"],
-            numerator_exponents=uf["numerator_exponents"],
-            active_cuts=[cuts[i] for i in uf["active_indices"]],
-            momentum_basis=basis,
-            conventions_key=conventions_key,
-        )
-        entry = {
-            "input_index": idx_pos,
-            "indices": nu_list,
-            "active_propagator_indices": uf["active_indices"],
-            "U_terms": uf["U_terms"],
-            "F_terms": uf["F_terms"],
-            **pak,
-        }
+        if len(nu_list) != len(props):
+            raise ValueError(f"indices length ({len(nu_list)}) != propagators_wl length ({len(props)})")
+        active = tuple(i for i, nu in enumerate(nu_list) if nu > 0)
+        entry = {"input_index": idx_pos, "indices": nu_list, "active_propagator_indices": list(active)}
         canonical_integrals.append(entry)
+        sectors[active].append(entry)
 
-        if pak["scaleless_zero"]:
+    prepared = None
+    for active, entries in sectors.items():
+        if prepared is None:
+            prepared = _SymanzikFamily(loops, ext, props, kin, cons)
+        U, F = _sector_polynomials(prepared, active)
+        sector = _PakSector(U, F, len(active))
+        active_cuts = [cuts[i] for i in active]
+        preserve_basis = any(p != 1 for p in prescriptions) or any(c and i not in active for i, c in enumerate(cuts))
+        seen: dict[tuple[int, ...], dict[str, Any]] = {}
+        for entry in entries:
+            nu_list = entry["indices"]
+            key = tuple(nu_list)
+            entry.update(U_terms=len(U), F_terms=len(F))
+            if key in seen:
+                entry.update(deepcopy(seen[key]))
+                continue
+            # A column permutation alone cannot establish numerator or prescription identity.
+            basis = None
+            if preserve_basis or any(nu < 0 for nu in nu_list):
+                basis = {
+                    "loops": loops, "external": ext, "kinematics": kin, "conservation": cons,
+                    "prescriptions": prescriptions, "terms": sorted(zip(props, nu_list, cuts)),
+                }
+            pak = sector.integral([nu_list[i] for i in active], active_cuts, basis, conventions_key)
+            seen[key] = pak
+            entry.update(pak)
+
+    for idx_pos, entry in enumerate(canonical_integrals):
+        if entry["scaleless_zero"]:
             scaleless_zeros.append(
                 {
                     "input_index": idx_pos,
-                    "indices": nu_list,
-                    "reason": pak["scaleless_reason"],
-                    "witness": pak["scaleless_witness"],
+                    "indices": entry["indices"],
+                    "reason": entry["scaleless_reason"],
+                    "witness": entry["scaleless_witness"],
                 }
             )
         else:
-            ihash = pak["pak_integral_hash"]
+            ihash = entry["pak_integral_hash"]
             symmetry_map[ihash].append(idx_pos)
             if ihash not in unique_by_hash:
                 unique_by_hash[ihash] = entry
@@ -1215,6 +1274,13 @@ def _wl_laurent_order(text: str) -> int | None:
         return degree(ast.parse(expr, mode="eval").body)[1]
     except (ValueError, SyntaxError, RecursionError):
         return None
+
+
+def _key_batches(keys: list[str]) -> Iterator[tuple[list[str], str]]:
+    """Stay below SQLite's historical 999-variable limit."""
+    for i in range(0, len(keys), 500):
+        chunk = keys[i:i + 500]
+        yield chunk, ",".join("?" for _ in chunk)
 
 
 class MICacheStore:
@@ -1330,24 +1396,25 @@ class MICacheStore:
             return {}
         hits: dict[str, dict[str, Any]] = {}
         with self._connect() as conn:
-            placeholders = ",".join("?" for _ in pak_hashes)
-            rows = conn.execute(
-                f"SELECT * FROM master_integrals_v2 WHERE pak_integral_hash IN ({placeholders})",
-                tuple(pak_hashes),
-            ).fetchall()
-            for r in rows:
-                if min_eps_order is not None and r["eps_order"] < min_eps_order:
-                    continue
-                rec = dict(r)
-                rec["indices"] = json.loads(rec.pop("indices_json"))
-                rec["analytic_mpmath"] = json.loads(rec.pop("analytic_mpmath_json") or "null")
-                rec["numeric_points"] = json.loads(rec.pop("numeric_points_json") or "null")
-                hits[rec["pak_integral_hash"]] = rec
-                conn.execute(
-                    "UPDATE master_integrals_v2 SET hit_count = hit_count + 1 WHERE pak_integral_hash = ?",
-                    (rec["pak_integral_hash"],),
+            for chunk, placeholders in _key_batches(list(dict.fromkeys(pak_hashes))):
+                rows = conn.execute(
+                    f"SELECT * FROM master_integrals_v2 WHERE pak_integral_hash IN ({placeholders})", chunk,
                 )
-            conn.commit()
+                for r in rows:
+                    if min_eps_order is not None and r["eps_order"] < min_eps_order:
+                        continue
+                    rec = dict(r)
+                    rec["indices"] = json.loads(rec.pop("indices_json"))
+                    for key in ("analytic_mpmath", "numeric_points"):
+                        raw = rec.pop(key + "_json")
+                        rec[key] = json.loads(raw) if raw else None
+                    hits[rec["pak_integral_hash"]] = rec
+            # Count each qualifying hash once, even when repeated across batches.
+            for chunk, placeholders in _key_batches(list(hits)):
+                conn.execute(
+                    f"UPDATE master_integrals_v2 SET hit_count = hit_count + 1 WHERE pak_integral_hash IN ({placeholders})",
+                    chunk,
+                )
         return hits
 
     def stats(self) -> dict[str, Any]:
@@ -1744,42 +1811,57 @@ class SubTropicaLibraryIndex:
         max_tex_chars: int = DEFAULT_TEX_CHARS,
     ) -> dict[str, Any] | None:
         """O(1) lookup by CNickelIndex; flags elliptic / Genus >= 1 for instant AMFlow routing."""
-        t0 = time.perf_counter()
         if not isinstance(cni, str) or not cni:
             return None
-        with self._connect() as conn:
-            row = conn.execute("SELECT * FROM library_entries WHERE cni = ?", (cni,)).fetchone()
-            if row is None:
-                return None
-            meta = {
-                r["key"]: r["value"]
-                for r in conn.execute("SELECT key, value FROM meta WHERE key IN ('lib_dir', 'layout')").fetchall()
-            }
-            lib_dir = Path(meta["lib_dir"]) if meta.get("lib_dir") else None
+        return self.lookup_cnis(
+            [cni], load_compressed_results=load_compressed_results, max_tex_chars=max_tex_chars,
+        ).get(cni)
 
-        rec = _row_to_library_dict(row, include_graph_text=False)
+    def lookup_cnis(
+        self,
+        cnis: Sequence[str],
+        *,
+        load_compressed_results: bool = True,
+        max_tex_chars: int = DEFAULT_TEX_CHARS,
+    ) -> dict[str, dict[str, Any]]:
+        """Read distinct keys and index metadata in one consistent SQLite snapshot."""
+        keys = list(dict.fromkeys(k for k in cnis if isinstance(k, str) and k))
+        if not keys:
+            return {}
+        t0 = time.perf_counter()
+        rows: dict[str, sqlite3.Row] = {}
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            for chunk, placeholders in _key_batches(keys):
+                records = conn.execute(f"SELECT * FROM library_entries WHERE cni IN ({placeholders})", chunk)
+                rows.update((r["cni"], r) for r in records)
+            if not rows:
+                return {}
+            meta = dict(conn.execute("SELECT key, value FROM meta WHERE key IN ('lib_dir', 'layout')"))
 
-        if (
-            load_compressed_results
-            and rec["has_results"]
-            and lib_dir
-            and meta.get("layout") == "v2_library_bundled"
-            and rec["results_rel_path"]
-        ):
-            rel = rec["results_rel_path"]
-            lib_real = os.path.realpath(os.fspath(lib_dir))
-            rpath = os.path.join(lib_real, rel)
-            if ".." not in Path(rel).parts and os.path.realpath(rpath) == rpath:
-                try:
-                    raw_payload = read_json_safe(rpath, max_bytes=MAX_FILE_BYTES, raise_on_error=True)
-                    clean_payload = sanitize_results_payload(raw_payload, max_tex_chars=max_tex_chars)
-                    if clean_payload is not None:
-                        rec["results_payload"] = clean_payload
-                except (OversizedFileError, UnsafePathError, CNickelError, OSError, ValueError) as exc:
-                    rec["results_skipped_reason"] = sanitize_text(str(exc), 200, single_line=True)
+        lib_real = None
+        if load_compressed_results and meta.get("layout") == "v2_library_bundled" and meta.get("lib_dir"):
+            lib_real = os.path.realpath(meta["lib_dir"])
+        hits = {}
+        for key in keys:
+            if key not in rows:
+                continue
+            rec = _row_to_library_dict(rows[key], include_graph_text=False)
+            if lib_real and rec["has_results"] and rec["results_rel_path"]:
+                rel = rec["results_rel_path"]
+                rpath = os.path.join(lib_real, rel)
+                if ".." not in Path(rel).parts and os.path.realpath(rpath) == rpath:
+                    try:
+                        raw_payload = read_json_safe(rpath, max_bytes=MAX_FILE_BYTES, raise_on_error=True)
+                        clean_payload = sanitize_results_payload(raw_payload, max_tex_chars=max_tex_chars)
+                        if clean_payload is not None:
+                            rec["results_payload"] = clean_payload
+                    except (OversizedFileError, UnsafePathError, CNickelError, OSError, ValueError) as exc:
+                        rec["results_skipped_reason"] = sanitize_text(str(exc), 200, single_line=True)
 
-        rec["lookup_ms"] = round((time.perf_counter() - t0) * 1000.0, 4)
-        return rec
+            rec["lookup_ms"] = round((time.perf_counter() - t0) * 1000.0, 4)
+            hits[key] = rec
+        return hits
 
     def lookup_graph(
         self,

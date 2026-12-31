@@ -192,39 +192,52 @@ def plan_master_integral_execution(
     subtropica_queue: list[dict[str, Any]] = []
     amflow_queue: list[dict[str, Any]] = []
 
-    hints = cni_hints or {}
+    # Numeric-only hits cannot replace the analytic result. Batch the remaining
+    # hints before routing, preserving the original order of the two queues.
+    analytic_hits = {
+        key: hit for key, hit in tier1_hits.items()
+        if hit["conventions_key"] == conventions_key and (hit["analytic_wl"] or hit["analytic_mpmath"])
+    }
+    pending_cnis: dict[str, str] = {}
+    library_hits = {}
+    if lib_index is not None and cni_hints:
+        for ihash, rep in global_unique.items():
+            if ihash not in analytic_hits:
+                cni = cni_hints.get(ihash) or cni_hints.get(f"{rep['family_id']}:{rep['indices']}")
+                if cni:
+                    pending_cnis[ihash] = cni
+        library_hits = lib_index.lookup_cnis(list(pending_cnis.values()), load_compressed_results=False)
+
     for ihash, rep in global_unique.items():
-        hit = tier1_hits.get(ihash)
-        # 单独的数值点不满足解析目标；不把它当作整项计算的替代品。
-        if hit and hit["conventions_key"] == conventions_key and (hit["analytic_wl"] or hit["analytic_mpmath"]):
+        hit = analytic_hits.get(ihash)
+        if hit:
             cache_hits.append({"pak_integral_hash": ihash, "tier": "mi_cache", "record": hit})
             # 缺少当前运动学点的验证证据时，解析命中不能省略独立数值计算。
             amflow_queue.append(rep)
             continue
 
         # Optional Tier-2 read-only SubTropica library lookup when CNI hint is available
-        cni = hints.get(ihash) or hints.get(f"{rep['family_id']}:{rep['indices']}")
-        if cni and lib_index is not None:
-            lhit = lib_index.lookup_cni(cni, load_compressed_results=False)
-            if lhit is not None:
-                if lhit["early_route_to_amflow"]:
-                    elliptic_amflow_only.append(
-                        {
-                            "pak_integral_hash": ihash,
-                            "family_id": rep["family_id"],
-                            "indices": rep["indices"],
-                            "cni": cni,
-                            "function_class": lhit["function_class"],
-                            "genus": lhit["genus"],
-                            "reason": "Skipped SubTropica LR search (elliptic / Genus >= 1); routed directly to AMFlow.",
-                        }
-                    )
-                    amflow_queue.append(rep)
-                    continue
-                if lhit["has_results"] and lhit.get("max_eps_order") is not None and lhit["max_eps_order"] >= min_eps_order:
-                    cache_hits.append({"pak_integral_hash": ihash, "tier": "subtropica_library", "record": lhit})
-                    amflow_queue.append(rep)
-                    continue
+        cni = pending_cnis.get(ihash)
+        if cni and cni in library_hits:
+            lhit = library_hits[cni]
+            if lhit["early_route_to_amflow"]:
+                elliptic_amflow_only.append(
+                    {
+                        "pak_integral_hash": ihash,
+                        "family_id": rep["family_id"],
+                        "indices": rep["indices"],
+                        "cni": cni,
+                        "function_class": lhit["function_class"],
+                        "genus": lhit["genus"],
+                        "reason": "Skipped SubTropica LR search (elliptic / Genus >= 1); routed directly to AMFlow.",
+                    }
+                )
+                amflow_queue.append(rep)
+                continue
+            if lhit["has_results"] and lhit.get("max_eps_order") is not None and lhit["max_eps_order"] >= min_eps_order:
+                cache_hits.append({"pak_integral_hash": ihash, "tier": "subtropica_library", "record": lhit})
+                amflow_queue.append(rep)
+                continue
 
         subtropica_queue.append(rep)
         amflow_queue.append(rep)

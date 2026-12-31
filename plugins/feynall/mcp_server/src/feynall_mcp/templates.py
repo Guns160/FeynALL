@@ -8,6 +8,7 @@ import os
 import re
 from datetime import datetime, timezone
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -63,9 +64,12 @@ def get_templates_dir(override: str | Path | None = None) -> Path:
     return resolve_plugin_root() / "templates"
 
 
+@lru_cache(maxsize=4)
 def _jinja_env(templates_dir: Path) -> Environment:
+    """Keep Jinja's compiled templates per root, with on-disk edits auto-reloaded."""
     return Environment(
         loader=FileSystemLoader(str(templates_dir)),
+        auto_reload=True,
         undefined=StrictUndefined,
         keep_trailing_newline=True,
         trim_blocks=True,

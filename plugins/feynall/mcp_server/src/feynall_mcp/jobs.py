@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import select
 import shutil
 import signal
 import sqlite3
@@ -21,6 +22,7 @@ from feynall_mcp.doctor import (
     discover_wolfram_candidates,
     is_wolframscript_segfault,
     resolve_direct_wolfram_kernel,
+    wolfram_launcher_kind,
 )
 from feynall_mcp.encoding import (
     normalize_posix_path,
@@ -243,6 +245,31 @@ def submit_job(
     return result
 
 
+def _wait_for_local_supervisor(pid: int | None, timeout: float) -> bool:
+    """Wait for the detached supervisor to exit on Linux, without reaping it.
+
+    It writes the terminal status just before exiting. A pidfd works even
+    when another MCP process submitted the job. Fall back to portable
+    polling if the kernel or sandbox doesn't support process descriptors.
+    """
+    if not pid or timeout <= 0 or not hasattr(os, "pidfd_open"):
+        return False
+    try:
+        fd = os.pidfd_open(pid)
+        try:
+            poller = select.poll()
+            poller.register(fd, select.POLLIN)
+            poller.poll(timeout * 1000)
+        finally:
+            os.close(fd)
+    except ProcessLookupError:
+        # The supervisor exited between the initial status read and pidfd_open.
+        return True
+    except OSError:
+        return False
+    return True
+
+
 def poll_job_status(
     *,
     workspace_dir: str | Path,
@@ -272,9 +299,22 @@ def poll_job_status(
 
     deadline = time.monotonic() + capped_wait
     status_res = runner.poll_status(rec)
-    while status_res.state not in _TERMINAL_STATES and time.monotonic() < deadline:
-        time.sleep(min(0.5, max(0.05, deadline - time.monotonic())))
+    if (
+        capped_wait and rec["target_type"] == "local" and status_res.state not in _TERMINAL_STATES
+        and _wait_for_local_supervisor(rec["pid"], deadline - time.monotonic())
+    ):
         status_res = runner.poll_status(rec)
+    # Avoid half a second of fixed latency for newly launched local jobs.
+    # Remote polling may itself launch SSH/WSL commands, so keep its cadence.
+    new_local = rec["target_type"] == "local" and (status_res.elapsed_sec or 0) < 0.5
+    delay = 0.05 if new_local else 0.5
+    while status_res.state not in _TERMINAL_STATES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(delay, remaining))
+        status_res = runner.poll_status(rec)
+        delay = min(delay * 2, 0.5)
 
     now = datetime.now(timezone.utc).isoformat()
     with _connect_db(ws) as conn:
@@ -419,12 +459,7 @@ def run_wolfram_eval_quick(
         ws_bin = cands[0]["path"]
         kind = cands[0]["kind"]
     else:
-        low_name = Path(ws_bin).name.lower()
-        kind = (
-            "kernel"
-            if low_name in ("math", "math.exe", "wolfram", "wolfram.exe", "wolframkernel", "mathkernel")
-            else "wolframscript"
-        )
+        kind = wolfram_launcher_kind(ws_bin)
 
     argv = (
         [ws_bin, "-file", str(wl_file)]
