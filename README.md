@@ -201,7 +201,7 @@ Four end-to-end two-loop physics validation cases exercise FeynRules → FeynArt
 
 ### Independent Blind Published-Paper Reproductions
 
-Summary of **47** published multi-loop calculations independently reproduced end-to-end in isolated, zero-leak fresh-context runs using **`gemini-flash-worker-agy` (Gemini on Google Antigravity)** with FeynALL's bundled MIT engines and Wolfram Engine 14.3 (no literature citations, equations, or ground-truth values were provided to the agent).
+Summary of **50** published multi-loop calculations independently reproduced end-to-end in isolated, zero-leak fresh-context runs using **`gemini-flash-worker-agy` (Gemini on Google Antigravity)** with FeynALL's bundled MIT engines and Wolfram Engine 14.3 (no literature citations, equations, or ground-truth values were provided to the agent).
 
 | # | Calculation | Loops | Published Paper | Model | Status |
 |---:|---|:---:|---|---|:---:|
@@ -210,48 +210,80 @@ Summary of **47** published multi-loop calculations independently reproduced end
 | 3 | QCD Heavy-Quark On-Shell to MSbar Mass Relation at 1-Loop and 2-Loop | 1,2 | R. Tarrach (1981), Nucl. Phys. B 183 (1981) 384-396 (10.1016/0550-3213(81)90140-1) | `gemini-flash-worker-agy` | PASS |
 | 4 | Heavy-Quark Induced H -> gamma gamma Matching at 1-Loop and 2-Loop QCD | 1,2 | H. Zheng, D. Wu (1990), Phys. Rev. D 42 (1990) 3760-3763 (10.1103/PhysRevD.42.3760) | `gemini-flash-worker-agy` | PASS |
 | 5 | Two-Loop HQET Linear-Propagator Soft-AD Master Integral J9 (eps^-4 .. eps^-1) | 2 | E. Gardi, Z. Zhu (2025), arXiv:2509.18017 [hep-ph] | `gemini-flash-worker-agy` | PASS |
-| 6 | Real Scalar phi^4 Beta Function (1-, 2-, 3-Loop) and Field Anomalous Dimension (2-, 3-Loop) in MSbar | 1,2,3 | E. Brezin et al. (1973), Phys. Rev. D 8 (1973) 434-440 (10.1103/PhysRevD.8.434) | `gemini-flash-worker-agy` | PASS |
-| 7 | Massive Heavy-Quark Vector Current Vacuum Polarization Low-q^2 Moments at 1-Loop and 2-Loop QCD | 1,2 | K. G. Chetyrkin et al. (1996), Nucl. Phys. B 482 (1996) 213-240 (arXiv:hep-ph/9606230 / 10.1016/S0550-3213(96)00534-2) | `gemini-flash-worker-agy` | PASS |
-| 8 | One-Loop Massive Tadpole Integral I1(1) at m = 1 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 9 | One-Loop Massless Bubble Integral I2(1,1) at p^2 = -1 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 10 | One-Loop Equal-Mass Bubble Integral I2(1,1) at m = 1, p^2 = -1 (eps^-1 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 11 | One-Loop Equal-Mass Bubble Integral I2(1,1) at Threshold p^2 = 4 m^2 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 12 | One-Loop Unequal-Mass Bubble Integral I2(1,1) at m1 = 1, m2 = 2, p^2 = -1 (eps^-1 .. eps^0) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 13 | One-Loop Massless One-Off-Shell Triangle I3(1,1,1) at p3^2 = -1 (eps^-2 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 14 | One-Loop Equal-Mass Triangle Integral I3(1,1,1) at m = 1, p1^2 = p2^2 = 0, p3^2 = -1 (eps^0 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
-| 15 | One-Loop Massless On-Shell Box Integral I4(1,1,1,1) at s = -1, t = -2 (eps^-2 .. eps^0) | 1 | Z. Bern et al. (1994), Nucl. Phys. B 412 (1994) 751-816 (arXiv:hep-ph/9306240 / 10.1016/0550-3213(94)90398-0) | `gemini-flash-worker-agy` | PASS |
-| 16 | Two-Loop Equal-Mass Vacuum Integral V(1,1,1) at m = 1 (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
-| 17 | Two-Loop Vacuum Integral V(1,1,1; m,m,0) at m = 1 (eps^-2 .. eps^1) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
-| 18 | Two-Loop Vacuum Integral V(1,1,1; m,0,0) at m = 1 (eps^-2 .. eps^1) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
-| 19 | Two-Loop Unequal-Mass Vacuum Integral V(1,1,1; 1,1,2) (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
-| 20 | Two-Loop On-Shell Sunset Integral S(1,1,1; m,0,0) at p^2 = m^2 = 1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
-| 21 | Two-Loop On-Shell Equal-Mass Sunset Integral S(1,1,1; m,m,m) at p^2 = m^2 = 1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
-| 22 | Two-Loop On-Shell Five-Propagator Integral F(1,1,1,1,1) at p^2 = m^2 = 1 (eps^-1 .. eps^1) | 2 | J. Fleischer et al. (1999), Phys. Lett. B 462 (1999) 169-177 (arXiv:hep-ph/9905249 / 10.1016/S0370-2693(99)00892-8) | `gemini-flash-worker-agy` | PASS |
-| 23 | Two-Loop On-Shell Five-Propagator Master Integral M(0,m,m,0,m) at p^2 = m^2 = 1 (eps^-1 .. eps^0) | 2 | J. Fleischer et al. (1999), Phys. Lett. B 462 (1999) 169-177 (arXiv:hep-ph/9905249 / 10.1016/S0370-2693(99)00892-8) | `gemini-flash-worker-agy` | PASS |
-| 24 | Two-Loop Equal-Mass Sunset Integral S(1,1,1; m,m,m) at Euclidean p^2 = -1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
-| 25 | Two-Loop Equal-Mass Zero-Momentum Sunset Integral I(2,1,1) at m = 1 (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
-| 26 | Two-Loop Massless Sunrise Integral S(1,1,1; 0,0,0) at p^2 = -1 (eps^-1 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 27 | Two-Loop Massless Kite Master Integral T1(1,1,1,1,1) at p^2 = -1 (eps^0 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 28 | Two-Loop Massless Double-Bubble (Spectacle) Two-Point Integral (eps^-2 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 29 | Two-Loop Planar Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0) | 2 | R. J. Gonsalves (1983), Phys. Rev. D 28 (1983) 1542-1549 (10.1103/PhysRevD.28.1542) | `gemini-flash-worker-agy` | PASS |
-| 30 | Two-Loop Nonplanar Crossed Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0) | 2 | R. J. Gonsalves (1983), Phys. Rev. D 28 (1983) 1542-1549 (10.1103/PhysRevD.28.1542) | `gemini-flash-worker-agy` | PASS |
-| 31 | Two-Loop One-Mass Sunrise Two-Point Integral at Euclidean Point (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
-| 32 | Two-Loop Two-Mass Kite Two-Point Integral at Euclidean Point (eps^0) | 2 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
-| 33 | Two-Loop Planar Massless On-Shell Double-Box Four-Point Integral (eps^-4 .. eps^0) | 2 | V. A. Smirnov (1999), Phys. Lett. B 460 (1999) 397-404 (arXiv:hep-ph/9905323 / 10.1016/S0370-2693(99)00777-7) | `gemini-flash-worker-agy` | PASS |
-| 34 | Two-Loop Massless Five-Propagator Four-Point Integral at s = t = -1 (eps^-2 .. eps^0) | 2 | J. M. Henn (2013), Phys. Rev. Lett. 110 (2013) 251601 (arXiv:1304.1806 / 10.1103/PhysRevLett.110.251601) | `gemini-flash-worker-agy` | PASS |
-| 35 | Two-Loop Massless-External Triangle with Massive Internal Bubble (eps^-3 .. eps^0) | 2 | U. Aglietti, R. Bonciani (2003), Nucl. Phys. B 668 (2003) 3-76 (arXiv:hep-ph/0304028 / 10.1016/j.nuclphysb.2003.07.004) | `gemini-flash-worker-agy` | PASS |
-| 36 | Three-Loop Massless Four-Propagator Banana Two-Point Integral (eps^-2 .. eps^2) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 37 | Three-Loop Massless K4 Wheel Two-Point Integral (eps^-2 .. eps^-1) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 38 | Three-Loop Massless Planar Ladder Two-Point Integral (eps^0) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 39 | Three-Loop Massless Nonplanar Two-Point Integral (eps^0) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
-| 40 | Three-Loop Vacuum Basketball Integral with One Massive and Three Massless Lines (eps^-2 .. eps^1) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
-| 41 | Three-Loop Vacuum Basketball Integral with Two Massive and Two Massless Lines (eps^-3 .. eps^0) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
-| 42 | Three-Loop Vacuum Basketball Integral with Three Massive and One Massless Line (eps^-3 .. eps^0) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
-| 43 | One-Loop HQET Heavy-Light Propagator Integral (eps^-1 .. eps^2) | 1 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
-| 44 | One-Loop HQET Massive-Quark Static Propagator Integral (eps^-1 .. eps^2) | 1 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
-| 45 | Two-Loop HQET Massless-Bubble-Inserted Propagator Integral (eps^-2 .. eps^1) | 2 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
-| 46 | Two-Loop HQET Five-Propagator Integral (eps^-2 .. eps^1) | 2 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
-| 47 | One-Loop Timelike Cusp-Angle Integral at cosh(theta) = 5/4 (eps^-1 .. eps^1) | 1 | G. P. Korchemsky, A. V. Radyushkin (1987), Nucl. Phys. B 283 (1987) 342-364 (10.1016/0550-3213(87)90277-X) | `gemini-flash-worker-agy` | PASS |
+| 6 | QCD Beta Function at 1-Loop and 2-Loop in MSbar | 1,2 | D. J. Gross, F. Wilczek (1973), Phys. Rev. Lett. 30 (1973) 1343-1346; H. D. Politzer (1973), Phys. Rev. Lett. 30 (1973) 1346-1349; W. E. Caswell (1974), Phys. Rev. Lett. 33 (1974) 244-246 | `gemini-flash-worker-agy` | PASS |
+| 7 | QCD Quark Mass Anomalous Dimension at 1-Loop and 2-Loop in MSbar | 1,2 | R. Tarrach (1981), Nucl. Phys. B 183 (1981) 384-396 (10.1016/0550-3213(81)90140-1) | `gemini-flash-worker-agy` | PASS |
+| 8 | Real Scalar phi^4 Beta Function (1-, 2-, 3-Loop) and Field Anomalous Dimension (2-, 3-Loop) in MSbar | 1,2,3 | E. Brezin et al. (1973), Phys. Rev. D 8 (1973) 434-440 (10.1103/PhysRevD.8.434) | `gemini-flash-worker-agy` | PASS |
+| 9 | Heavy-Top EFT Higgs-Gluon-Gluon Matching Coefficient C1 at 1-Loop and 2-Loop QCD | 1,2 | T. Inami et al. (1983), Z. Phys. C 18 (1983) 69-80; K. G. Chetyrkin et al. (1998), Nucl. Phys. B 510 (1998) 61-87 (arXiv:hep-ph/9708255) | `gemini-flash-worker-agy` | PASS |
+| 10 | Massive Heavy-Quark Vector Current Vacuum Polarization Low-q^2 Moments at 1-Loop and 2-Loop QCD | 1,2 | K. G. Chetyrkin et al. (1996), Nucl. Phys. B 482 (1996) 213-240 (arXiv:hep-ph/9606230 / 10.1016/S0550-3213(96)00534-2) | `gemini-flash-worker-agy` | PASS |
+| 11 | One-Loop Massive Tadpole Integral I1(1) at m = 1 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 12 | One-Loop Massless Bubble Integral I2(1,1) at p^2 = -1 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 13 | One-Loop Equal-Mass Bubble Integral I2(1,1) at m = 1, p^2 = -1 (eps^-1 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 14 | One-Loop Equal-Mass Bubble Integral I2(1,1) at Threshold p^2 = 4 m^2 (eps^-1 .. eps^2) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 15 | One-Loop Unequal-Mass Bubble Integral I2(1,1) at m1 = 1, m2 = 2, p^2 = -1 (eps^-1 .. eps^0) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 16 | One-Loop Massless One-Off-Shell Triangle I3(1,1,1) at p3^2 = -1 (eps^-2 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 17 | One-Loop Equal-Mass Triangle Integral I3(1,1,1) at m = 1, p1^2 = p2^2 = 0, p3^2 = -1 (eps^0 .. eps^1) | 1 | G. 't Hooft, M. Veltman (1979), Nucl. Phys. B 153 (1979) 365-401 (10.1016/0550-3213(79)90605-9) | `gemini-flash-worker-agy` | PASS |
+| 18 | One-Loop Massless On-Shell Box Integral I4(1,1,1,1) at s = -1, t = -2 (eps^-2 .. eps^0) | 1 | Z. Bern et al. (1994), Nucl. Phys. B 412 (1994) 751-816 (arXiv:hep-ph/9306240 / 10.1016/0550-3213(94)90398-0) | `gemini-flash-worker-agy` | PASS |
+| 19 | Two-Loop Equal-Mass Vacuum Integral V(1,1,1) at m = 1 (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 20 | Two-Loop Vacuum Integral V(1,1,1; m,m,0) at m = 1 (eps^-2 .. eps^1) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 21 | Two-Loop Vacuum Integral V(1,1,1; m,0,0) at m = 1 (eps^-2 .. eps^1) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 22 | Two-Loop Unequal-Mass Vacuum Integral V(1,1,1; 1,1,2) (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 23 | Two-Loop On-Shell Sunset Integral S(1,1,1; m,0,0) at p^2 = m^2 = 1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 24 | Two-Loop On-Shell Equal-Mass Sunset Integral S(1,1,1; m,m,m) at p^2 = m^2 = 1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 25 | Two-Loop On-Shell Five-Propagator Integral F(1,1,1,1,1) at p^2 = m^2 = 1 (eps^-1 .. eps^1) | 2 | J. Fleischer et al. (1999), Phys. Lett. B 462 (1999) 169-177 (arXiv:hep-ph/9905249 / 10.1016/S0370-2693(99)00892-8) | `gemini-flash-worker-agy` | PASS |
+| 26 | Two-Loop On-Shell Five-Propagator Master Integral M(0,m,m,0,m) at p^2 = m^2 = 1 (eps^-1 .. eps^0) | 2 | J. Fleischer et al. (1999), Phys. Lett. B 462 (1999) 169-177 (arXiv:hep-ph/9905249 / 10.1016/S0370-2693(99)00892-8) | `gemini-flash-worker-agy` | PASS |
+| 27 | Two-Loop Equal-Mass Sunset Integral S(1,1,1; m,m,m) at Euclidean p^2 = -1 (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 28 | Two-Loop Equal-Mass Zero-Momentum Sunset Integral I(2,1,1) at m = 1 (eps^-2 .. eps^0) | 2 | A. I. Davydychev, J. B. Tausk (1993), Nucl. Phys. B 397 (1993) 123-142 (10.1016/0550-3213(93)90338-P) | `gemini-flash-worker-agy` | PASS |
+| 29 | Two-Loop Massless Sunrise Integral S(1,1,1; 0,0,0) at p^2 = -1 (eps^-1 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 30 | Two-Loop Massless Kite Master Integral T1(1,1,1,1,1) at p^2 = -1 (eps^0 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 31 | Two-Loop Massless Double-Bubble (Spectacle) Two-Point Integral (eps^-2 .. eps^2) | 2 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 32 | Two-Loop Planar Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0) | 2 | R. J. Gonsalves (1983), Phys. Rev. D 28 (1983) 1542-1549 (10.1103/PhysRevD.28.1542) | `gemini-flash-worker-agy` | PASS |
+| 33 | Two-Loop Nonplanar Crossed Massless One-Off-Shell Triangle Integral (eps^-4 .. eps^0) | 2 | R. J. Gonsalves (1983), Phys. Rev. D 28 (1983) 1542-1549 (10.1103/PhysRevD.28.1542) | `gemini-flash-worker-agy` | PASS |
+| 34 | Two-Loop One-Mass Sunrise Two-Point Integral at Euclidean Point (eps^-2 .. eps^0) | 2 | D. J. Broadhurst et al. (1993), Z. Phys. C 60 (1993) 287-302 (arXiv:hep-ph/9304303 / 10.1007/BF01474625) | `gemini-flash-worker-agy` | PASS |
+| 35 | Two-Loop Two-Mass Kite Two-Point Integral at Euclidean Point (eps^0) | 2 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 36 | Two-Loop Planar Massless On-Shell Double-Box Four-Point Integral (eps^-4 .. eps^0) | 2 | V. A. Smirnov (1999), Phys. Lett. B 460 (1999) 397-404 (arXiv:hep-ph/9905323 / 10.1016/S0370-2693(99)00777-7) | `gemini-flash-worker-agy` | PASS |
+| 37 | Two-Loop Massless Five-Propagator Four-Point Integral at s = t = -1 (eps^-2 .. eps^0) | 2 | J. M. Henn (2013), Phys. Rev. Lett. 110 (2013) 251601 (arXiv:1304.1806 / 10.1103/PhysRevLett.110.251601) | `gemini-flash-worker-agy` | PASS |
+| 38 | Two-Loop Massless-External Triangle with Massive Internal Bubble (eps^-3 .. eps^0) | 2 | U. Aglietti, R. Bonciani (2003), Nucl. Phys. B 668 (2003) 3-76 (arXiv:hep-ph/0304028 / 10.1016/j.nuclphysb.2003.07.004) | `gemini-flash-worker-agy` | PASS |
+| 39 | Three-Loop Massless Four-Propagator Banana Two-Point Integral (eps^-2 .. eps^2) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 40 | Three-Loop Massless K4 Wheel Two-Point Integral (eps^-2 .. eps^-1) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 41 | Three-Loop Massless Planar Ladder Two-Point Integral (eps^0) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 42 | Three-Loop Massless Nonplanar Two-Point Integral (eps^0) | 3 | K. G. Chetyrkin, F. V. Tkachov (1981), Nucl. Phys. B 192 (1981) 159-204 (10.1016/0550-3213(81)90199-1) | `gemini-flash-worker-agy` | PASS |
+| 43 | Three-Loop Vacuum Basketball Integral with One Massive and Three Massless Lines (eps^-2 .. eps^1) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 44 | Three-Loop Vacuum Basketball Integral with Two Massive and Two Massless Lines (eps^-3 .. eps^0) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 45 | Three-Loop Vacuum Basketball Integral with Three Massive and One Massless Line (eps^-3 .. eps^0) | 3 | D. J. Broadhurst (1992), Z. Phys. C 54 (1992) 599-606 (10.1007/BF01559486) | `gemini-flash-worker-agy` | PASS |
+| 46 | One-Loop HQET Heavy-Light Propagator Integral (eps^-1 .. eps^2) | 1 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 47 | One-Loop HQET Massive-Quark Static Propagator Integral (eps^-1 .. eps^2) | 1 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 48 | Two-Loop HQET Massless-Bubble-Inserted Propagator Integral (eps^-2 .. eps^1) | 2 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 49 | Two-Loop HQET Five-Propagator Integral (eps^-2 .. eps^1) | 2 | D. J. Broadhurst, A. G. Grozin (1991), Phys. Lett. B 267 (1991) 105-110 (arXiv:hep-ph/9908362 / 10.1016/0370-2693(91)90532-U) | `gemini-flash-worker-agy` | PASS |
+| 50 | One-Loop Timelike Cusp-Angle Integral at cosh(theta) = 5/4 (eps^-1 .. eps^1) | 1 | G. P. Korchemsky, A. V. Radyushkin (1987), Nucl. Phys. B 283 (1987) 342-364 (10.1016/0550-3213(87)90277-X) | `gemini-flash-worker-agy` | PASS |
+
+### Controlled 4-Arm Ablation Study & Pure Compute-Kernel Microbenchmark
+
+Pre-registered 10-task stratified ablation (`5 strata × 2 tasks` spanning 1/2/3-loop QFT amplitudes, 1/2/3-loop integrals, and 2-loop HQET; model `gemini-flash-worker-agy`). Arms `A0`, `A1`, and `A3` were evaluated under strict **1-shot Pass@1** (zero retries, zero post-hoc fixes); `A2` is imported from the Phase 2 bundled `1.0×` (SubTropica `1.2.16`) baseline, while `A3` runs upgraded SubTropica `2.0.0` + `feynall-fast` (`HyperFLINT v2.0.0` LibraryLink + AMFlow 2.0 C++ `desolver`/`link` + Blade).
+
+| Arm | Configuration | Physics Accuracy | Full 3-Pillar | Silent Error Rate | Avg Digits | Min Digits | Mean Compute (s) | Mean E2E (s) | E2E vs `A2` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `A0` | Bare LLM + Wolfram Engine (No FeynALL) | 9/10 (90.0%) | 2/10 (20.0%) | 1/10 (10.0%) | 48.85 | 0.00 | 298.11 | 1357.94 | — |
+| `A1` | FeynALL Single-Backend (No Verifier / Cross-Check) | 9/10 (90.0%) | 3/10 (30.0%) | 1/10 (10.0%) | 44.86 | 0.00 | 392.82 | 1694.25 | — |
+| `A2` | Full FeynALL Default Bundled (`1.0×`, Dual-Backend + Verifier) | **10/10 (100.0%)** | **10/10 (100.0%)** | **0/10 (0.0%)** | 41.77 | 34.48 | — | 10180.00 | `1.00×` |
+| `A3` | Full FeynALL Accelerated (`feynall-fast`, Dual-Backend + Verifier) | **10/10 (100.0%)** | 7/10 (70.0%)\* | **0/10 (0.0%)** | 45.81 | 28.03 | 439.22 | 4442.71 | **`2.29×`** |
+
+\*In `A3`, all 10/10 tasks passed physics accuracy (28–51+ matched digits, 0 silent errors); the 3 strict 3-pillar flags were `schema_or_evidence` checks on small auxiliary `.wl` scripts under the zero-retry protocol. Without the dual-backend verifier, both `A0` (3-loop $\rho$-meson OPE) and `A1` (unsimplified `Hlog` on 1-loop massive triangle) suffered silent errors (`10%`), whereas full FeynALL (`A2`, `A3`) eliminated silent errors completely (`0%`).
+
+**Solo Pure Compute-Kernel Microbenchmark** (isolated single-process runs, `NThread=1`, zero concurrency, **55.0 exact digits** across all 9 pairs):
+
+| Benchmark | Engine Comparison (`1.0×` Bundled vs `feynall-fast`) | Baseline (s) | Fast (s) | Speedup | Matched Digits |
+|---|---|---:|---:|---:|---:|
+| 1L massless box $I_4(1,1,1,1)$ | SubTropica 2.0.0 (`HyperIntica` Damped vs `HyperFLINT v2` LL Auto) | 9.30 | 12.52 | 0.74× | 55.0 |
+| 2L equal-mass vacuum $V(1,1,1)$ | SubTropica 2.0.0 (`HyperIntica` Damped vs `HyperFLINT v2` LL Auto) | 8.20 | 8.49 | 0.97× | 55.0 |
+| 2L on-shell sunset $S(1,1,1)$ | SubTropica 2.0.0 (`HyperIntica` Damped vs `HyperFLINT v2` LL Auto) | 8.21 | 7.77 | 1.06× | 55.0 |
+| 2L planar triangle $T_P(1^6)$ | SubTropica 2.0.0 (`HyperIntica` Damped vs `HyperFLINT v2` LL Auto) | 158.00 | 59.82 | **2.64×** (gauge 30×, LR 37.8×) | 55.0 |
+| 3L massless ladder $LA_0(1^8)$ | SubTropica 2.0.0 (`HyperIntica` Damped vs `HyperFLINT v2` LL Auto) | 224.86 | 27.65 | **8.13×** (gauge 17.2×, LR 19.0×) | 55.0 |
+| 1L massive triangle DE (`3×3`, 15 $\epsilon$, WP=240) | AMFlow 2.0 DE (`DESolver.m MMA` vs C++ `desolver`) | 13.23 | 0.52 | **25.58×** | 55.0 |
+| 2L equal-mass vacuum DE (19 $\epsilon$, WP=342) | AMFlow 2.0 DE (`DESolver.m MMA` vs C++ `link`) | 80.44 | 13.06 | **6.16×** | 55.0 |
+| 2L on-shell sunset DE (`5×5`, 19 $\epsilon$, WP=220) | AMFlow 2.0 DE (`DESolver.m MMA` vs C++ `link`) | 108.92 | 5.51 | **19.76×** | 55.0 |
+| 2L HQET $J_9$ linear-prop DE (`28×28`, 4 $\epsilon$, WP=288) | AMFlow 2.0 DE (`DESolver.m MMA` vs C++ `link`) | 238.00 | 23.65 | **10.07×** | 55.0 |
+
+*(Aggregate pure-kernel speedups across all benchmarks: **10.31×** across the 4 AMFlow 2.0 DE systems [`440.59s → 42.73s`] and **4.38×** across the non-trivial 2L/3L SubTropica multiscale topologies [`382.86s → 87.47s`]; small 1L/2L SubTropica integrals are bounded by fixed `polymake` startup overhead.)*
 
 ---
 
@@ -267,7 +299,7 @@ Summary of **47** published multi-loop calculations independently reproduced end
 | [benchmarks/README.md](benchmarks/README.md) | Running offline and live published-paper benchmarks and HQET `J9` verification |
 | [evals/README.md](evals/README.md) | Zero-history blind agent evaluation harness (12 objective checks) |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Verbatim MIT copyright/license texts for bundled engines and full external dependency license table |
-| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.4.0` and `[Unreleased]` |
+| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.5.0` and `[Unreleased]` |
 | [CITATION.cff](CITATION.cff) & [CITATIONS.bib](CITATIONS.bib) | GitHub software citation metadata (CFF v1.2.0) and complete BibTeX entries for upstream packages |
 
 ---
@@ -375,5 +407,5 @@ Use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITA
 - **FeynALL 原创部分许可证（`MIT`）**：FeynALL 的原创代码、技能、模板、基准与文档采用标准 OSI **MIT 许可证**（`SPDX-License-Identifier: MIT`，兼容 Google Antigravity、OpenAI Codex 与 Claude 插件，并与打包的 MIT 许可 SubTropica 及 AMFlow 运行时一致；详见 [LICENSE](LICENSE)）。
 - **默认打包的上游引擎（原始 MIT 协议，`1.0×` 基线）**：`plugins/feynall/engines/` 中打包的 **SubTropica 2.0.0**（`patch_version: 4`，9 个 MIT 源码/元数据文件，`arXiv:2604.20954` + `arXiv:2612.17265`；支持 `"Subtraction" -> Automatic | "Damped" | "Undamped"`、`$STLastRoute`、`STAssembleNumeric`、内置 `stPropagatorSignPhase` Form-2 符号修正与 `v1.2.x`/`v2.0.0+` 自动检测及 50k 叶子节点 `Simplify` 保护；保留 `MacOSX-ARM64` `1.2.16` `stIsolateHFLRQ` 兼容辅助，且模板在 `use_hyperflint` 未设置时仍将 Apple Silicon LR 搜索隔离回 `HyperIntica`）与 **AMFlow 2.0**（默认纯 Wolfram `"DESolver" -> "MMA"` 与路径中立 `ibp_interface/*` 接口）源码严格保持其各自原始 **MIT** 许可证不变；严禁分发任何编译二进制（`desolver`/`link`/`HyperFLINT`）、外部 IBP 约化器本体或 **CC BY-NC-SA 4.0（禁止机器学习）** 的 `SubTropica/library-bundled/` 数据集。本地作业由加固的 `feynall-mcp` 监管器运行（`VmRSS+VmSwap`/`ri_phys_footprint` 内存上限、磁盘预检、`no_license_seat` 分类、`python3 -I` 隔离、安全 `PATH` 过滤，以及带非受信数据边界的只读 `CNickelIndex` 本地库检索）。
 - **可选加速通道（`feynall-fast`）**：`10×–170×` 原生引擎实测加速仅适用于另行安装编译的 MIT 加速分支（`Guns160/SubTropica@feat/feynall-10x-accel` 与 `Guns160/AMFlow@feat/feynall-10x-accel`，并计划向上游提交 PR）。
-- **独立盲测论文复现汇总（`v0.4.0`）**：详见上方 [Independent Blind Published-Paper Reproductions](#independent-blind-published-paper-reproductions) 汇总表，记录了模型 `gemini-flash-worker-agy`（Gemini）在零泄露隔离上下文下独立复现的 **47** 项已发表多圈计算结果。
+- **独立盲测论文复现与消融基准汇总（`v0.5.0`）**：详见上方 [Independent Blind Published-Paper Reproductions](#independent-blind-published-paper-reproductions) 与 [Controlled 4-Arm Ablation Study & Pure Compute-Kernel Microbenchmark](#controlled-4-arm-ablation-study--pure-compute-kernel-microbenchmark) 汇总表，记录了模型 `gemini-flash-worker-agy`（Gemini）在零泄露隔离上下文下独立复现的全部 **50/50** 项已发表多圈计算结果、严格 1-shot 四组对照消融实验（`A0`–`A3`：完整双后端校验实现 `100%` 物理准确率与 `0%` 静默错误，对比无校验基线消除 `10%` 静默错误，`A3` 端到端提速 **`2.29×`**），以及独立单进程纯计算内核微基准（AMFlow 2.0 C++ 微分方程求解器综合 **`10.31×`**、最高 **`25.58×`**；SubTropica 2.0.0 + `HyperFLINT v2` 在多尺度 2L/3L 拓扑达 **`2.64×–8.13×`**，全项均精确匹配 **55.0 位**有效数字）。
 - **详细文档**：[安装指南](docs/installation.md) · [加速通道说明](docs/roadmap-3x-speedup.md) · [基准测试](benchmarks/README.md) · [第三方许可证声明](THIRD_PARTY_NOTICES.md) · [更新日志](CHANGELOG.md) · [引用信息 (`CITATION.cff`)](CITATION.cff) · [BibTeX (`CITATIONS.bib`)](CITATIONS.bib)。

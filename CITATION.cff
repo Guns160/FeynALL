@@ -5,8 +5,8 @@ message: >-
   invoked in your calculation (see CITATIONS.bib for ready-to-use BibTeX).
 type: software
 title: "FeynALL: End-to-End Multi-Loop Feynman Diagram Automation for AI Coding Agents"
-version: 0.4.0
-date-released: "2026-12-30"
+version: 0.5.0
+date-released: "2026-12-31"
 license: MIT
 repository-code: "https://github.com/Guns160/FeynALL"
 url: "https://github.com/Guns160/FeynALL"
