@@ -15,6 +15,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from fractions import Fraction
+from graphlib import TopologicalSorter
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -256,7 +257,10 @@ def parse_scalar_expr(expr: str) -> ScalarExpr:
 # ---------------------------------------------------------------------------
 
 
-def _parse_linear_momentum(expr: str, momentum_names: set[str]) -> dict[str, Fraction]:
+MomentumVectors = dict[str, dict[str, Fraction]]
+
+
+def _parse_linear_momentum(expr: str, momentum_names: set[str] | MomentumVectors) -> dict[str, Fraction]:
     """Parse a linear combination of momenta like 'k1 + k2 - p1 - p2'."""
     tokens = _tokenize_expr(expr)
     idx = 0
@@ -266,6 +270,8 @@ def _parse_linear_momentum(expr: str, momentum_names: set[str]) -> dict[str, Fra
 
     def consume() -> str:
         nonlocal idx
+        if idx >= len(tokens):
+            raise ValueError(f"Unexpected end of momentum expression: {expr!r}")
         t = tokens[idx]
         idx += 1
         return t
@@ -297,32 +303,34 @@ def _parse_linear_momentum(expr: str, momentum_names: set[str]) -> dict[str, Fra
         vec: dict[str, Fraction] | None = None
         while True:
             tok = peek()
-            if tok is None or tok in ("+", "-", ")", ","):
-                break
+            if tok is None:
+                raise ValueError(f"Missing factor in momentum expression: {expr!r}")
+            if vec is not None and (tok == "(" or tok in momentum_names):
+                raise ValueError(f"Nonlinear momentum product in {expr!r}")
             if tok == "(":
                 consume()
-                sub = parse_add()
-                assert consume() == ")"
-                vec = sub if vec is None else add_vec(vec, sub)
+                vec = parse_add()
+                if consume() != ")":
+                    raise ValueError(f"Unbalanced momentum expression: {expr!r}")
             elif tok[0].isdigit():
                 scale *= Fraction(consume())
-                while peek() == "/":
-                    consume()
-                    scale /= Fraction(consume())
             elif tok in momentum_names:
                 name = consume()
-                vec = {name: Fraction(1)}
+                vec = momentum_names[name] if isinstance(momentum_names, dict) else {name: Fraction(1)}
             else:
                 raise ValueError(f"Unknown momentum token {tok!r} in {expr!r} (known: {sorted(momentum_names)})")
-            if peek() == "*":
-                consume()
-            elif peek() == "/":
+            while peek() == "/":
                 consume()
                 denom = Fraction(consume())
+                if not denom:
+                    raise ValueError(f"Zero denominator in momentum expression: {expr!r}")
                 scale /= denom
-            else:
+            if peek() != "*":
                 break
+            consume()
         if vec is None:
+            if scale != 0:
+                raise ValueError(f"Expected a momentum or zero in {expr!r}")
             return {}
         return {k: v * scale for k, v in vec.items() if v * scale != 0}
 
@@ -372,14 +380,47 @@ def _solve_rational_linear_system(
     return sol
 
 
+def _external_vectors(external_momenta: Sequence[str], conservation: Sequence[str]) -> MomentumVectors:
+    """Resolve unlisted names like pH -> p1 + p2 in the declared external basis.
+
+    A listed LHS is still a constraint on the Gram matrix. An unlisted symbol
+    is an alias, so its definition must not remove a basis momentum.
+    """
+    vectors = {p: {p: Fraction(1)} for p in external_momenta}
+    aliases: dict[str, str] = {}
+    for rule in conservation:
+        lhs, arrow, rhs = rule.partition("->")
+        lhs = lhs.strip()
+        symbol = _TOKEN_RE.fullmatch(lhs)
+        if arrow and lhs not in vectors and symbol and symbol.group(2):
+            if lhs in aliases or not rhs.strip():
+                raise ValueError(f"Invalid or duplicate external momentum alias: {rule!r}")
+            aliases[lhs] = rhs
+    if aliases:
+        # Resolve chains in either order and reject circular definitions.
+        deps = {name: set(_tokenize_expr(rhs)) & aliases.keys() for name, rhs in aliases.items()}
+        for name in TopologicalSorter(deps).static_order():
+            vectors[name] = _parse_linear_momentum(aliases[name], vectors)
+    return vectors
+
+
 def build_external_gram_matrix(
     external_momenta: Sequence[str],
     kinematics_wl: Sequence[str],
     conservation: Sequence[str] = (),
 ) -> dict[tuple[int, int], ScalarExpr]:
     """Solve all external scalar products p_i · p_j as exact ScalarExpr in kinematic invariants."""
+    vectors = _external_vectors(external_momenta, conservation)
+    return _build_external_gram_matrix(external_momenta, kinematics_wl, conservation, vectors)
+
+
+def _build_external_gram_matrix(
+    external_momenta: Sequence[str],
+    kinematics_wl: Sequence[str],
+    conservation: Sequence[str],
+    vectors: MomentumVectors,
+) -> dict[tuple[int, int], ScalarExpr]:
     ext = list(external_momenta)
-    ext_set = set(ext)
     n_ext = len(ext)
     if n_ext == 0:
         return {}
@@ -409,10 +450,12 @@ def build_external_gram_matrix(
         r_str = rule.strip()
         if "->" in r_str:
             lhs_s, rhs_s = [p.strip() for p in r_str.split("->", 1)]
-            diff_vec = _parse_linear_momentum(f"({lhs_s}) - ({rhs_s})", ext_set)
+            if lhs_s in vectors and lhs_s not in ext:
+                continue  # already resolved as an alias
+            diff_vec = _parse_linear_momentum(f"({lhs_s}) - ({rhs_s})", vectors)
         elif "==" in r_str:
             lhs_s, rhs_s = [p.strip() for p in r_str.split("==", 1)]
-            diff_vec = _parse_linear_momentum(f"({lhs_s}) - ({rhs_s})", ext_set) if rhs_s != "0" else _parse_linear_momentum(lhs_s, ext_set)
+            diff_vec = _parse_linear_momentum(f"({lhs_s}) - ({rhs_s})" if rhs_s != "0" else lhs_s, vectors)
         else:
             continue
         for p_name in ext:
@@ -428,22 +471,22 @@ def build_external_gram_matrix(
         # Case 1: CenterDot[a, b]
         cd = re.fullmatch(r"CenterDot\s*\[(.+),(.+)\]", lhs_s)
         if cd:
-            v1 = _parse_linear_momentum(cd.group(1), ext_set)
-            v2 = _parse_linear_momentum(cd.group(2), ext_set)
+            v1 = _parse_linear_momentum(cd.group(1), vectors)
+            v2 = _parse_linear_momentum(cd.group(2), vectors)
             add_dot_equation(v1, v2, rhs_val)
             return
         # Case 2: (expr)^2 or p^2
         sq = re.fullmatch(r"(?:\((.+)\)|([A-Za-z][A-Za-z0-9_\[\]]*))\s*\^\s*2", lhs_s)
         if sq:
             base = (sq.group(1) or sq.group(2) or "").strip()
-            v = _parse_linear_momentum(base, ext_set)
+            v = _parse_linear_momentum(base, vectors)
             add_dot_equation(v, v, rhs_val)
             return
         # Case 3: a * b (two external momentum factors)
         if "*" in lhs_s:
             p1_s, p2_s = [p.strip() for p in lhs_s.split("*", 1)]
-            v1 = _parse_linear_momentum(p1_s, ext_set)
-            v2 = _parse_linear_momentum(p2_s, ext_set)
+            v1 = _parse_linear_momentum(p1_s, vectors)
+            v2 = _parse_linear_momentum(p2_s, vectors)
             add_dot_equation(v1, v2, rhs_val)
 
     for rule in kinematics_wl:
@@ -516,6 +559,8 @@ def parse_propagator_quadratic_form(
     loops: Sequence[str],
     external_momenta: Sequence[str],
     gram: dict[tuple[int, int], ScalarExpr],
+    *,
+    external_vectors: MomentumVectors | None = None,
 ) -> tuple[list[list[Fraction]], list[list[Fraction]], ScalarExpr]:
     """Parse a quadratic or linear Minkowski propagator D_e into (A, B, C):
         D_e = sum_{i,j} A_{ij} (k_i·k_j) + 2 sum_{i,a} B_{i,a} (k_i·p_a) + C
@@ -525,7 +570,8 @@ def parse_propagator_quadratic_form(
     n_e = len(external_momenta)
     loop_idx = {k: i for i, k in enumerate(loops)}
     ext_idx = {p: a for a, p in enumerate(external_momenta)}
-    all_moms = set(loops) | set(external_momenta)
+    all_moms = dict(external_vectors) if external_vectors is not None else _external_vectors(external_momenta, ())
+    all_moms.update({k: {k: Fraction(1)} for k in loops})
 
     A = [[Fraction(0)] * n_l for _ in range(n_l)]
     B = [[Fraction(0)] * n_e for _ in range(n_l)]
@@ -714,7 +760,10 @@ def compute_symanzik_uf(
     n_l = len(loops)
     n_e = len(external_momenta)
 
-    gram = build_external_gram_matrix(external_momenta, kinematics_wl, conservation=conservation)
+    vectors = _external_vectors(external_momenta, conservation)
+    if set(loops).intersection(vectors):
+        raise ValueError("Loop and external momentum names (including aliases) must be distinct")
+    gram = _build_external_gram_matrix(external_momenta, kinematics_wl, conservation, vectors)
 
     if n_active == 0:
         return {
@@ -733,7 +782,9 @@ def compute_symanzik_uf(
     J: FeynPoly = {}
 
     for var_i, prop_idx in enumerate(active_pos):
-        A, B, C = parse_propagator_quadratic_form(propagators_wl[prop_idx], loops, external_momenta, gram)
+        A, B, C = parse_propagator_quadratic_form(
+            propagators_wl[prop_idx], loops, external_momenta, gram, external_vectors=vectors
+        )
         unit_e = tuple(1 if k == var_i else 0 for k in range(n_active))
         for i in range(n_l):
             for j in range(n_l):

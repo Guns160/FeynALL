@@ -11,9 +11,9 @@ import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 try:
     from mcp.server.mcpserver import MCPServer as _MCPServer
@@ -42,7 +42,7 @@ from feynall_mcp.jobs import (
     run_wolfram_eval_quick,
     submit_job as _submit_job,
 )
-from feynall_mcp.pysecdec_aux import compare_pysecdec_aux_files
+from feynall_mcp.pysecdec_aux import SIGMA_TOLERANCE_MAX, SIGMA_TOLERANCE_MIN, compare_pysecdec_aux_files
 from feynall_mcp.profiles import (
     load_global_profiles,
     load_profiles,
@@ -391,7 +391,8 @@ def generate_script(
       - subtropica: order (int), dimension (D0 - 2*eps), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool), use_hyperflint (bool, default false).
       - feyncalc: amp_file, incoming_momenta, outgoing_momenta, fa_rules_wl, projector_wl. Supply a complete ordered propagator basis.
       - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("MMA" for source-only or remote installs, "CPP" auto-selected for local solver binaries; explicit override supported), amflow_dir (str), threads (int), apply_msbar_factor (bool), ibp_reducer ("Blade"|"Kira"|"FiniteFlow+LiteRed"|"FIRE+LiteRed"), blade_dir (worker directory containing Blade.wl and install.m).
-      - ibp_blade: blade_dir (worker path), threads (int), blade_prescriptions (one integer per propagator, distinct from AMFlow loop prescriptions).
+      - ibp_blade: blade_dir (worker path), threads (int), blade_prescriptions (one integer per propagator, distinct from AMFlow loop prescriptions),
+        scaleless_zero_integrals (index vectors rechecked by Pak/Lee before omission from the reduction).
       - ibp_kira: r (int), s (int), threads (int), symbol_to_replace_by_one (str).
       - pysecdec_aux (optional auxiliary cross-check, AMFlow-only masters ONLY): amflow_only (dict id -> reason, reasons:
         nolr|elliptic|physicalpoint|subtropica_failed|early_route_to_amflow; required, otherwise nothing is generated),
@@ -455,7 +456,7 @@ def compare_pysecdec_aux(
     workspace_dir: str,
     numeric_path: str | None = None,
     pysecdec_path: str | None = None,
-    sigma_tolerance: float = 5.0,
+    sigma_tolerance: Annotated[float, Field(strict=True, ge=SIGMA_TOLERANCE_MIN, le=SIGMA_TOLERANCE_MAX)] = 5.0,
 ) -> dict[str, Any]:
     """Auxiliary AMFlow-vs-pySecDec check for AMFlow-only masters (no analytic result); writes 06_report/pysecdec_aux_report.json.
 

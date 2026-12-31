@@ -107,22 +107,22 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
   If[Export[FileNameJoin[{outDir, "blade_summary.json"}], summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
 
   {% if emit_ibp_reduction_json | default(False) %}
-  Module[{ampTerms, redAmp, masterIds, masterRefs, redTerms, ibpAssoc, ruleMap, ibpJsonPath, scalelessZero, missingTerms},
+  Module[{ampTerms, redAmp, masterRefs, redTerms, ibpAssoc, ruleMap, ibpJsonPath, scalelessZero},
     ibpJsonPath = {{ wl_str(ibp_reduction_json_wl) }};
     ampTerms = ImportString[{{ amplitude_terms_json_wl | default('"[]"') }}, "RawJSON"];
     scalelessZero = ImportString[{{ scaleless_zero_json_wl | default('"[]"') }}, "RawJSON"];
     ruleMap = AssociationThread[(Last /@ targets) -> reduced];
     (* Only integrals proven scaleless (Lee/Pak) may be set to zero; anything else missing is an error. *)
-    missingTerms = Select[Lookup[ampTerms, "indices", {}], !MemberQ[Keys[ruleMap], #] && !MemberQ[scalelessZero, #] &];
-    If[missingTerms =!= {},
-      Print["[FeynALL][ERROR] Amplitude terms not reduced by Blade and not proven scaleless: ", missingTerms];
-      Exit[1]
-    ];
     redAmp = Total[Table[
       Module[{t = ampTerms[[k]], coeff, idx, val},
-        coeff = ToExpression[t["coeff_wl"], InputForm];
         idx = t["indices"];
-        val = Lookup[ruleMap, Key[idx], 0];
+        val = Which[
+          KeyExistsQ[ruleMap, idx], ruleMap[idx],
+          MemberQ[scalelessZero, idx], 0,
+          True, Print["[FeynALL][ERROR] Amplitude term not reduced by Blade and not proven scaleless: ", idx];
+                Exit[1]
+        ];
+        coeff = ToExpression[t["coeff_wl"], InputForm];
         coeff * val
       ],
       {k, Length[ampTerms]}

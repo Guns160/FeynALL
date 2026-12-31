@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from feynall_mcp import server
+from feynall_mcp.accel.pak_canon import build_external_gram_matrix, compute_symanzik_uf
 from feynall_mcp.pysecdec_aux import (
     _numeric_value,
     assert_safe_sympy_expr,
@@ -224,12 +225,70 @@ def test_pysecdec_result_without_sha_is_stale_and_blocks(tmp_path: Path) -> None
     assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == "PENDING/CHECK"
 
 
-@pytest.mark.parametrize("tol", [0, 0.5, 11, 1e6, math.inf, math.nan, True])
+@pytest.mark.parametrize("missing_sha", [True, False], ids=["unbound", "missed-pole"])
+def test_legacy_consistent_report_cannot_restore_pass(tmp_path: Path, missing_sha: bool) -> None:
+    _, numeric, _ = _pass_workspace(tmp_path)
+    psd = _write_psd_file(tmp_path, numeric, sha=None if missing_sha else "auto")
+    if not missing_sha:
+        data = json.loads(psd.read_text())
+        data["integrals"][0]["eps_coefficients"]["-1"] = {"re": "0.7", "re_err": "1e-6"}
+        psd.write_text(json.dumps(data))
+
+    # The v0.6.0 comparator reported consistency in both cases, with matching file hashes.
+    legacy = {
+        "schema_version": "1.0", "role": "auxiliary_crosscheck", "verdict": "consistent",
+        "blocks_pass": False, "sigma_tolerance": 5, "integrals": [],
+        "provenance": {
+            "numeric_source": str(numeric), "pysecdec_source": str(psd),
+            "numeric_sha256": hashlib.sha256(numeric.read_bytes()).hexdigest(),
+            "pysecdec_sha256": hashlib.sha256(psd.read_bytes()).hexdigest(),
+        },
+    }
+    (tmp_path / "06_report/pysecdec_aux_report.json").write_text(json.dumps(legacy))
+    out = export_calculation_report(tmp_path, formats=["markdown"])
+    assert out["verification_status"] == "PENDING/CHECK"
+    assert out["auxiliary_status"] == "stale"
+    assert any("comparison version" in reason for reason in out["invalidation_reasons"])
+
+    fresh = compare_pysecdec_aux_files(workspace_dir=tmp_path)
+    assert fresh["verdict"] == ("stale" if missing_sha else "inconsistent")
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == "PENDING/CHECK"
+
+
+@pytest.mark.parametrize("field", ["version", "tolerance"])
+def test_incompatible_cached_comparison_requires_refresh(tmp_path: Path, field: str) -> None:
+    _, numeric, _ = _pass_workspace(tmp_path)
+    _write_psd_file(tmp_path, numeric)
+    report = compare_pysecdec_aux_files(workspace_dir=tmp_path)
+    path = Path(report["report_path"])
+    cached = json.loads(path.read_text())
+    if field == "version":
+        cached["provenance"]["comparison_version"] = "unknown"
+    else:
+        cached["sigma_tolerance"] = 1e6
+    path.write_text(json.dumps(cached))
+    out = export_calculation_report(tmp_path, formats=["markdown"])
+    assert (out["verification_status"], out["auxiliary_status"]) == ("PENDING/CHECK", "stale")
+    compare_pysecdec_aux_files(workspace_dir=tmp_path)
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == "PASS"
+
+
+@pytest.mark.parametrize("tol", [
+    0, 0.5, 11, 1e6, math.inf, -math.inf, math.nan, True, "5", None, pytest.param(10**400, id="huge-int"),
+])
 def test_sigma_tolerance_bounds(tmp_path: Path, tol) -> None:
     _, n, _ = _pass_workspace(tmp_path)
     _write_psd_file(tmp_path, n)
     with pytest.raises(ValueError, match="sigma_tolerance"):
         compare_pysecdec_aux_files(workspace_dir=tmp_path, sigma_tolerance=tol)
+    with pytest.raises(ValueError, match="sigma_tolerance"):
+        compare_amflow_pysecdec(AMFLOW_FINITE, _psd({"0": ("2.5", "0")}), sigma_tolerance=tol)
+
+
+@pytest.mark.parametrize(("tol", "expected"), [(1, "inconsistent"), (10.0, "consistent")])
+def test_sigma_tolerance_endpoints(tol: float, expected: str) -> None:
+    psd = _psd({"0": ("2.000005", "0")})
+    assert compare_amflow_pysecdec(AMFLOW_FINITE, psd, sigma_tolerance=tol)["verdict"] == expected
 
 
 # --------------------------------------------------------------------------- P-1: scaleless filtering
@@ -246,24 +305,90 @@ def test_pak_canonicalize_marks_scaleless_with_scaleless_zero_key(tmp_path: Path
     assert 'item.get("scaleless_zero", False)' in src and "is_scaleless" not in src.replace("``is_scaleless``", "")
 
 
-def test_blade_template_refuses_unreduced_non_scaleless_terms(tmp_path: Path) -> None:
+@pytest.mark.parametrize("claim", [[1, 0], [True, 0, 0, 0, 0], [2, 1, 0, 0, 0]])
+def test_blade_rejects_invalid_or_massive_scaleless_claims(tmp_path: Path, claim: list[int]) -> None:
     fam_spec = tmp_path / "fam.json"
     fam_spec.write_text(json.dumps({"families": [PHI4_FAMILY]}))
-    gen = server.generate_script(
-        stage="ibp_blade", workspace_dir=str(tmp_path), spec_path=str(fam_spec),
-        options={"integrals": [[1, 1, 1, 0, 0]], "scaleless_zero_integrals": [[2, 1, 0, 0, 0]], "threads": 2},
-    )
-    code = Path(gen["entry_script_path"]).read_text(encoding="utf-8")
-    assert "scalelessZero = ImportString[" in code and "[[2, 1, 0, 0, 0]]" in code
-    assert "not reduced by Blade and not proven scaleless" in code
+    # [2,1,0,0,0] is a product of two massive tadpoles. Never drop it from the amplitude.
     with pytest.raises(ValueError, match="scaleless_zero_integrals"):
         server.generate_script(
             stage="ibp_blade", workspace_dir=str(tmp_path), spec_path=str(fam_spec),
-            options={"integrals": [[1, 1, 1, 0, 0]], "scaleless_zero_integrals": [[1, 0]]},
+            options={"integrals": [[1, 1, 1, 0, 0]], "scaleless_zero_integrals": [[1, 0, 0, 0, 0], claim]},
         )
+    assert not (tmp_path / "04_ibp/run_blade_phi4L2.wl").exists()
+
+
+def test_blade_template_preserves_only_proven_scaleless_exceptions(tmp_path: Path) -> None:
+    fam_spec = tmp_path / "fam.json"
+    family = {**PHI4_FAMILY, "amplitude_terms": [
+        *PHI4_FAMILY["amplitude_terms"], {"indices": [1, 0, 0, 0, 0], "coeff_wl": "1"},
+    ]}
+    fam_spec.write_text(json.dumps({"families": [family]}))
+    gen = server.generate_script(
+        stage="ibp_blade", workspace_dir=str(tmp_path), spec_path=str(fam_spec),
+        options={"integrals": [t["indices"] for t in PHI4_FAMILY["amplitude_terms"]],
+                 "scaleless_zero_integrals": [[1, 0, 0, 0, 0]], "threads": 2},
+    )
+    code = Path(gen["entry_script_path"]).read_text(encoding="utf-8")
+    assert "scalelessZero = ImportString[" in code and "[[1, 0, 0, 0, 0]]" in code
+    assert "not reduced by Blade and not proven scaleless" in code
 
 
 # --------------------------------------------------------------------------- P-2: complete-basis count
+
+
+@pytest.mark.parametrize("name", ["higgs", "magnetic"])
+def test_stage3_external_aliases_reach_pak_and_blade(tmp_path: Path, name: str) -> None:
+    spec = PIPELINE_PY.parents[1] / "specs" / f"{name}.json"
+    stage3 = json.loads(spec.read_text())["stage3"]
+    ext = stage3["external_momenta"]
+    kin = stage3["kinematics_wl"]
+    cons = stage3["conservation"]
+    props = ["k^2", f"(k + {ext[0]})^2", f"(k + {ext[0]} + {ext[1]})^2"]
+    family = {
+        "family_id": name, "loops": ["k"], "external_momenta": ext, "conservation": cons,
+        "kinematics_wl": kin, "propagators_wl": props,
+        "amplitude_terms": [{"indices": [1, 1, 1], "coeff_wl": "1"}, {"indices": [1, 0, 0], "coeff_wl": "2"}],
+    }
+    path = tmp_path / "family.json"
+    path.write_text(json.dumps({"diagram_label": name, "families": [family]}))
+    result = server.spec_validate(schema_type="amplitude_family", path=str(path), workspace_dir=str(tmp_path))
+    assert result["valid"] and not result["warnings"]
+    pak = server.pak_canonicalize(str(path), [[1, 1, 1], [1, 0, 0]], str(tmp_path))
+    assert [v["scaleless_zero"] for v in pak["canonical_integrals"]] == [False, True]
+    assert build_external_gram_matrix(ext, kin, cons) == build_external_gram_matrix(ext, kin)
+    alias = cons[0].split("->")[0].strip()
+    assert compute_symanzik_uf(["k"], ext, [*props[:2], f"(k + {alias})^2"], kin, [1, 1, 1], cons) == (
+        compute_symanzik_uf(["k"], ext, props, kin, [1, 1, 1])
+    )
+    gen = server.generate_script(
+        stage="ibp_blade", workspace_dir=str(tmp_path), spec_path=str(path),
+        options={"integrals": [[1, 1, 1]], "scaleless_zero_integrals": [[1, 0, 0]]},
+    )
+    assert "[[1, 0, 0]]" in Path(gen["entry_script_path"]).read_text()
+
+
+def test_pak_preserves_listed_constraints() -> None:
+    kin = ["p1^2 -> 0", "p2^2 -> 0", "p1*p2 -> s/2"]
+    gram = build_external_gram_matrix(["p1", "p2", "p3"], kin, ["p3 -> -p1 - p2"])
+    assert gram[2, 2] == {(("s", 1),): 1}
+
+
+@pytest.mark.parametrize("rhs", ["p1 + unknown", "p1*p2", "1", "(p2", "p1*", "p2/0", ""])
+def test_pak_rejects_invalid_alias_rhs(rhs: str) -> None:
+    with pytest.raises(ValueError):
+        build_external_gram_matrix(["p1", "p2"], [], [f"pH -> {rhs}"])
+
+
+def test_pak_resolves_chained_aliases_in_kinematics_without_adding_a_momentum() -> None:
+    kin = ["p1^2 -> 0", "p2^2 -> 0", "q^2 -> s"]
+    cons = ["q -> 2*r", "r -> (p1 + p2)/2"]
+    gram = build_external_gram_matrix(["p1", "p2"], kin, cons)
+    assert gram == build_external_gram_matrix(["p1", "p2"], [*kin[:2], "p1*p2 -> s/2"])
+    with pytest.raises(ValueError):
+        build_external_gram_matrix(["p1", "p2"], kin, ["q -> r", "r -> q"])
+    with pytest.raises(ValueError, match="distinct"):
+        compute_symanzik_uf(["k"], ["p"], ["k^2"], [], [1], ["k -> p"])
 
 
 @pytest.mark.parametrize(

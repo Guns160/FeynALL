@@ -12,8 +12,8 @@ closed forms): propagators ``q^2 - m^2 + i0``, measure ``d^d k / (i pi^(d/2))`` 
 The MS-bar factor ``exp(L*EulerGamma*eps)`` is applied through pySecDec's
 ``additional_prefactor`` exactly when the AMFlow file being checked applied it.
 
-The verdict is auxiliary: it never turns a calculation into PASS. A statistically
-significant disagreement (``inconsistent``) blocks PASS in ``export_report``.
+The verdict is auxiliary: it never turns a calculation into PASS. Inconsistent
+or stale comparisons block PASS in ``export_report``.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
-import math
 import re
 import shutil
 import subprocess
@@ -47,9 +46,12 @@ PYSECDEC_OUTPUT_NAME = "master_integrals_pysecdec.json"
 PYSECDEC_SUBDIR = "pysecdec_aux"
 PYSECDEC_REPORT_NAME = "pysecdec_aux_report.json"
 
-# Symbols pySecDec reserves for its own use (Feynman parameters x0.., the regulator, U/F, constants).
+# Bump when verdict semantics change. File digests alone cannot invalidate old decisions.
+_COMPARISON_VERSION = "2"
 SIGMA_TOLERANCE_MIN = 1.0
 SIGMA_TOLERANCE_MAX = 10.0
+
+# Symbols pySecDec reserves for its own use (Feynman parameters x0.., the regulator, U/F, constants).
 _RESERVED_NAMES = {"eps", "U", "F", "I", "E", "pi", "EulerGamma", "sqrt", "exp", "log", "Symbol"}
 _IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _EXPR_IDENT_RE = re.compile(r"(?<![0-9A-Za-z_])[A-Za-z][A-Za-z0-9_]*")
@@ -422,6 +424,16 @@ def _as_entry_map(data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _validate_sigma_tolerance(value: Any) -> None:
+    # The bounded comparison also rejects NaN and infinities without converting large ints to floats.
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not SIGMA_TOLERANCE_MIN <= value <= SIGMA_TOLERANCE_MAX
+    ):
+        raise ValueError(f"sigma_tolerance must be a finite number in [{SIGMA_TOLERANCE_MIN}, {SIGMA_TOLERANCE_MAX}]")
+
+
 def compare_amflow_pysecdec(
     numeric_data: Mapping[str, Any],
     pysecdec_data: Mapping[str, Any],
@@ -437,6 +449,7 @@ def compare_amflow_pysecdec(
     ``inconclusive_rel_error`` of the order's magnitude (or master scale on a vanishing order).
     AMFlow orders strictly above pySecDec's truncation order are skipped.
     """
+    _validate_sigma_tolerance(sigma_tolerance)
     dps = 40
     numeric = _as_entry_map(numeric_data)
     reports: list[dict[str, Any]] = []
@@ -571,12 +584,8 @@ def compare_pysecdec_aux_files(
     ws = Path(workspace_dir).expanduser().resolve()
     n_path = validate_workspace_path(numeric_path or ws / "05_numeric" / "master_integrals_numeric.json", ws, write=False)
     p_path = validate_workspace_path(pysecdec_path or ws / "05_numeric" / PYSECDEC_SUBDIR / PYSECDEC_OUTPUT_NAME, ws, write=False)
-    if not (isinstance(sigma_tolerance, (int, float)) and not isinstance(sigma_tolerance, bool)
-            and math.isfinite(sigma_tolerance)
-            and SIGMA_TOLERANCE_MIN <= sigma_tolerance <= SIGMA_TOLERANCE_MAX):
-        raise ValueError(
-            f"sigma_tolerance must be a finite number in [{SIGMA_TOLERANCE_MIN}, {SIGMA_TOLERANCE_MAX}], got {sigma_tolerance!r}"
-        )
+    # Stale inputs skip the in-memory comparison but still produce a report.
+    _validate_sigma_tolerance(sigma_tolerance)
     n_bytes, p_bytes = n_path.read_bytes(), p_path.read_bytes()
     numeric_data, psd_data = json.loads(n_bytes), json.loads(p_bytes)
     if psd_data.get("stage") != "pysecdec_aux":
@@ -603,6 +612,7 @@ def compare_pysecdec_aux_files(
         "note": "Auxiliary low-precision check; it can expose AMFlow setup/convention errors but never certifies digits.",
         "pysecdec_settings": {k: psd_data.get(k) for k in ("pysecdec_version", "contour_deformation", "epsrel", "kin_point", "msbar_factor_applied")},
         "provenance": {
+            "comparison_version": _COMPARISON_VERSION,
             "numeric_source": normalize_posix_path(n_path),
             "pysecdec_source": normalize_posix_path(p_path),
             "numeric_sha256": n_sha,
@@ -625,7 +635,13 @@ def load_current_aux_report(ws: Path, numeric_sha256: str | None) -> tuple[dict[
     if not path.is_file():
         return {}, None
     report = json.loads(path.read_text(encoding="utf-8"))
-    prov = report.get("provenance", {})
+    prov = report.get("provenance") if isinstance(report, dict) else None
+    if not isinstance(prov, dict) or prov.get("comparison_version") != _COMPARISON_VERSION:
+        return {}, "pysecdec_aux_report.json has a missing or incompatible comparison version"
+    try:
+        _validate_sigma_tolerance(report.get("sigma_tolerance"))
+    except ValueError as exc:
+        return {}, f"pysecdec_aux_report.json: {exc}"
     if numeric_sha256 is None or prov.get("numeric_sha256") != numeric_sha256:
         return {}, "pysecdec_aux_report.json does not match the current AMFlow numeric file"
     raw_src = prov.get("pysecdec_source")
