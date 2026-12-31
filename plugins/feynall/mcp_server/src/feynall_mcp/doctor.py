@@ -856,6 +856,47 @@ def run_polymake_geometry_probe(polymake_bin: str) -> dict[str, Any]:
         }
 
 
+def _probe_pysecdec(mode: str) -> dict[str, Any]:
+    """Optional pySecDec interpreter used only for the AMFlow-only auxiliary cross-check."""
+    from feynall_mcp.pysecdec_aux import resolve_pysecdec_python
+
+    hint = "Optional: bash scripts/setup_deps.sh --with-pysecdec (Linux/macOS/WSL2), or set FEYNALL_PYSECDEC_PYTHON."
+    py = resolve_pysecdec_python()
+    entry: dict[str, Any] = {
+        "status": "missing",
+        "path": py,
+        "backend": "none",
+        "optional": True,
+        "role": "auxiliary cross-check of AMFlow-only masters (disabled otherwise)",
+        "install_hint": hint,
+    }
+    if not py or not Path(py).is_file():
+        entry["path"] = None
+        return entry
+    entry.update({"status": "ok", "backend": "native"})
+    if mode != "verify":
+        entry["functional_probe"] = {"verified": False, "status": "not_run"}
+        return entry
+    try:
+        proc = subprocess.run(
+            [py, "-c", "import pySecDec, pySecDecContrib, sympy; print(pySecDec.__version__)"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+        ok = proc.returncode == 0
+        entry["version"] = proc.stdout.strip() if ok else None
+        detail = "" if ok else (proc.stderr or proc.stdout).strip()[-300:]
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        ok, detail = False, f"pySecDec import probe failed: {exc}"
+    make = which_augmented("make")
+    cxx = which_augmented("c++") or which_augmented("g++") or which_augmented("clang++")
+    if ok and not (make and cxx):
+        ok, detail = False, "pySecDec needs GNU make and a C++ compiler to build integration libraries"
+    entry["functional_probe"] = {"verified": ok, "status": "ok" if ok else "degraded", "detail": detail or "imports OK"}
+    if not ok:
+        entry["status"] = "degraded"
+    return entry
+
+
 def run_doctor(
     *,
     mode: Literal["quick", "verify"] = "quick",
@@ -1094,6 +1135,9 @@ def run_doctor(
                     "(Wolfram packages FiniteFlow+LiteRed and Blade are checked in mode='verify'). "
                     "AMFlow requires an IBP reducer (FiniteFlow+LiteRed, Kira+Fermat, FIRE, or Blade) for SolveIntegrals."
                 )
+
+    # 5c. Optional pySecDec (auxiliary cross-check of AMFlow-only masters; never required)
+    tools["pysecdec"] = _probe_pysecdec(mode)
 
     # 6. Configured remote SSH / Slurm profiles
     cfg = load_profiles(workspace_dir)

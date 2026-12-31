@@ -13,6 +13,7 @@
 #   ./scripts/setup_deps.sh --profile analytic --yes  # Add polymake + Guns160/SubTropica + HyperFLINT
 #   ./scripts/setup_deps.sh --profile full --yes      # Full 10x+ stack (+ Guns160/AMFlow desolver)
 #   ./scripts/setup_deps.sh --with-wl                 # Also check/install Mathematica packages via wolframscript
+#   ./scripts/setup_deps.sh --with-pysecdec           # Optional: pySecDec venv for the AMFlow-only cross-check
 #   ./scripts/setup_deps.sh --build-polymake          # Force patched macOS source build of polymake 4.15
 # ==============================================================================
 
@@ -28,6 +29,8 @@ PROFILE="full"          # minimal | analytic | full
 DRY_RUN=0
 ASSUME_YES=0
 WITH_WL=0
+WITH_PYSECDEC=0
+PYSECDEC_VENV="${FEYNALL_DATA_DIR:-${HOME}/.feynall}/venvs/pysecdec"
 KEEP_BUILD=0
 BUILD_POLYMAKE=0
 CHANNEL="feynall-fast"  # feynall-fast | upstream
@@ -55,6 +58,8 @@ Options:
   --channel <feynall-fast|upstream>
         Which SubTropica/AMFlow source to install if missing (default: feynall-fast)
   --with-wl         Also invoke scripts/install_wl_packages.wl if wolframscript is found
+  --with-pysecdec   Optional: create ~/.feynall/venvs/pysecdec with pySecDec (GPL-3.0, external) for the
+                    auxiliary cross-check of AMFlow-only masters. Not part of any profile.
   --build-polymake  On macOS, build polymake 4.15 from patched source via build_polymake_macos.sh
   --dry-run         Detect installed vs missing components without modifying the system
   --yes, -y         Skip confirmation prompts
@@ -75,6 +80,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --with-wl)
       WITH_WL=1
+      shift
+      ;;
+    --with-pysecdec)
+      WITH_PYSECDEC=1
       shift
       ;;
     --build-polymake)
@@ -598,6 +607,13 @@ echo " Summary: ${TOTAL_MISSING} missing component(s) | Estimated incremental di
 echo "------------------------------------------------------------------------"
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
+  if [[ "${WITH_PYSECDEC}" -eq 1 ]]; then
+    if [[ -x "${PYSECDEC_VENV}/bin/python" ]] && "${PYSECDEC_VENV}/bin/python" -c "import pySecDec" >/dev/null 2>&1; then
+      echo "[DRY-RUN] pySecDec: found in ${PYSECDEC_VENV}"
+    else
+      echo "[DRY-RUN] pySecDec: missing (would create ${PYSECDEC_VENV} and 'uv pip install pySecDec')"
+    fi
+  fi
   if [[ "${WITH_WL}" -eq 1 && -n "${WOLFRAM_BIN}" ]]; then
     echo "[DRY-RUN] Previewing Wolfram Language package status..."
     FEYNALL_WL_DRY_RUN=1 "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl" dry-run || true
@@ -606,7 +622,7 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   exit 0
 fi
 
-if [[ "${TOTAL_MISSING}" -eq 0 && "${WITH_WL}" -eq 0 ]]; then
+if [[ "${TOTAL_MISSING}" -eq 0 && "${WITH_WL}" -eq 0 && "${WITH_PYSECDEC}" -eq 0 ]]; then
   echo "All requested components for profile '${PROFILE}' are already installed. Nothing to do!"
   exit 0
 fi
@@ -1050,6 +1066,29 @@ if [[ "${WITH_WL}" -eq 1 ]]; then
     fi
   else
     record_skip "Wolfram Language packages (--with-wl requested, but wolframscript not found locally)"
+  fi
+fi
+
+# 4h. Optional pySecDec (auxiliary cross-check of AMFlow-only masters only)
+if [[ "${WITH_PYSECDEC}" -eq 1 ]]; then
+  if [[ -x "${PYSECDEC_VENV}/bin/python" ]] && "${PYSECDEC_VENV}/bin/python" -c "import pySecDec" >/dev/null 2>&1; then
+    record_ok "pySecDec (already present in ${PYSECDEC_VENV})"
+  elif ! command -v uv >/dev/null 2>&1; then
+    record_fail "pySecDec needs uv (install uv first or run the minimal profile)"
+  else
+    echo "==> Installing pySecDec into ${PYSECDEC_VENV} (optional auxiliary cross-check)..."
+    if uv venv --python 3.12 "${PYSECDEC_VENV}" && VIRTUAL_ENV="${PYSECDEC_VENV}" uv pip install pySecDec; then
+      record_ok "pySecDec (${PYSECDEC_VENV}; set FEYNALL_PYSECDEC_PYTHON to override)"
+    else
+      record_fail "pySecDec installation failed (needs Python 3.12 wheels or a C++ toolchain)"
+    fi
+  fi
+  MAKE_VER="$(make --version 2>/dev/null | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')"
+  if [[ -z "${MAKE_VER}" || "${MAKE_VER}" -lt 4 ]]; then
+    record_skip "pySecDec needs GNU make >= 4 to build integration libraries (macOS: brew install make, then use gmake)"
+  fi
+  if ! command -v c++ >/dev/null 2>&1 && ! command -v g++ >/dev/null 2>&1 && ! command -v clang++ >/dev/null 2>&1; then
+    record_skip "pySecDec needs a C++ compiler (g++ or clang++)"
   fi
 fi
 

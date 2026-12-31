@@ -51,7 +51,7 @@ Lagrangian / Process Spec (.fr / JSON)
 
 | Tier | Server / Runtime | Primary Role |
 |---|---|---|
-| **Tier A (Required)** | **`feynall-mcp`** (bundled local `stdio` MCP, 18 tools / 5 resources) | Executes local, WSL2, SSH, and Slurm Mathematica/Wolfram, IBP, SubTropica, and AMFlow jobs; enforces conventions, caches, and verification contracts. |
+| **Tier A (Required)** | **`feynall-mcp`** (bundled local `stdio` MCP, 19 tools / 5 resources) | Executes local, WSL2, SSH, and Slurm Mathematica/Wolfram, IBP, SubTropica, and AMFlow jobs; enforces conventions, caches, and verification contracts. |
 | **Tier B (Recommended)** | **Wolfram Official Cloud MCP** (user-connected remote HTTP) | Stateless Wolfram Language documentation lookup (`WolframContext`), PolyLog/MZV numerical checks, and rapid symbolic sanity checks while local kernels are busy. |
 | **Tier C (Optional)** | **Wolfram Official Local MCP** (`Wolfram/AgentTools`, Mathematica 15+) | Interactive `.nb` notebook authoring and inspection (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, and `TestReport`. |
 

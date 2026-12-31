@@ -42,6 +42,7 @@ Check the active tool list to see which Wolfram MCP tiers are already connected,
 2. Start the persistent warm `polymake` worker pool via `daemon_manage(action="start", daemon="polymake", workers=2)` (uses Unix socket on Linux/macOS/WSL2 or loopback TCP + bearer token on Windows↔WSL2) and install the drop-in shim via `daemon_manage(action="install_shim")` to eliminate 1.5–4s cold `polymake` spawns.
 3. If SubTropica is installed locally, index its `library-bundled/` read-only once via `mi_cache_lookup(action="index_library", subtropica_dir=...)` for O(1) lookup and instant `elliptic` early-routing.
 4. Optionally install or switch between `upstream` (`1.0x` baseline) and `feynall-fast` (`Guns160/SubTropica` + `Guns160/AMFlow` forks) via `accel_profile(action="install_fork"|"switch_fork", ...)`.
+5. Optional (not in any profile): `bash scripts/setup_deps.sh --with-pysecdec` installs pySecDec into `~/.feynall/venvs/pysecdec` for the auxiliary cross-check of AMFlow-only masters; `env_doctor` lists it as optional `tools.pysecdec` (missing is not an error).
 
 ## Output Format
 Present a concise status table (Tool | Status | Backend | Version | Action Needed), the active stage-to-profile routing map, warm daemon & cache readiness, and exact next commands to resolve any missing or unsafe components.

@@ -13,7 +13,8 @@
 |---|---|---|
 | Linearly reducible (standard or linear/eikonal propagators) | **SubTropica** (`HyperFLINT` on macOS/Linux, `HyperIntica` + WSL2 `polymake` on Windows) | **AMFlow 2.0** (`"RecursionMode" -> "AMF"` on physical/linear; `"FT"` only on Euclidean!) |
 | Square-root alphabet in SubTropica | Escalate SubTropica: `"MethodPolysAndPairs" -> "Standard"` → `"Rationalize" -> True` → explicit `"Gauge"` | **AMFlow 2.0** (primary numeric truth) |
-| Elliptic / `NOLR` / Glauber non-sign-coherent $F$ | Report `NOLR` cleanly — do **not** force corrupted analytic branches | **AMFlow 2.0** (`"RecursionMode" -> "AMF"`) or `STNIntegrate` (pySecDec/FIESTA) |
+| Elliptic / `NOLR` / Glauber non-sign-coherent $F$ | Report `NOLR` cleanly — do **not** force corrupted analytic branches | **AMFlow 2.0** (`"RecursionMode" -> "AMF"`); optional low-precision pySecDec auxiliary check (`pysecdec_aux`) |
+| Any master where AMFlow is the **only** evaluation (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) | — | Optional: `generate_script(stage="pysecdec_aux", options={"amflow_only": {...}})` → `compare_pysecdec_aux`. Disabled for every other master; quadratic propagators only (see `amflow-numeric/references/pysecdec-aux.md`) |
 | Multi-scale heavy 2-loop (>5 min ODE) | SubTropica if linearly reducible | Route **AMFlow 2.0** C++ `diffeq_solver` to `lab-slurm` or `lab-ssh` profile |
 
 ## Compute Target Routing by OS

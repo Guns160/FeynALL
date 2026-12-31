@@ -1,4 +1,4 @@
-"""End-to-end offline tests for all 5 published-paper benchmarks and all 14 Jinja2 templates."""
+"""End-to-end offline tests for all 5 published-paper benchmarks and all 15 Jinja2 templates."""
 
 from __future__ import annotations
 
@@ -43,13 +43,14 @@ EXPECTED_TEMPLATES = [
     "kira_integralfamilies.yaml.j2",
     "kira_jobs.yaml.j2",
     "kira_kinematics.yaml.j2",
+    "pysecdec_aux.py.j2",
     "reproduce_master.wl.j2",
     "run_wrapper.sh.j2",
     "subtropica_eval.wl.j2",
 ]
 
 
-def test_all_14_templates_exist_and_render_under_strict_undefined() -> None:
+def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
     actual = sorted(p.name for p in TEMPLATES_DIR.glob("*.j2"))
     assert actual == EXPECTED_TEMPLATES
 
@@ -187,6 +188,14 @@ def test_all_14_templates_exist_and_render_under_strict_undefined() -> None:
             "stripped_prefactor_wl": '"gs^4*CF*pn"',
             "output_json_wl": '"06_report/assembled.json"',
         },
+        "pysecdec_aux.py.j2": {
+            "header_comment": "test",
+            "spec_json_literal": repr(json.dumps({"integrals": []})),
+            "output_json_literal": repr("05_numeric/pysecdec_aux/master_integrals_pysecdec.json"),
+            "build_dir_literal": repr("build"),
+            "numeric_path_literal": repr("05_numeric/master_integrals_numeric.json"),
+            "numeric_sha256_literal": repr("0" * 64),
+        },
         "reproduce_master.wl.j2": {
             "header_comment": "test",
             "project_name": "N11_repro",
@@ -219,6 +228,8 @@ def test_all_14_templates_exist_and_render_under_strict_undefined() -> None:
         if name.endswith(".wl.j2"):
             assert '$CharacterEncoding = "UTF-8";' in rendered
             assert "AbsoluteTiming[" in rendered or "AbsoluteTime[]" in rendered
+        elif name.endswith(".py.j2"):
+            compile(rendered, name, "exec")
         elif name.endswith(".yaml.j2"):
             parsed = yaml.safe_load(rendered)
             assert isinstance(parsed, dict)

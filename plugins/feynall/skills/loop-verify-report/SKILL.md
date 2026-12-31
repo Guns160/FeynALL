@@ -11,6 +11,7 @@ Verify every assembled amplitude and master integral to target precision, diagno
 1. **Run Order-by-Order Numerical Verification**:
    - Call `compare_numeric(analytic_path="05_analytic/master_integrals_analytic.json", numeric_path="05_numeric/master_integrals_numeric.json", kin_point={...}, target_digits=25, measure_ratio=...)`.
    - Inspect per-order `abs_err`, `rel_err`, and `matching_digits` for both real and imaginary parts across all requested $\epsilon$ orders.
+   - Masters with **no** analytic result (AMFlow-only: `nolr` / `elliptic` / `physicalpoint` / `subtropica_failed`) cannot be verified by `compare_numeric`. If the optional pySecDec check was run, call `compare_pysecdec_aux(workspace_dir=...)`: `consistent` is supporting evidence only, `inconclusive` proves nothing, `inconsistent` blocks PASS (see the `amflow-numeric` skill, pySecDec auxiliary-check reference).
 2. **Execute the 5-Layer Verification Audit** (consult `references/verification-checklist.md`):
    - **L1 Model**: `hermiticity_checked == true` and tree-level normalization verified.
    - **L2 Algebra**: Diagram count, fermion-loop signs, zero-Gram-det hygiene, and optional $R_\xi$ gauge-parameter $\xi$ independence across gauge-invariant diagram sums.
