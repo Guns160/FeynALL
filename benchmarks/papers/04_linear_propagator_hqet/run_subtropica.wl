@@ -58,10 +58,17 @@ If[!FileExistsQ[init] || Block[{Global`$STSubkernelMode = True}, Get[init]] === 
     DownValues[SubTropica`STExpandIntegral] === {}, Print["Bundled SubTropica unavailable"]; Exit[2]];
 Global`eps = SubTropica`eps;
 
+(* G(w;1) 的实积分路径上不得有内部极点，两个端点均须收敛。 *)
+realPeriodWordQ[w_] := MatchQ[w, {(_Integer | _Rational)..}] && First[w] =!= 1 &&
+  Last[w] =!= 0 && AllTrue[w, # <= 0 || # >= 1 &];
+
 (* 只约化固定实点上有明确恒等式的项。先用 shuffle、经典多重对数、
    交替 MZV 与二重对数的 Landen/反射恒等式化简轮廓系数；剩余的 delta 不可直接设零。 *)
 reduceEndpoint[expr_] := Module[{res},
-  res = expr /. {
+  (* HyperIntica 的 ZeroOnePeriod 通用分支可能原样返回 TryReduceZeroOnePeriod[w]。
+     对收敛的实路径，按定义恢复精确的 G(w;1)，保留字母顺序和系数。 *)
+  res = expr /. HyperIntica`TryReduceZeroOnePeriod[w_List?realPeriodWordQ] :> HyperIntica`Hlog[1, w];
+  res = res /. {
     (h_Symbol[1, {-1, 2}] /; SymbolName[h] === "Hlog") :> -Log[2]^2 - h[1, {2, -1}],
     (h_Symbol[1, {0, a_?NumericQ}] /; SymbolName[h] === "Hlog" &&
       (IntegerQ[a] || Head[a] === Rational) && (a < 0 || a > 1)) :> -PolyLog[2, 1/a],
@@ -85,9 +92,7 @@ reduceEndpoint[expr_] := Module[{res},
 ];
 
 (* 严格拒收任何未消去的 delta、未求值周期函数、非实路径/发散 Hlog 或残余符号。 *)
-validFixedPointValuesQ[values_, e_] := Module[{wordQ, forbidden},
-  wordQ[w_] := MatchQ[w, {(_Integer | _Rational)..}] && First[w] =!= 1 &&
-    Last[w] =!= 0 && AllTrue[w, # <= 0 || # >= 1 &];
+validFixedPointValuesQ[values_, e_] := Module[{forbidden},
   forbidden = {
     "delta", "HyperInt", "NOLR", "TryReduceZeroOnePeriod", "STIntegrate",
     "ZeroOnePeriod", "ZeroOnePeriodReduced", "ZeroInfPeriod",
@@ -99,7 +104,7 @@ validFixedPointValuesQ[values_, e_] := Module[{wordQ, forbidden},
       _ConditionalExpression | _Inactive | Null | e | a12 | y] &&
     FreeQ[values, h_Symbol /; MemberQ[forbidden, SymbolName[h]]] &&
     FreeQ[
-      values /. (h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && wordQ[w]) -> 0,
+      values /. (h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && realPeriodWordQ[w]) -> 0,
       h_Symbol /; SymbolName[h] === "Hlog"
     ]
 ];
@@ -107,11 +112,9 @@ validFixedPointValuesQ[values_, e_] := Module[{wordQ, forbidden},
 (* 仅在独立核验入口中数值化。只发送本固定点上实路径的有理字母，
    不将求解器返回的表达式文本送入 shell，也不执行 ginsh 的输出。 *)
 fixedPointNumbers[values_, e_] := Module[
-    {words, wordQ, input, inputPath, exe, proc, rows, parseDec, parsed, nums, numeric, series, ms, fmt},
-  wordQ[w_] := MatchQ[w, {(_Integer | _Rational)..}] && First[w] =!= 1 &&
-    Last[w] =!= 0 && AllTrue[w, # <= 0 || # >= 1 &];
+    {words, input, inputPath, exe, proc, rows, parseDec, parsed, nums, numeric, series, ms, fmt},
   words = DeleteDuplicates@Cases[values,
-    h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && wordQ[w], Infinity];
+    h_Symbol[1, w_List] /; SymbolName[h] === "Hlog" && realPeriodWordQ[w], Infinity];
   nums = {};
   If[words =!= {},
     exe = None;

@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Performance
 - `env_doctor(mode="quick")` builds the augmented search path once per report. FORM, ginsh and LoopTools run bounded checks only in verify mode. Package-X and MathLink use the existing Wolfram package probe.
 - `generate_script` template rendering ~11x faster on repeat calls (33 -> 3 ms for feyncalc + feyncalc_auto): one cached Jinja `Environment` per templates directory keeps compiled templates warm (`auto_reload` still picks up edited templates).
+- Reuse the Gram matrix, active propagators and Pak sector calculations within a batch. Lee's scaleless test uses exact integer elimination. Existing integral and sector cache keys are preserved.
+- Defer MCP transport initialization for local scripts, reuse compiled Jinja templates, batch SQLite lookups and read only the log suffix needed for progress updates. Local jobs wait for a supervisor exit notification on supported Linux kernels and use adaptive polling elsewhere.
+- Support direct kernel execution via `FEYNALL_WOLFRAMSCRIPT=/path/to/WolframKernel` on Linux and macOS. Measure job startup and execution with `benchmarks/benchmark_runtime.py --live-amflow`.
+- Add `--parallel-masters` to `pipeline.py` and `run.py` for installations with two available Wolfram kernels. Compare local plugin timings and stable outputs with `benchmarks/benchmark_runtime.py`.
 
 ### Security
 - **pySecDec driver: `parse_expr` code-execution escape closed**: `wl_to_sympy` and the generated `pysecdec_aux.py.j2` driver now validate every expression with an AST whitelist (identifiers without leading underscore, int/float literals, `+ - * / **`, unary `+/-`, `sqrt(x)`) before sympy's `eval`-based `parse_expr`; attribute chains such as `().__class__.__base__` are rejected. The generated header comment now strips every line-breaking control character (`\r`, `\x0b`, `\x0c`, `\x85`, `\u2028`, `\u2029`), not only `\n`.

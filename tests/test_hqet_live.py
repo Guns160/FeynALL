@@ -233,7 +233,7 @@ def test_hqet_rejection_logic_live(tmp_path):
     assert ws, 'wolframscript not found'
     source = SCRIPT.read_text(encoding='utf-8')
     wl_string_line = next(line for line in source.splitlines() if line.startswith('wlString['))
-    re_start = source.index('reduceEndpoint[expr_] := Module[')
+    re_start = source.index('realPeriodWordQ[w_] :=')
     re_end = source.index('\nfixedPointPoles[')
     helpers_def = source[re_start:re_end]
 
@@ -266,6 +266,16 @@ d2 = I*Pi*Hlog[1, {{-1, 2}}] - I*Pi*Hlog[1, {{0, -3}}] + I*Pi*Hlog[1, {{0, 4/3}}
 d6 = (-I/3)*Pi^3 + 2*I*Pi*mzv[2];
 Print["D2_ZERO=", TrueQ[reduceEndpoint[d2] === 0]];
 Print["D6_ZERO=", TrueQ[reduceEndpoint[d6] === 0]];
+
+(* These four weight-three periods survive the bundled HyperIntica reduction of J9. *)
+words = {{{{-2, 0, 1}}, {{-1/2, 0, 1}}, {{0, -2, 1}}, {{0, -1/2, 1}}}};
+periods = HyperIntica`TryReduceZeroOnePeriod /@ words;
+exact = HyperIntica`Hlog[1, #] & /@ words;
+Print["PERIODS_OK=", (reduceEndpoint /@ periods) === exact &&
+  reduceEndpoint[Total[periods]/2 - Total[exact]/2] === 0 && validFixedPointValuesQ[exact, e]];
+unsafe = HyperIntica`TryReduceZeroOnePeriod /@ {{{{}}, {{1, -2}}, {{-2, 0}}, {{0, 1/2, 1}}, {{0, x, 1}}, {{0, -2., 1}}}};
+unsafe = Join[unsafe, {{Global`TryReduceZeroOnePeriod[{{0, -2, 1}}], HyperIntica`delta[x2] + First[periods]}}];
+Print["UNSAFE_REJECTED=", AllTrue[unsafe, !validFixedPointValuesQ[{{reduceEndpoint[#]}}, e] &]];
 
 (* 2. Clean convergent real-path values accepted; unsimplified delta/periods/invalid Hlog rejected *)
 Print["CLEAN_OK=", validFixedPointValuesQ[{{-1/4, 0, -5*Pi^2/8 - Log[2]^2/2, Hlog[1, {{2, -1}}] + Zeta[3]}}, e]];
@@ -312,7 +322,8 @@ Print["BIG_IM_REJECTED=", resBig === $Failed];
         check=False,
     )
     assert proc.returncode == 0, f'stderr={proc.stderr}\nstdout={proc.stdout}'
-    for marker in ('D2_ZERO=True', 'D6_ZERO=True', 'CLEAN_OK=True', 'ALL_BAD_REJECTED=True',
+    for marker in ('D2_ZERO=True', 'D6_ZERO=True', 'PERIODS_OK=True', 'UNSAFE_REJECTED=True',
+                   'CLEAN_OK=True', 'ALL_BAD_REJECTED=True',
                    'TINY_IM_OK=True', 'BIG_IM_REJECTED=True'):
         assert marker in proc.stdout, proc.stdout
     assert list(work_dir.glob('j9-*.ginsh')) == []

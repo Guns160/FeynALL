@@ -34,6 +34,33 @@ uv run --directory plugins/feynall/mcp_server python ../../../benchmarks/run_ben
   --mode offline --json-out benchmarks/offline_report.json
 ```
 
+### Local runtime comparison
+
+Run the same harness against two source trees using the same Python environment. Replace `/path/to/baseline` with a checkout or extracted Git archive. Both runs use the double-box fixture from this checkout.
+
+```bash
+uv run --project plugins/feynall/mcp_server python benchmarks/benchmark_runtime.py \
+  --root /path/to/baseline --repeat 9 --json-out before.json
+uv run --project plugins/feynall/mcp_server python benchmarks/benchmark_runtime.py \
+  --repeat 9 --compare before.json --json-out after.json
+```
+
+Each case runs once to warm caches, then reports the median wall time. The CLI case launches a fresh `pipeline.py --help` process for each sample. The three Pak batches cover numerator variants, raised powers and distinct sectors. The remaining cases generate a Blade script, look up 200 absent CNIs, read the last 40 lines of an 8 MiB log and submit a short local Python job through completion.
+
+The comparison checks deterministic outputs, including all Pak fields except elapsed time, and normalizes the temporary path in generated scripts. The CLI and job cases check successful completion. Solver execution, MCP transport startup and network calls are outside these measurements. Run the paper benchmarks separately to verify the published results.
+
+For an end-to-end measurement with a licensed Wolfram kernel, add `--live-amflow` to both commands above. This selects a unit-mass one-loop tadpole with AMFlow's SingleMass ending scheme. The case needs no IBP reducer. Each sample generates a fresh script, starts a kernel via the local job runner, evaluates the integral, fetches the outputs and verifies their checksums. The harness checks the four coefficients of `-Exp[EulerGamma eps] Gamma[eps - 1]` through order 2 to an absolute error below `1e-17` and excludes the timing fields from the output digest.
+
+On Linux and macOS, compare the usual launcher with a direct kernel using the same optimized checkout. The direct command skips initialization files, so configure any required engine paths explicitly.
+
+```bash
+uv run --project plugins/feynall/mcp_server python benchmarks/benchmark_runtime.py \
+  --live-amflow --repeat 9 --json-out launcher.json
+FEYNALL_WOLFRAMSCRIPT="$(command -v WolframKernel)" \
+  uv run --project plugins/feynall/mcp_server python benchmarks/benchmark_runtime.py \
+  --live-amflow --repeat 9 --compare launcher.json --json-out direct.json
+```
+
 ### Live Mathematica Mode (Captures Phase-2 `1.0x` Baseline Timings)
 Executes the real `run_subtropica.wl` and/or `run_amflow.wl` scripts via `wolframscript` and records wall-clock `timing_sec` + per-phase timings:
 
