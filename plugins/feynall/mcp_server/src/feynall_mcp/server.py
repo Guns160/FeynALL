@@ -10,15 +10,11 @@ import json
 import logging
 import sys
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Callable, Literal, TypeVar
 
 from pydantic import Field, ValidationError
-
-try:
-    from mcp.server.mcpserver import MCPServer as _MCPServer
-except ImportError:  # pragma: no cover - fallback for mcp 1.x environments
-    from mcp.server.fastmcp import FastMCP as _MCPServer  # type: ignore[no-redef]
 
 from feynall_mcp import __version__
 from feynall_mcp.conventions import TargetTool, convert_conventions as _convert_conventions
@@ -67,9 +63,6 @@ from feynall_mcp.accel.upstream_forks import (
     install_fork as _install_fork,
     switch_fork as _switch_fork,
 )
-from feynall_mcp.schemas import ConventionsSpec, ProjectSpec, SCHEMA_REGISTRY
-from feynall_mcp.templates import generate_stage_scripts
-from feynall_mcp.verifier import compare_numeric_files, export_calculation_report
 
 # Strictly reserve stdout for JSON-RPC stdio frames; send server logs to stderr only.
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[feynall-mcp] %(levelname)s %(message)s")
@@ -86,10 +79,25 @@ SERVER_INSTRUCTIONS = (
 
 assert len(SERVER_INSTRUCTIONS) <= 512, f"SERVER_INSTRUCTIONS too long: {len(SERVER_INSTRUCTIONS)}"
 
-mcp = _MCPServer(
-    name="feynall",
-    instructions=SERVER_INSTRUCTIONS,
-)
+# Pipeline scripts call these functions directly. Collect handlers without
+# importing the MCP transport or generating its schemas until it is used.
+_Handler = TypeVar("_Handler", bound=Callable[..., Any])
+_tools: list[Callable[..., Any]] = []
+_resources: dict[str, Callable[..., str]] = {}
+
+
+def _tool(handler: _Handler) -> _Handler:
+    _tools.append(handler)
+    return handler
+
+
+def _resource(uri: str) -> Callable[[_Handler], _Handler]:
+    def register(handler: _Handler) -> _Handler:
+        _resources[uri] = handler
+        return handler
+
+    return register
+
 
 _STAGE_DIRS = (
     "01_model",
@@ -107,7 +115,7 @@ _STAGE_DIRS = (
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@_tool
 def env_doctor(
     mode: Literal["quick", "verify"] = "quick",
     profile: str | None = None,
@@ -123,7 +131,7 @@ def env_doctor(
     )
 
 
-@mcp.tool()
+@_tool
 def profile_manage(
     action: Literal["list", "show", "set_routing", "upsert", "test"],
     profile_name: str | None = None,
@@ -188,7 +196,7 @@ def profile_manage(
     raise ValueError(f"Unsupported action: {action!r}")
 
 
-@mcp.tool()
+@_tool
 def project_manage(
     action: Literal["init", "inspect"],
     workspace_dir: str,
@@ -205,6 +213,8 @@ def project_manage(
         for sub in _STAGE_DIRS:
             (ws / sub).mkdir(parents=True, exist_ok=True)
         (ws / ".feynall").mkdir(parents=True, exist_ok=True)
+
+        from feynall_mcp.schemas import ConventionsSpec, ProjectSpec
 
         conv_obj = ConventionsSpec(**(conventions or {}))
         proj_name = name or ws.name or "feynall_project"
@@ -243,7 +253,7 @@ def project_manage(
     }
 
 
-@mcp.tool()
+@_tool
 def spec_validate(
     schema_type: Literal[
         "project",
@@ -278,6 +288,8 @@ def spec_validate(
     except json.JSONDecodeError as exc:
         return {"valid": False, "errors": [f"Invalid JSON: {exc}"], "warnings": [], "normalized_summary": {}}
 
+    from feynall_mcp.schemas import SCHEMA_REGISTRY
+
     model_cls = SCHEMA_REGISTRY[schema_type]
     try:
         validated = model_cls.model_validate(raw)
@@ -309,7 +321,7 @@ def spec_validate(
     }
 
 
-@mcp.tool()
+@_tool
 def convert_conventions(
     family_spec_path: str,
     source_tool: str,
@@ -363,7 +375,7 @@ def convert_conventions(
     )
 
 
-@mcp.tool()
+@_tool
 def generate_script(
     stage: Literal[
         "feynrules",
@@ -404,6 +416,8 @@ def generate_script(
         contour_deformation ("auto"|bool). Returns applicable=False and writes nothing when no master qualifies.
         Run the script with the pySecDec interpreter (submit_job does this), then call compare_pysecdec_aux.
     """
+    from feynall_mcp.templates import generate_stage_scripts
+
     return generate_stage_scripts(
         stage=stage,
         workspace_dir=workspace_dir,
@@ -412,7 +426,7 @@ def generate_script(
     )
 
 
-@mcp.tool()
+@_tool
 def wolfram_eval_quick(
     workspace_dir: str,
     code: str | None = None,
@@ -430,7 +444,7 @@ def wolfram_eval_quick(
     )
 
 
-@mcp.tool()
+@_tool
 def compare_numeric(
     analytic_path: str,
     numeric_path: str,
@@ -444,6 +458,8 @@ def compare_numeric(
     If measure_ratio is provided (e.g. "-1", "exp(EulerGamma*eps)", "-exp(2*EulerGamma*eps)"),
     it multiplies the numeric series before comparison: `numeric(eps) * measure_ratio(eps) == analytic(eps)`.
     """
+    from feynall_mcp.verifier import compare_numeric_files
+
     return compare_numeric_files(
         analytic_path=analytic_path,
         numeric_path=numeric_path,
@@ -454,7 +470,7 @@ def compare_numeric(
     )
 
 
-@mcp.tool()
+@_tool
 def compare_pysecdec_aux(
     workspace_dir: str,
     numeric_path: str | None = None,
@@ -475,13 +491,15 @@ def compare_pysecdec_aux(
     )
 
 
-@mcp.tool()
+@_tool
 def export_report(
     workspace_dir: str,
     formats: list[Literal["latex", "markdown", "mathematica_bundle"]] | None = None,
     include_diagrams: bool = True,
 ) -> dict[str, Any]:
     """Compile verified analytic/numeric results and reproducible scripts into LaTeX, Markdown, and Mathematica bundle."""
+    from feynall_mcp.verifier import export_calculation_report
+
     return export_calculation_report(
         workspace_dir=workspace_dir,
         formats=formats or ["latex", "markdown", "mathematica_bundle"],
@@ -494,7 +512,7 @@ def export_report(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool()
+@_tool
 def submit_job(
     workspace_dir: str,
     stage: str,
@@ -514,7 +532,7 @@ def submit_job(
     )
 
 
-@mcp.tool()
+@_tool
 def job_status(
     workspace_dir: str,
     job_id: str,
@@ -524,7 +542,7 @@ def job_status(
     return _poll_job_status(workspace_dir=workspace_dir, job_id=job_id, wait_seconds=wait_seconds)
 
 
-@mcp.tool()
+@_tool
 def job_logs(
     workspace_dir: str,
     job_id: str,
@@ -535,7 +553,7 @@ def job_logs(
     return _get_job_logs(workspace_dir=workspace_dir, job_id=job_id, stream=stream, tail_lines=tail_lines)
 
 
-@mcp.tool()
+@_tool
 def job_fetch_outputs(
     workspace_dir: str,
     job_id: str,
@@ -545,7 +563,7 @@ def job_fetch_outputs(
     return _fetch_job_outputs(workspace_dir=workspace_dir, job_id=job_id, include_scratch=include_scratch)
 
 
-@mcp.tool()
+@_tool
 def job_cancel(
     workspace_dir: str,
     job_id: str,
@@ -582,7 +600,7 @@ def _load_family_list(spec_path: str, workspace_dir: str | None = None) -> list[
     return [raw]
 
 
-@mcp.tool()
+@_tool
 def pak_canonicalize(
     family_spec_path: str,
     integrals: list[list[int]],
@@ -612,7 +630,7 @@ def pak_canonicalize(
     }
 
 
-@mcp.tool()
+@_tool
 def mi_cache_lookup(
     action: Literal["lookup", "store", "stats", "index_library"],
     pak_hashes: list[str] | None = None,
@@ -632,17 +650,15 @@ def mi_cache_lookup(
     Supports Pak hashes, direct ``cni`` / ``cni_keys``, zero-kernel graph canonicalization
     (``graph_edges`` + ``graph_nodes`` -> ``CNickelIndex``), and keyword ``library_query``.
     """
-    cache = MICacheStore()
-    lib_idx = SubTropicaLibraryIndex()
     target_root = subtropica_root or subtropica_dir
 
     if action == "stats":
-        return {"mi_cache": cache.stats(), "subtropica_library": lib_idx.stats()}
+        return {"mi_cache": MICacheStore().stats(), "subtropica_library": SubTropicaLibraryIndex().stats()}
 
     if action == "store":
         if not entry or "pak_integral_hash" not in entry:
             raise ValueError("entry dict containing 'pak_integral_hash' is required for action='store'")
-        return cache.store(entry)
+        return MICacheStore().store(entry)
 
     if action == "index_library":
         target_dir = target_root
@@ -651,34 +667,34 @@ def mi_cache_lookup(
             target_dir = st_info.get("path")
         if not target_dir:
             raise ValueError("subtropica_dir or subtropica_root is required (or install/register SubTropica via accel_profile)")
-        return lib_idx.build_index(target_dir, force=force_reindex)
+        return SubTropicaLibraryIndex().build_index(target_dir, force=force_reindex)
 
     if action == "lookup":
-        if target_root:
-            lib_idx.build_index(target_root, force=force_reindex)
-
-        mi_hits = cache.lookup(pak_hashes or [], min_eps_order=min_eps_order)
+        mi_hits = MICacheStore().lookup(pak_hashes, min_eps_order=min_eps_order) if pak_hashes else {}
         lib_hits: dict[str, Any] = {}
         elliptic_routes: list[str] = []
-
-        all_cni_keys = list(cni_keys or [])
-        if cni is not None and cni not in all_cni_keys:
-            all_cni_keys.append(cni)
-
-        for key_cni in all_cni_keys:
-            hit = lib_idx.lookup_cni(key_cni, load_compressed_results=True)
-            if hit is not None:
-                if hit.get("early_route_to_amflow") and key_cni not in elliptic_routes:
-                    elliptic_routes.append(key_cni)
-                order = hit.get("max_eps_order")
-                if min_eps_order is None or (hit.get("has_results") and order is not None and order >= min_eps_order):
-                    lib_hits[key_cni] = hit
-
         out: dict[str, Any] = {
             "mi_cache_hits": mi_hits,
             "library_hits": lib_hits,
             "elliptic_early_routes": elliptic_routes,
+            "hit_count": len(mi_hits),
         }
+        all_cni_keys = list(cni_keys or [])
+        if cni is not None:
+            all_cni_keys.append(cni)
+        if not (target_root or all_cni_keys) and graph_edges is None and graph_nodes is None and library_query is None:
+            return out
+
+        lib_idx = SubTropicaLibraryIndex()
+        if target_root:
+            lib_idx.build_index(target_root, force=force_reindex)
+
+        for key_cni, hit in lib_idx.lookup_cnis(all_cni_keys).items():
+            if hit.get("early_route_to_amflow"):
+                elliptic_routes.append(key_cni)
+            order = hit.get("max_eps_order")
+            if min_eps_order is None or (hit.get("has_results") and order is not None and order >= min_eps_order):
+                lib_hits[key_cni] = hit
 
         if graph_edges is not None or graph_nodes is not None:
             if graph_edges is None or graph_nodes is None:
@@ -707,7 +723,7 @@ def mi_cache_lookup(
     raise ValueError(f"Unsupported mi_cache_lookup action: {action!r}")
 
 
-@mcp.tool()
+@_tool
 def daemon_manage(
     action: Literal["status", "start", "stop", "restart", "benchmark", "install_shim"],
     daemon: Literal["polymake"] = "polymake",
@@ -727,7 +743,7 @@ def daemon_manage(
     )
 
 
-@mcp.tool()
+@_tool
 def accel_profile(
     action: Literal["status", "configure", "install_fork", "switch_fork", "telemetry"],
     mode: AccelMode | None = None,
@@ -778,19 +794,19 @@ def accel_profile(
 # ---------------------------------------------------------------------------
 
 
-@mcp.resource("feynall://env/capabilities", mime_type="application/json")
+@_resource("feynall://env/capabilities")
 def resource_env_capabilities() -> str:
     """Cached Environment Doctor capabilities and tool readiness report."""
     return json.dumps(load_cached_doctor(), indent=2, ensure_ascii=False)
 
 
-@mcp.resource("feynall://profiles", mime_type="application/json")
+@_resource("feynall://profiles")
 def resource_profiles() -> str:
     """Active FeynALL execution profiles and per-stage routing table."""
     return json.dumps(load_profiles(), indent=2, ensure_ascii=False)
 
 
-@mcp.resource("feynall://accel/status", mime_type="application/json")
+@_resource("feynall://accel/status")
 def resource_accel_status() -> str:
     """Live snapshot of Phase-2 acceleration channels, warm polymake daemon, caches, and speedup telemetry."""
     payload = {
@@ -803,7 +819,7 @@ def resource_accel_status() -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False)
 
 
-@mcp.resource("feynall://workspace/{id}/status", mime_type="application/json")
+@_resource("feynall://workspace/{id}/status")
 def resource_workspace_status(id: str) -> str:
     """6-stage pipeline completion dashboard for a registered workspace slug."""
     validate_identifier(id, "workspace_id")
@@ -813,7 +829,7 @@ def resource_workspace_status(id: str) -> str:
     return json.dumps(project_manage(action="inspect", workspace_dir=str(ws)), indent=2, ensure_ascii=False)
 
 
-@mcp.resource("feynall://jobs/{job_id}", mime_type="application/json")
+@_resource("feynall://jobs/{job_id}")
 def resource_job_metadata(job_id: str) -> str:
     """Live metadata, command preview, and output paths for a tracked compute job."""
     validate_identifier(job_id, "job_id")
@@ -824,10 +840,32 @@ def resource_job_metadata(job_id: str) -> str:
     return json.dumps(rec, indent=2, ensure_ascii=False)
 
 
+@cache
+def _get_mcp() -> Any:
+    try:
+        from mcp.server.mcpserver import MCPServer
+    except ImportError:  # pragma: no cover - mcp 1.x
+        from mcp.server.fastmcp import FastMCP as MCPServer
+
+    app = MCPServer(name="feynall", instructions=SERVER_INSTRUCTIONS)
+    for handler in _tools:
+        app.tool()(handler)
+    for uri, handler in _resources.items():
+        app.resource(uri, mime_type="application/json")(handler)
+    return app
+
+
+def __getattr__(name: str) -> Any:
+    """Keep server.mcp available to SDK clients without loading it for local callers."""
+    if name == "mcp":
+        return _get_mcp()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def main() -> None:
     """Run FeynALL MCP server over stdio."""
     logger.info("Starting feynall-mcp v%s over stdio", __version__)
-    mcp.run(transport="stdio")
+    _get_mcp().run(transport="stdio")
 
 
 if __name__ == "__main__":

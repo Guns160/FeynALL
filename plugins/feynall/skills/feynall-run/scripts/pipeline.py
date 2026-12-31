@@ -22,7 +22,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import time
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
@@ -36,7 +35,7 @@ from feynall_mcp.encoding import encode_wl_path  # noqa: E402
 import masters  # noqa: E402
 from model_check import engine_header  # noqa: E402
 
-DEFAULT_TIMEOUT_SEC = 2400
+from local_jobs import DEFAULT_TIMEOUT_SEC, run_job as _run_job, run_jobs  # noqa: E402
 
 
 def _write_json(path: Path, payload: Any) -> None:
@@ -51,53 +50,6 @@ def _validate(ws: Path, path: Path, schema_type: str, *, allow_warnings: bool = 
     if not allow_warnings and res.get("warnings"):
         raise ValueError(f"{schema_type} validation warnings for {path}: {res['warnings']}")
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _run_job(
-    ws: Path,
-    entry: Path,
-    jobs: list[dict[str, Any]],
-    *,
-    stage: str,
-    timeout_sec: int = DEFAULT_TIMEOUT_SEC,
-    threads: int = 1,
-) -> Path:
-    submission = server.submit_job(
-        str(ws),
-        stage,
-        str(entry),
-        profile="local",
-        resources={"threads": threads, "stage_inputs": True},
-    )
-    ticket = {"workspace_dir": str(ws), "job_id": submission["job_id"]}
-    print(f"[pipeline] {stage}: {entry.name} ({ticket['job_id']})", flush=True)
-    deadline = time.monotonic() + timeout_sec
-    try:
-        while True:
-            state = server.job_status(**ticket, wait_seconds=15)["state"]
-            if state in {"SUCCEEDED", "FAILED", "CANCELLED"}:
-                break
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"Job timed out after {timeout_sec}s: {ticket}")
-    except (KeyboardInterrupt, TimeoutError):
-        server.job_cancel(**ticket)
-        raise
-    fetched = server.job_fetch_outputs(**ticket)
-    dest = Path(fetched["dest_dir"])
-    jobs.append(
-        {
-            "id": ticket["job_id"],
-            "stage": stage,
-            "state": state,
-            "path": str(dest.relative_to(ws)),
-            "checksums_ok": fetched["checksums_ok"],
-        }
-    )
-    _write_json(ws / "jobs.json", jobs)
-    if state != "SUCCEEDED" or not fetched["checksums_ok"]:
-        tail = server.job_logs(**ticket, tail_lines=25)
-        raise RuntimeError(f"Stage {stage} failed: {jobs[-1]}\n{tail}")
-    return dest
 
 
 def _run_quick_script(ws: Path, entry: Path, engine_root: Path | None, timeout_sec: int = 55) -> str:
@@ -202,6 +154,7 @@ def run_schema_driven_pipeline(
     engine_root: Path | None = None,
     blade_dir: Path | None = None,
     timeout_sec: int = DEFAULT_TIMEOUT_SEC,
+    parallel_masters: bool = False,
 ) -> dict[str, Any]:
     """Execute the full schema-driven Stage 1-6 pipeline for any ProcessPipelineSpec JSON."""
     if ws.exists():
@@ -382,14 +335,6 @@ def run_schema_driven_pipeline(
                     },
                 )["entry_script_path"]
             )
-            st_dest = _run_job(ws, st_entry, jobs, stage=f"subtropica_{fam_id}", timeout_sec=timeout_sec, threads=1)
-            st_file = st_dest / "master_integrals_analytic.json"
-            if not st_file.is_file():
-                raise RuntimeError(f"SubTropica failed to produce {st_file}")
-            st_out.parent.mkdir(parents=True, exist_ok=True)
-            st_out.write_bytes(st_file.read_bytes())
-            _validate(ws, st_out, "master_integrals_analytic")
-
             amf_entry = Path(
                 server.generate_script(
                     stage="amflow",
@@ -407,7 +352,28 @@ def run_schema_driven_pipeline(
                     },
                 )["entry_script_path"]
             )
-            amf_dest = _run_job(ws, amf_entry, jobs, stage=f"amflow_{fam_id}", timeout_sec=timeout_sec, threads=threads)
+            if parallel_masters:
+                st_dest, amf_dest = run_jobs(
+                    ws, [
+                        (f"subtropica_{fam_id}", st_entry, {"threads": 1, "stage_inputs": True}),
+                        (f"amflow_{fam_id}", amf_entry, {"threads": threads, "stage_inputs": True}),
+                    ],
+                    jobs, timeout_sec=timeout_sec,
+                )
+            else:
+                st_dest = _run_job(ws, st_entry, jobs, stage=f"subtropica_{fam_id}", timeout_sec=timeout_sec)
+                amf_dest = None
+            st_file = st_dest / "master_integrals_analytic.json"
+            if not st_file.is_file():
+                raise RuntimeError(f"SubTropica failed to produce {st_file}")
+            st_out.parent.mkdir(parents=True, exist_ok=True)
+            st_out.write_bytes(st_file.read_bytes())
+            _validate(ws, st_out, "master_integrals_analytic")
+
+            if amf_dest is None:
+                amf_dest = _run_job(
+                    ws, amf_entry, jobs, stage=f"amflow_{fam_id}", timeout_sec=timeout_sec, threads=threads,
+                )
             amf_file = amf_dest / "master_integrals_numeric.json"
             if not amf_file.is_file():
                 raise RuntimeError(f"AMFlow failed to produce {amf_file}")
@@ -531,6 +497,8 @@ def main() -> int:
     ap.add_argument("--engine-root", type=Path, help="Optional Wolfram Applications directory")
     ap.add_argument("--blade-dir", type=Path, help="Compiled Blade directory")
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SEC)
+    ap.add_argument("--parallel-masters", action="store_true",
+                    help="Run SubTropica and AMFlow together. Requires two available Wolfram kernels.")
     args = ap.parse_args()
 
     if args.output:
@@ -543,6 +511,7 @@ def main() -> int:
         engine_root=args.engine_root,
         blade_dir=args.blade_dir,
         timeout_sec=args.timeout,
+        parallel_masters=args.parallel_masters,
     )
     return 0
 

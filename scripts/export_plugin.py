@@ -233,7 +233,7 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
 
     required_common = ["README.md", "LICENSE", "assets/icon.png", "skills",
                        "scripts/build_amflow_blade_macos.sh", "skills/feynall-run/scripts/masters.py",
-                       "skills/feynall-run/scripts/masters.wl"]
+                       "skills/feynall-run/scripts/masters.wl", "skills/feynall-run/scripts/local_jobs.py"]
     required_by_target = {
         "antigravity": ["plugin.json", "mcp_config.json", "rules/AGENTS.md"],
         "codex": ["plugin.json", "mcp.json", ".codex-plugin/plugin.json", ".mcp.json"],

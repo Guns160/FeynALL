@@ -384,6 +384,40 @@ def test_oversized_files_symlinks_and_untrusted_sanitization(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
+def test_batch_cni_lookup_chunks_once_and_preserves_request_order(tmp_path, monkeypatch):
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
+    root = tmp_path / "st"
+    mpl, ell = "111||:001||", "1112|22||:1112|01||"
+    _write_v2_entry(root, mpl, {
+        "Loops": 2, "FunctionClass": "MPL", "NumPropagators": 3,
+        "Results": [{"epsOrder": 1, "resultDataId": "r1"}],
+    }, {"Results": {"r1": {"resultTeX": "x"}}})
+    _write_v2_entry(root, ell, {"Loops": 4, "NumPropagators": 6, "Genus": 1, "FunctionClass": "elliptic"})
+    index = SubTropicaLibraryIndex()
+    index.build_index(root)
+    connect = index._connect
+    statements = []
+
+    def traced_connection():
+        conn = connect()
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    monkeypatch.setattr(index, "_connect", traced_connection)
+    keys = [ell, *[f"missing{i}" for i in range(1100)], mpl, ell]
+    hits = index.lookup_cnis(keys)
+    assert list(hits) == [ell, mpl]
+    assert hits[ell]["early_route_to_amflow"] and "results_payload" in hits[mpl]
+    assert sum("FROM library_entries" in s for s in statements) == 3
+    assert sum("FROM meta" in s for s in statements) == 1
+    assert "results_payload" not in index.lookup_cnis([mpl], load_compressed_results=False)[mpl]
+    filtered = server.mi_cache_lookup("lookup", cni_keys=keys, cni=mpl, min_eps_order=1)
+    assert list(filtered["library_hits"]) == [mpl]
+    assert filtered["elliptic_early_routes"] == [ell]
+    assert filtered["hit_count"] == 1
+    assert filtered["untrusted_data_notice"] == EXPECTED_NOTICE
+
+
 def test_mcp_mi_cache_lookup_graph_cni_query_and_tool_count(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

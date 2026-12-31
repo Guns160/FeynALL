@@ -99,7 +99,7 @@ def verify_pair(ws, key, analytic, numeric):
     return report
 
 
-def solve(ws, key, run_job, blade_dir=None):
+def solve(ws, key, run_job, blade_dir=None, *, run_pair=None):
     ws.mkdir(parents=True)
     os.environ.setdefault('FEYNALL_ENGINES_ROOT', str(Path.home() / '.feynall' / 'engines'))
     os.environ['FEYNALL_DATA_DIR'] = str(ws/'data')
@@ -120,7 +120,7 @@ def solve(ws, key, run_job, blade_dir=None):
     conversions = {name:server.convert_conventions(str(spec), 'feyncalc', name, targets, str(ws), order)
                    for name in ('subtropica', 'amflow')}
     dump(ws/'preflight.json', {'pak':pak, 'cache':cache, 'conventions':conversions})
-    jobs, outputs = [], []
+    jobs, outputs, requests = [], [], []
     for stage, name, settings in (
         ('subtropica', FILES[0], dict(order=order)),
         ('amflow', FILES[1], dict(target_max_eps_order=order, precision_digits=25, threads=1,
@@ -129,7 +129,12 @@ def solve(ws, key, run_job, blade_dir=None):
         # 相对输出写入本次隔离作业，不能只校验日志和脚本的校验和。
         opts = dict(settings, integrals=targets, output_json_path='./'+name)
         entry = Path(server.generate_script(stage, str(ws), str(spec), opts)['entry_script_path'])
-        dest = run_job(ws, entry, jobs, stage=stage)
+        requests.append((stage, entry, {'threads': 1, 'stage_inputs': True}))
+    if run_pair is None:
+        destinations = (run_job(ws, entry, jobs, stage=stage) for stage, entry, _ in requests)
+    else:
+        destinations = run_pair(ws, requests, jobs)
+    for (stage, _, _), name, dest in zip(requests, FILES, destinations, strict=True):
         if not (dest/name).is_file():
             raise RuntimeError(f'{stage} 未回收 {name}')
         outputs.append(dest/name)

@@ -8,6 +8,11 @@ description: Orchestrate an end-to-end multi-loop Feynman diagram calculation ac
 Coordinate the complete, reproducible multi-loop workflow while enforcing deterministic convention translation and non-blocking async execution.
 
 ## 四道固定两圈基准
+
+当有两个可用的 Wolfram 内核席位时，可在 `run.py` 或 `pipeline.py` 命令末尾加 `--parallel-masters`，让同一积分族的 SubTropica 和 AMFlow 作业并行运行。默认逐个运行。两种模式都会检查输出校验和并逐阶对比解析与数值结果。
+
+在 Linux 或 macOS 上，可将 `FEYNALL_WOLFRAMSCRIPT` 设为已激活的 `WolframKernel` 可执行文件的完整路径，直接启动内核以减少短任务的启动耗时。此模式使用 `-noinit -noprompt -script`，会跳过内核初始化文件。依赖其中配置的工作流请保留默认启动方式。
+
 从插件根目录使用 `uv run --locked --project mcp_server python -IB skills/feynall-run/scripts/run.py all`，可将 `all` 换为 `mass`、`higgs`、`magnetic` 或 `vector`。`--output` 必须是新目录。需要 Wolfram、FeynRules、FeynArts、FeynCalc、polymake 和编译好的 Blade/FiniteFlow。`--engine-root` 指向含前三个 HEP 包的 Applications 目录；`--blade-dir` 指向含 `Blade.wl` 和 `install.m` 的目录，优先于 `FEYNALL_BLADE_DIR`。两者均未指定时，四题入口查找 `~/.feynall/engines/blade/apple-silicon/blade`。插件包含 MIT 许可的 SubTropica、HyperIntica、AMFlow 及 `diffeq_solver/DESolver.m` 源码，不含 Blade 本体、预编译的 `desolver`/`link` 或 CC BY-NC-SA 4.0 的 `library-bundled/` 数据。
 
 同一次运行中，每个积分族只提交一对 Stage 5a/5b 作业。四题都使用 `faMass`；质量和磁矩还使用 `faOS` 的两种在壳 sunrise，矢量流和 Higgs 使用 `faVac` 的连通两圈真空积分。SubTropica 提供解析组合输入，AMFlow 调用 Blade 做独立数值核验。逐阶比较不通过、回收文件不完整或组合内核的哈希不匹配时停止，不得用参考值补齐。查看 `masters/<族名>/evidence.json` 和每题 `summary.json` 中的 `master_inputs`。Blade 的参与范围是主积分求解，不代表全图振幅改由 Blade 约化。
@@ -26,7 +31,7 @@ Consult `references/pipeline-contracts.md` for full JSON schemas and `references
   - Run `mi_cache_lookup(action="lookup", pak_hashes=..., cni_keys=...)` to return verified cached/library hits in <1 ms and immediately route known `elliptic` / `Genus >= 1` topologies straight to AMFlow (skipping hopeless SubTropica LR search).
   - Ensure the warm `polymake` worker pool is running via `daemon_manage(action="status"|"start")` before launching SubTropica.
 - **Stage 5 — Parallel Analytic + Numeric Evaluation (`subtropica-analytic` + `amflow-numeric`)**:
-  - Launch **SubTropica** (analytic, backed by warm `polymake` daemon + `feynall-fast` fork when enabled) and **AMFlow 1.x/2.0** (30+ digit independent numeric cross-check) **concurrently** using `submit_job`!
+  - Use separate `submit_job` jobs for **SubTropica** and **AMFlow**. Run them concurrently when two kernel seats are available. The local scripts enable this with `--parallel-masters`.
   - Always translate via `convert_conventions` so SubTropica's universal `(-1)^Total[a]` sign, AMFlow's `e^{L γ_E ε}` factor, AMFlow's `epsorder = K + 2L + 2` headroom, and `"RecursionMode" -> "AMF"` physical-region guard are enforced automatically.
 - **Stage 6 — Verify, Cache & Export (`loop-verify-report`)**:
   - Call `compare_numeric` to verify order-by-order agreement (target ≥ 15–30 digits across ≥ 2 kinematic points when multi-scale).

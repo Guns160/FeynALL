@@ -20,6 +20,7 @@ from feynall_mcp.doctor import (
     augmented_search_path,
     discover_wolfram_candidates,
     resolve_direct_wolfram_kernel,
+    wolfram_launcher_kind,
 )
 from feynall_mcp.encoding import (
     get_ascii_scratch_root,
@@ -532,6 +533,8 @@ def _run_once(argv, out_f, err_f, timeout_sec):
     poll_interval = 0.2
     if timeout_sec is not None:
         poll_interval = max(0.02, min(0.2, timeout_sec / 10.0))
+    # Sample short jobs promptly, then return to the normal resource-check cadence.
+    delay = min(0.025, poll_interval)
     disk_interval = 2.0
     status_interval = 1.0
     t_start = time.monotonic()
@@ -606,7 +609,8 @@ def _run_once(argv, out_f, err_f, timeout_sec):
                 memory_mb=round(overall_peak_kb / 1024.0, 2),
             )
 
-        time.sleep(poll_interval)
+        time.sleep(delay)
+        delay = min(delay * 2, poll_interval)
 
     if not cancelled and not is_windows and failure_reason is None:
         safe_pgids, safe_pids = _expand_targets(active_known_pgids, active_known_pids, active_known_pids | {proc.pid})
@@ -710,12 +714,7 @@ def build_stage_command_argv(
             ws = "wolframscript"
             kind = "wolframscript"
     else:
-        low_name = Path(ws).name.lower()
-        kind = (
-            "kernel"
-            if low_name in ("math", "math.exe", "wolfram", "wolfram.exe", "wolframkernel", "mathkernel")
-            else "wolframscript"
-        )
+        kind = wolfram_launcher_kind(ws)
 
     if kind == "wolframscript":
         return [ws, "-file", str(entry_path)]
@@ -754,6 +753,22 @@ def _pid_alive(pid: int | None) -> bool:
         return True
     except OSError:
         return False
+
+
+def _log_tail(path: Path, limit: int) -> tuple[list[str], bool, int]:
+    """Read an expanding suffix, including one extra line to detect truncation."""
+    with path.open("rb") as stream:
+        size = stream.seek(0, os.SEEK_END)
+        window = 8192
+        while True:
+            start = max(0, size - window)
+            stream.seek(start)
+            lines = stream.read(size - start).decode("utf-8", errors="replace").splitlines()
+            # The first line can start in the middle of a UTF-8 sequence. Only
+            # return it if we reached the beginning of the file.
+            if start == 0 or len(lines) > limit:
+                return lines[-limit:], len(lines) > limit, size
+            window *= 2
 
 
 class LocalRunner(ExecutionRunner):
@@ -1056,17 +1071,15 @@ class LocalRunner(ExecutionRunner):
         else:
             log_path = logs_dir / "stdout.log"
 
-        if not log_path.exists():
+        try:
+            lines, truncated, size = _log_tail(log_path, max(1, min(tail_lines, 500)))
+        except FileNotFoundError:
             return LogChunkResult(job_id=job_record["job_id"], stream=stream, lines=[], truncated=False, total_bytes=0)
 
-        size = log_path.stat().st_size
-        all_lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-        limit = max(1, min(tail_lines, 500))
-        truncated = len(all_lines) > limit
         return LogChunkResult(
             job_id=job_record["job_id"],
             stream=stream,
-            lines=all_lines[-limit:],
+            lines=lines,
             truncated=truncated,
             total_bytes=size,
         )
