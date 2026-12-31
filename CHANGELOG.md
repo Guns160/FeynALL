@@ -6,13 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 ### Added
 - **Optional FORM 5, Fermat, GiNaC, LoopTools and Package-X support.** The full profile enables extras by default. Use `--with-extras` or `--no-extras` to override it. PowerShell applies the same choice in WSL2 and native Wolfram. Missing optional packages do not block required dependencies. LoopTools builds in a fresh directory and can add MathLink on a later run.
 - With `--with-wl`, setup preserves standalone FeynHelpers installations and copies them into FeynCalc's AddOns directory. Enabling extras also requests full Package-X and the LoopTools MathLink executable for FeynHelpers. Quick Wolfram evaluations and local jobs honor the same tool paths. Set `load_feynhelpers=true` for FeynCalc or `integrator="HyperFORM"` for SubTropica to opt in.
 
 ### Performance
 - `env_doctor(mode="quick")` builds the augmented search path once per report. FORM, ginsh and LoopTools run bounded checks only in verify mode. Package-X and MathLink use the existing Wolfram package probe.
-- `generate_script` template rendering ~11x faster on repeat calls (33 -> 3 ms for feyncalc + feyncalc_auto): one cached Jinja `Environment` per templates directory keeps compiled templates warm (`auto_reload` still picks up edited templates).
 - Reuse the Gram matrix, active propagators and Pak sector calculations within a batch. Lee's scaleless test uses exact integer elimination. Existing integral and sector cache keys are preserved.
 - Defer MCP transport initialization for local scripts, reuse compiled Jinja templates, batch SQLite lookups and read only the log suffix needed for progress updates. Local jobs wait for a supervisor exit notification on supported Linux kernels and use adaptive polling elsewhere.
 - Support direct kernel execution via `FEYNALL_WOLFRAMSCRIPT=/path/to/WolframKernel` on Linux and macOS. Measure job startup and execution with `benchmarks/benchmark_runtime.py --live-amflow`.
@@ -22,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **pySecDec driver: `parse_expr` code-execution escape closed**: `wl_to_sympy` and the generated `pysecdec_aux.py.j2` driver now validate every expression with an AST whitelist (identifiers without leading underscore, int/float literals, `+ - * / **`, unary `+/-`, `sqrt(x)`) before sympy's `eval`-based `parse_expr`; attribute chains such as `().__class__.__base__` are rejected. The generated header comment now strips every line-breaking control character (`\r`, `\x0b`, `\x0c`, `\x85`, `\u2028`, `\u2029`), not only `\n`.
 
 ### Fixed
+- The two-loop HQET J9 benchmark now evaluates convergent zero-to-one periods as exact hyperlogarithms. The endpoint checks still reject divergent words, interior poles and unresolved contour terms. At `a12 = 1/2` and `y = 1`, SubTropica with GiNaC and AMFlow with Blade agree on all four MSbar pole coefficients through the required 20 digits.
 - **pySecDec auxiliary comparison**: a pole that pySecDec finds below AMFlow's highest written order but that is absent from the AMFlow file is now compared against AMFlow = 0 (previously skipped, so a missing pole could be reported `consistent`); the truncation cap uses the highest order pySecDec actually returned (a missing top order is no longer compared as `0 ± 0`); float `numeric_point` values are converted exactly (`1e-15` was rounded to `0`); `sigma_tolerance` must be finite and in `[1, 10]`; a pySecDec result without `amflow_numeric_sha256` is `stale`.
 - `export_report` keeps `PENDING/CHECK` if a pySecDec report has outdated input hashes, an invalid tolerance or a missing or incompatible comparison version. Re-run `compare_pysecdec_aux` to refresh reports created by v0.6.0. The MCP tool and both Python comparison functions enforce the same tolerance bounds.
 - Stage 4 filters on Pak's `scaleless_zero` flag. The Blade generator checks every `scaleless_zero_integrals` entry against the current family using the Lee criterion. Assembly stops if an amplitude term has neither a reduction nor a proof that it vanishes.
@@ -189,7 +191,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
 - Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
 
-[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Guns160/FeynALL/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Guns160/FeynALL/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Guns160/FeynALL/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Guns160/FeynALL/compare/v0.3.0...v0.4.0
