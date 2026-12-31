@@ -257,6 +257,8 @@ def spec_validate(
         "verification",
         "verification_report",
         "benchmark",
+        "process_pipeline",
+        "process_result",
     ],
     path: str,
     workspace_dir: str | None = None,
@@ -287,7 +289,7 @@ def spec_validate(
     if schema_type == "amplitude_family":
         for fam in validated.families:  # type: ignore[attr-defined]
             n_l = len(fam.loops)
-            n_e = len(fam.external_momenta)
+            n_e = max(0, len(fam.external_momenta) - len(fam.conservation))
             expected_complete = n_l * (n_l + 1) // 2 + n_l * n_e
             if len(fam.propagators_wl) != expected_complete:
                 warnings.append(
@@ -364,6 +366,7 @@ def generate_script(
         "feynrules",
         "feynarts",
         "feyncalc",
+        "feyncalc_auto",
         "ibp_kira",
         "ibp_fire",
         "ibp_blade",

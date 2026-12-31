@@ -1,0 +1,223 @@
+name: macOS Apple Silicon Hardware Verification (Issues #1, #7, #12)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_polymake:
+        description: "Run full patched polymake 4.15 source build via scripts/build_polymake_macos.sh"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+  pull_request:
+    paths:
+      - ".github/workflows/macos-arm64-verify.yml"
+      - "scripts/setup_deps.sh"
+      - "scripts/build_polymake_macos.sh"
+      - "scripts/verify_hyperflint_librarylink.cpp"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hyperflint-arm64-issue7:
+    name: "Issue #7: HyperFLINT v2.0.0 LibraryLink + CTests (macOS 26 arm64)"
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout FeynALL
+        uses: actions/checkout@v4
+
+      - name: Print Apple Silicon toolchain info
+        run: |
+          sw_vers
+          uname -a
+          clang++ --version
+          brew --prefix
+
+      - name: Install Homebrew dependencies for HyperFLINT
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install cmake ninja pkgconf gmp mpfr flint libomp mimalloc
+
+      - name: Clone Guns160/SubTropica@feynall-v2.0.0-r2
+        run: |
+          git clone --depth 1 --branch feynall-v2.0.0-r2 https://github.com/Guns160/SubTropica.git "$RUNNER_TEMP/SubTropica"
+          git -C "$RUNNER_TEMP/SubTropica" rev-parse HEAD
+
+      - name: Build static libflint.a for Mach-O LibraryLink ABI isolation
+        run: |
+          bash "$RUNNER_TEMP/SubTropica/HyperFLINT/scripts/build_static_flint.sh" \
+            "$RUNNER_TEMP/flint-static" "$(brew --prefix)"
+
+      - name: Generate clean C-ABI WolframLibrary.h test header in RUNNER_TEMP
+        run: |
+          mkdir -p "$RUNNER_TEMP/wl_inc"
+          cat > "$RUNNER_TEMP/wl_inc/WolframLibrary.h" <<'EOF'
+          #pragma once
+          #include <stdint.h>
+          #include <stddef.h>
+          #define WolframLibraryVersion 8
+          #define DLLEXPORT __attribute__((visibility("default")))
+          typedef int64_t mint;
+          typedef uint64_t umint;
+          typedef int mbool;
+          typedef double mreal;
+          typedef struct { mreal ri[2]; } mcomplex;
+          typedef union {
+              mbool* boolean;
+              mint* integer;
+              mreal* real;
+              mcomplex* cmplex;
+              void* tensor;
+              void* sparse;
+              void* numeric;
+              void* image;
+              char** utf8string;
+          } MArgument;
+          #define MArgument_getIntegerAddress(m)    ((m).integer)
+          #define MArgument_getUTF8StringAddress(m) ((m).utf8string)
+          #define MArgument_getInteger(m)           (*MArgument_getIntegerAddress(m))
+          #define MArgument_getUTF8String(m)        (*MArgument_getUTF8StringAddress(m))
+          #define MArgument_setInteger(m, v)        ((*MArgument_getIntegerAddress(m)) = (v))
+          #define MArgument_setUTF8String(m, v)     ((*MArgument_getUTF8StringAddress(m)) = (v))
+          enum {
+              LIBRARY_NO_ERROR = 0,
+              LIBRARY_TYPE_ERROR,
+              LIBRARY_RANK_ERROR,
+              LIBRARY_DIMENSION_ERROR,
+              LIBRARY_NUMERICAL_ERROR,
+              LIBRARY_MEMORY_ERROR,
+              LIBRARY_FUNCTION_ERROR,
+              LIBRARY_VERSION_ERROR
+          };
+          typedef struct st_WolframLibraryData* WolframLibraryData;
+          EOF
+
+      - name: Configure and build HyperFLINT (CLI + LibraryLink dylib + CTests)
+        run: |
+          BREW_PREFIX="$(brew --prefix)"
+          LIBOMP_PREFIX="$(brew --prefix libomp)"
+          cmake -S "$RUNNER_TEMP/SubTropica/HyperFLINT" -B "$RUNNER_TEMP/build-release" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHF_BUILD_VARIANT=build-release \
+            -DHF_OPENMP=ON \
+            -DHF_MIMALLOC=OFF \
+            -DHF_BUILD_TESTS=ON \
+            -DHF_LIBRARYLINK=ON \
+            -DHF_LIBRARYLINK_STATIC_DEPS=ON \
+            -DHF_FLINT_STATIC_ARCHIVE="$RUNNER_TEMP/flint-static/lib/libflint.a" \
+            -DHF_GMP_STATIC_ARCHIVE="${BREW_PREFIX}/lib/libgmp.a" \
+            -DHF_MPFR_STATIC_ARCHIVE="${BREW_PREFIX}/lib/libmpfr.a" \
+            -DWOLFRAM_LIBRARY_INCLUDE_DIR="$RUNNER_TEMP/wl_inc" \
+            -DOpenMP_CXX_FLAGS="-Xclang -fopenmp" \
+            -DOpenMP_CXX_LIB_NAMES=libomp \
+            -DOpenMP_libomp_LIBRARY="${LIBOMP_PREFIX}/lib/libomp.dylib" \
+            -DOpenMP_CXX_INCLUDE_DIR="${LIBOMP_PREFIX}/include"
+          cmake --build "$RUNNER_TEMP/build-release" -j "$(sysctl -n hw.ncpu)"
+
+      - name: Enforce Mach-O LibraryLink ABI & OpenMP symbol gates
+        run: |
+          bash "$RUNNER_TEMP/SubTropica/HyperFLINT/scripts/build_librarylink_dylib.sh" \
+            --gate-only "$RUNNER_TEMP/build-release/libhyperflint_librarylink.dylib"
+
+      - name: Run full HyperFLINT CTest suite on Apple Silicon
+        run: |
+          ctest --test-dir "$RUNNER_TEMP/build-release" --output-on-failure \
+            -LE '^wl$' \
+            -E '^(st-.*|hf-euler-chi|hf-euler-filter|hf-env-flag-registry-coverage|hf-cache-registry-coverage|omp-e2e-determinism|rec1-mpz-pool-probe)$' \
+            -j "$(sysctl -n hw.ncpu)"
+
+      - name: Run multi-facet in-process LibraryLink LR & reload stress harness on Apple Silicon
+        run: |
+          LIBOMP_PREFIX="$(brew --prefix libomp)"
+          clang++ -std=c++17 -O2 -I"$RUNNER_TEMP/wl_inc" \
+            scripts/verify_hyperflint_librarylink.cpp \
+            -L"${LIBOMP_PREFIX}/lib" -lomp -Wl,-rpath,"${LIBOMP_PREFIX}/lib" \
+            -o "$RUNNER_TEMP/verify_hf_ll"
+          "$RUNNER_TEMP/verify_hf_ll" \
+            "$RUNNER_TEMP/build-release/libhyperflint_librarylink.dylib" \
+            "$RUNNER_TEMP/SubTropica/HyperFLINT/data/mzv_reductions.json"
+
+  setup-deps-and-polymake-arm64:
+    name: "Issues #1 & #12: setup_deps.sh + MPSolve + AMFlow desolver + polymake 4.15 (macOS 26 arm64)"
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Checkout FeynALL
+        uses: actions/checkout@v4
+
+      - name: Print Apple Silicon macOS 26 / Apple Clang 21 environment
+        run: |
+          sw_vers
+          uname -a
+          clang++ --version
+          brew --prefix
+
+      - name: Run setup_deps.sh --profile full --yes (fault-tolerant brew + mpsolve + HyperFLINT + AMFlow desolver)
+        run: |
+          bash scripts/setup_deps.sh --profile full --yes --channel feynall-fast
+
+      - name: Verify MPSolve, HyperFLINT CLI, and AMFlow 2.0 C++ desolver on Apple Silicon
+        run: |
+          export PATH="$HOME/.feynall/bin:$HOME/.local/bin:$PATH"
+          mpsolve -v
+          hyperflint --version
+          AMF_DIR="$HOME/.feynall/engines/amflow/feynall-fast"
+          cd "$AMF_DIR/diffeq_solver/check/desolver"
+          ../../desolver test.yaml
+          python3 - <<'PY'
+          import re
+          from decimal import Decimal
+          from pathlib import Path
+
+          sol = Path("sol").read_text(encoding="utf-8")
+          # Check first non-zero master real/imag parts match Linux reference to > 50 digits
+          nums = re.findall(r'[-+]?\d+\.\d+`\d+\.\*\^[-+]?\d+', sol)
+          assert len(nums) >= 8, f"Unexpected desolver output: {sol[:300]}"
+          def to_dec(s: str) -> Decimal:
+              mant, exp = s.split("`")[0], s.split("*^")[1]
+              return Decimal(f"{mant}e{exp}")
+          got_re = to_dec(nums[0])
+          ref_re = Decimal("9.859278525216314641568729326441279126697433254307327485729721143829320348e+02")
+          rel_err = abs(got_re - ref_re) / abs(ref_re)
+          print(f"AMFlow desolver Apple Silicon rel_err = {rel_err:.3e}")
+          assert rel_err < Decimal("1e-60"), f"Precision mismatch: {rel_err}"
+          PY
+
+      - name: Verify polymake 4.15 (build via scripts/build_polymake_macos.sh if absent) and run unit-square gate
+        if: ${{ inputs.build_polymake != 'false' }}
+        run: |
+          export PATH="$HOME/.feynall/bin:$HOME/.local/bin:$PATH"
+          if ! command -v polymake >/dev/null 2>&1; then
+            bash scripts/build_polymake_macos.sh --yes --prefix "$HOME/.local"
+          fi
+          polymake --version
+          cat > "$RUNNER_TEMP/unit_square.pl" <<'EOF'
+          use application "polytope";
+          use application "fan";
+          local_var_names<Polynomial>(qw(x_0 x_1));
+          declare $p = newton(new Polynomial('1+x_0+x_1+x_0*x_1'));
+          declare $fn = normal_fan($p);
+          print "VERTICES\n", $p->VERTICES, "\nFACETS\n", $p->FACETS, "\nMAXIMAL_CONES\n", $fn->MAXIMAL_CONES, "\n";
+          EOF
+          OUT="$(polymake --script "$RUNNER_TEMP/unit_square.pl")"
+          echo "$OUT"
+          echo "$OUT" | grep -q "VERTICES"
+          echo "$OUT" | grep -q "FACETS"
+          echo "$OUT" | grep -q "MAXIMAL_CONES"
+
+      - name: Run full FeynALL pytest suite + sync_engines check on macOS 26 arm64
+        run: |
+          export PATH="$HOME/.feynall/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+          python3 scripts/sync_engines.py --check
+          uv sync --directory plugins/feynall/mcp_server --all-extras
+          uv run --project plugins/feynall/mcp_server pytest -v tests/

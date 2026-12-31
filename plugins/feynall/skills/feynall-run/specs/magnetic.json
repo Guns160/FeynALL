@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "process_id": "magnetic",
+  "title": "QED Electron Anomalous Magnetic Moment a_e and Vacuum Polarization at 1-Loop and 2-Loop",
+  "model_name": "LiveModel",
+  "lagrangian_symbol": "LTotal",
+  "loop_orders": [1, 2],
+  "process": {
+    "incoming": ["F[1]", "V[1]"],
+    "outgoing": ["F[1]"]
+  },
+  "exclude_topologies": ["Reducible", "Tadpoles"],
+  "exclude_particles": [],
+  "prefactor_option": 1,
+  "stage3": {
+    "incoming_momenta": ["p1", "q"],
+    "outgoing_momenta": ["p2"],
+    "external_momenta": ["p1", "q"],
+    "conservation": ["p2 -> p1 + q"],
+    "kinematics_wl": ["p1^2 -> mh^2", "q^2 -> 0", "p1*q -> 0"],
+    "mass_dimensions": {"mh": 1},
+    "projector_wl": "expr",
+    "fa_rules_wl": [],
+    "auto_complete_isps": true,
+    "pak_dedup": true,
+    "family_prefix": "mag"
+  },
+  "masters_policy": {
+    "ibp_backend": "Blade",
+    "target_max_eps_order": 2,
+    "precision_digits": 20,
+    "numeric_point": {"mh": 1},
+    "threads": 1,
+    "require_dual_backend": true,
+    "subtraction": "Automatic"
+  },
+  "regression": {
+    "legacy_entry": "compute.wl",
+    "evidence_files": ["reduction.m", "metrics.m", "count.json"],
+    "master_families": ["faMass", "faOS"],
+    "expected_diagrams_by_loop": {"1": 1, "2": 12}
+  }
+}

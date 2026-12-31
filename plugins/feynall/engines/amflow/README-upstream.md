@@ -3,7 +3,7 @@ AMFlow 2.0
 
 #### Descriptions
 
-This is a proof-of-concept implementation of the auxiliary mass flow method, which can evaluate Feynman loop integrals and/or phase-space integrations, with arbitrary number of loops and external legs, in arbitrary spacetime dimension, at arbitrary kinematic point, to arbitrary precision. The only input for this implementation is the integration-by-parts reduction table for relevant integrals.
+This is a proof-of-concept implementation of the auxiliary mass flow method, which can evaluate Feynman loop integrals and/or phase-space integrations, with arbitrary number of loops and external legs, in arbitrary spacetime dimension, at arbitrary kinematic point, to arbitrary precision. The only input for this implementation is the integration-by-parts reduction table for relevant integrals. 
 
 The auxiliary mass flow method computes integrals by: 1) introducing an auxiliary mass parameter to some of the propagator denominators to obtain an auxiliary family, 2) setting up closed differential equations for the master integrals in this family with respect to the auxiliary parameter, taking advantage of integration-by-parts reduction, 3) and solving the differential equations numberically with boundary conditions chosen at the infinity, where all integrals become linear combinations of simpler ones. These simpler boundary integrals also have similar structures and can be again evaluated using this method. Therefore, zero-input of boundary conditions can be realized with the iterative applications of this method.
 
@@ -32,7 +32,7 @@ About the Hidding-Usovitsch approach (for users who use the "FT" recursion mode)
 IBP interfaces
 ==============
 
-In general, this tool depends on external programs to do integration-by-parts reductions. Currently, interfaces to Blade, FiniteFlow+LiteRed, FIRE+LiteRed and Kira are provided. Interfaces to any other programs can be added freely by users according to their own requirements.
+In general, this tool depends on external programs to do integration-by-parts reductions. Currently, interfaces to Blade, FiniteFlow+LiteRed, FIRE+LiteRed and Kira are provided. Interfaces to any other programs can be added freely by users according to their own requirements. 
 
 #### Blade
 
@@ -40,7 +40,7 @@ If Blade is preferred, the user should first install:
  - Blade (https://gitlab.com/multiloop-pku/blade/).
 
 Then reset the variable listed in ibp_interface/Blade/install.m:
- - $BladePath, as path to [Blade.wl], e.g., "<path-to-local-install>/blade".
+ - $BladePath, as path to [Blade.wl], e.g., "/home/abc/blade".
 
 #### FiniteFlow+LiteRed
 
@@ -50,20 +50,20 @@ If FiniteFlow+LiteRed is preferred, the user should first install:
  - LiteRed v1.83 or later (https://www.inp.nsk.su/~lee/programs/LiteRed/).
 
 Then reset the variables listed in ibp_interface/FiniteFlow/install.m:
- - $FFPath, as path to [FiniteFlow.m], e.g., "<path-to-local-install>/finiteflow-master/mathlink";
- - $FFLibraryPath, as path to [fflowmlink.so] in Linux or [fflowmlink.dylib] in MacOS, e.g., "<path-to-local-install>/finiteflow-master";
- - $LiteIBPPath, as path to [LiteIBP.m], e.g., "<path-to-local-install>/finiteflow-mathtools-master/packages";
- - $LiteRedPath, as path to [LiteRed.m], e.g., "<path-to-local-install>/LiteRed".
+ - $FFPath, as path to [FiniteFlow.m], e.g., "/home/abc/finiteflow-master/mathlink";
+ - $FFLibraryPath, as path to [fflowmlink.so] in Linux or [fflowmlink.dylib] in MacOS, e.g., "/home/abc/finiteflow-master";
+ - $LiteIBPPath, as path to [LiteIBP.m], e.g., "/home/abc/finiteflow-mathtools-master/packages";
+ - $LiteRedPath, as path to [LiteRed.m], e.g., "/home/abc/LiteRed".
 
 #### FIRE+LiteRed
 
 If FIRE+LiteRed is preferred, the user should first install:
- - FIRE, version 7 or later (https://gitlab.srcc.msu.ru/feynmanintegrals/fire).
+ - FIRE, version 7 or later (https://gitlab.srcc.msu.ru/feynmanintegrals/fire). 
 
 Note that LiteRed (https://www.inp.nsk.su/~lee/programs/LiteRed/) has been provided in the FIRE distribution, so the user doesn't have to install LiteRed.
 
 Then reset the variables listed in ibp_interface/FIRE+LiteRed/install.m:
- - $FIREInstallationDirectory, as the installation directory of FIRE, e.g., "<path-to-local-install>/fire/FIRE7";
+ - $FIREInstallationDirectory, as the installation directory of FIRE, e.g., "/home/abc/fire/FIRE7";
  - $FIREVersion, as the version of FIRE, which should be an integer, e.g., 7.
 
 #### Kira
@@ -74,9 +74,9 @@ If Kira is preferred, the user should first install:
  - Ratarcer (optional) (https://github.com/magv/ratracer).
 
 Then reset the variables listed in ibp_interface/Kira/install.m:
- - $KiraExecutable, as path to Kira executable, e.g., "<path-to-local-install>/kira-3.1";
- - $FermatExecutable, as path to Fermat executable, e.g., "<path-to-local-install>/ferl6/fer64";
- - $RatracerExecutable (optional), as path to Ratracer executable, e.g., "<path-to-local-install>/ratracer".
+ - $KiraExecutable, as path to Kira executable, e.g., "/home/abc/kira-3.1";
+ - $FermatExecutable, as path to Fermat executable, e.g., "/home/abc/ferl6/fer64";
+ - $RatracerExecutable (optional), as path to Ratracer executable, e.g., "/home/abc/ratracer".
 
 Installation of high-performance differential equation solver
 =============================================================
@@ -153,6 +153,8 @@ A folder named "backup" is attached in each example, which contains some outputs
 
 NOTE for prefactor: $1/(i \pi^{D/2})$ for each loop ($-1/(i \pi^{D/2})$ for each loop with -i0 prescription) and $\delta_+(p^2-m^2)/(2 \pi)^{D-1}$ for each integrated final state particle, where $D = D_0-2\epsilon$ with $D_0 = 4$ by default is the spacetime dimension and $p (m)$ is the momentum (mass) of the corresponding particle. Please see also https://gitlab.com/multiloop-pku/amflow/-/issues/1 for clarification.
 
-## Contact
-For questions and updates, use the upstream AMFlow project page:
-https://gitlab.com/multiloop-pku/amflow
+
+Contact
+=======
+
+If you have any questions or advices, please do not hesitate to contact us: huangrj2215@pku.edu.cn, xiao.liu@ucas.ac.cn, yqma@pku.edu.cn.

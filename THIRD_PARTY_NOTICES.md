@@ -123,8 +123,8 @@ If a user optionally compiles AMFlow's C++ differential-equation solver (`diffeq
 
 FeynALL maintains two dedicated MIT-licensed upstream forks — preserving full upstream Git history and copyrights — for portability and bug fixes:
 
-- **[`SubTropica/SubTropica`](https://github.com/SubTropica/SubTropica) → [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica/tree/feat/feynall-10x-accel)** (branch `feat/feynall-10x-accel`): MIT-licensed code preserving upstream copyright and Git history; upstream `library-bundled/` data remains untouched under CC BY-NC-SA 4.0 (No Machine Learning) and is never copied into `FeynALL`.
-- **[`multiloop-pku/amflow`](https://gitlab.com/multiloop-pku/amflow) → [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow/tree/feat/feynall-10x-accel)** (branch `feat/feynall-10x-accel`): MIT-licensed fork preserving full upstream Git history and copyright.
+- **[`SubTropica/SubTropica`](https://github.com/SubTropica/SubTropica) → [`Guns160/SubTropica`](https://github.com/Guns160/SubTropica/tree/feynall)** (branch `feynall`): MIT-licensed code preserving upstream copyright and Git history; upstream `library-bundled/` data remains untouched under CC BY-NC-SA 4.0 (No Machine Learning) and is never copied into `FeynALL`.
+- **[`multiloop-pku/amflow`](https://gitlab.com/multiloop-pku/amflow) → [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow/tree/feynall)** (branch `feynall`): MIT-licensed fork preserving full upstream Git history and copyright.
 
 ---
 

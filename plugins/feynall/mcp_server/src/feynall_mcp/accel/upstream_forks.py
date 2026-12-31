@@ -4,14 +4,15 @@ The plugin ships portable MIT runtimes; this manager handles optional external i
 - Never bundles CC BY-NC-SA 4.0 library-bundled data or platform-specific C++/WSTP binaries into FeynALL
   (only portable MIT Wolfram runtimes live under plugins/feynall/engines/).
 - Manages full side-by-side 'upstream' (1.0x baseline) and 'feynall-fast' (Guns160/SubTropica & Guns160/AMFlow
-  on branch feat/feynall-10x-accel) external checkouts under ~/.feynall/engines/<engine>/<channel>/ with commit
-  pinning, LICENSE verification, optional local C++ builds, and Wolfram Language header resolution.
+  on single-source branch feynall) external checkouts under ~/.feynall/engines/<engine>/<channel>/ with commit
+  pinning, LICENSE verification, optional local C++ builds, and automatic default discovery when installed.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,7 +43,7 @@ FORK_REGISTRY: dict[str, dict[str, dict[str, Any]]] = {
         },
         "feynall-fast": {
             "repo_url": "https://github.com/Guns160/SubTropica.git",
-            "branch": "feat/feynall-10x-accel",
+            "branch": "feynall",
             "code_license": "MIT",
             "data_license": "CC BY-NC-SA 4.0 (No ML) — preserved verbatim from upstream",
             "expected_license_files": ["LICENSE", "LICENSE-DATA"],
@@ -60,7 +61,7 @@ FORK_REGISTRY: dict[str, dict[str, dict[str, Any]]] = {
         },
         "feynall-fast": {
             "repo_url": "https://github.com/Guns160/AMFlow.git",
-            "branch": "feat/feynall-10x-accel",
+            "branch": "feynall",
             "code_license": "MIT",
             "data_license": None,
             "expected_license_files": ["LICENSE.md"],
@@ -330,13 +331,44 @@ def configure_accel(
     return {"saved_to": saved_to, "accel": cfg["accel"], "resolved_paths": resolve_engine_paths(workspace_dir)}
 
 
+def _autodiscover_engine_record(engine: EngineName, channel: str) -> dict[str, Any] | None:
+    """Auto-discover a locally installed engine checkout (e.g. from setup_deps.sh) without requiring engines.yaml."""
+    spec = FORK_REGISTRY.get(engine, {}).get(channel)
+    if not spec:
+        return None
+    roots: list[Path] = [resolve_data_dir() / "engines"]
+    extra_root = (os.environ.get("FEYNALL_ENGINES_ROOT") or "").strip()
+    if extra_root:
+        roots.append(Path(extra_root).expanduser().resolve())
+    marker_name = spec["entry_marker"]
+    for root in roots:
+        cand = root / engine / channel
+        if (cand / marker_name).is_file():
+            desolver_bin = None
+            if engine == "amflow":
+                ds = cand / "diffeq_solver" / "desolver"
+                if ds.is_file():
+                    desolver_bin = normalize_posix_path(ds)
+            return {
+                "path": normalize_posix_path(cand),
+                "commit_sha": None,
+                "desolver_bin": desolver_bin,
+                "auto_discovered": True,
+            }
+    return None
+
+
 def resolve_engine_paths(workspace_dir: str | Path | None = None) -> dict[str, Any]:
     """Resolve active SubTropica & AMFlow paths and Mathematica load snippets for generate_script."""
     cfg = load_engines_config(workspace_dir)
     st_ch = cfg["accel"].get("subtropica_channel", "feynall-fast")
     amf_ch = cfg["accel"].get("amflow_channel", "feynall-fast")
     st_rec = cfg["installed"]["subtropica"].get(st_ch)
+    if not st_rec or not st_rec.get("path") or not (Path(st_rec["path"]) / "SubTropica.wl").is_file():
+        st_rec = _autodiscover_engine_record("subtropica", st_ch) or st_rec
     amf_rec = cfg["installed"]["amflow"].get(amf_ch)
+    if not amf_rec or not amf_rec.get("path") or not (Path(amf_rec["path"]) / "AMFlow.m").is_file():
+        amf_rec = _autodiscover_engine_record("amflow", amf_ch) or amf_rec
 
     st_header = (
         f'PacletDirectoryLoad[{encode_wl_path(st_rec["path"])}]; Needs["SubTropica`"];'

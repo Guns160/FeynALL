@@ -242,7 +242,7 @@ topblockQ[blocks_, block_] := ! Or@@(SubsetQ[#, block] && !samesetQ[#, block]&/@
 sortblocks[bls_]:=Block[{bls0,bls1},
 bls0 = {};
 bls1 = bls;
-While[bls1=!={},
+While[bls1=!={}, 
 bls0 = Join[bls0, Select[bls1, samesetQ[Intersection[Join@@(subint/@#), Join@@bls1], #]&]];
 bls1 = Complement[bls1, bls0]];
 bls0
@@ -648,7 +648,7 @@ RunEta[polelist_]:=RunEtaDirection[polelist, RunDirection];
 
 
 CoveredQ[poles_, x0_, x1_] := Min[Abs[Select[x0 - poles, # =!= 0&]]] >= RunRadius * Abs[x1 - x0];
-MatchingUnit[poles_] := Block[{mlist, elist, next, matching, step},
+MatchingUnit[poles_] := Block[{mlist, elist, next, matching, step}, 
 If[poles === {}, Return[{{0, 1}, {1/2}}]];
 If[Select[poles, Im[#] === 0 && 0 <= Re[#] <= 1&] =!= {}, Return[{}]];
 
@@ -831,7 +831,7 @@ ini = If[bcregion==={}, region, Min[Keys[bcregion]-region]+region];
 SelectBCS[bcs_, min_, drop_] := Block[{region}, region = Select[UnionBCS[bcs], IntegerQ[Keys[#] - min] && !(drop && Values[#] === 0)&]; Riffle[Together[Keys[region] - min], AMFN[Values[region]]]];
 ConvertBCS[bcs_, drop_ : True] := Block[{powers, bmap},
 powers = Min /@ GatherBy[Flatten[Keys[bcs]], # - Floor[Re[#]]&];
-bmap = Table[SelectBCS[#, power, drop]& /@ bcs, {power, powers}];
+bmap = Table[SelectBCS[#, power, drop]& /@ bcs, {power, powers}]; 
 {powers, bmap}];
 
 
@@ -879,7 +879,7 @@ fids = Select[fid/@unsolved, #[[2]] <= XOrder&];
 If[AnyTrue[getboundary@@@fids, #===Null&], AMFPrint["error: unsolved variables encountered" -> fids]; Abort[]];
 
 (*insert boundary conditions and solve*)
-Table[f0[id[[1]], id[[2]]] = getboundary@@id;
+Table[f0[id[[1]], id[[2]]] = getboundary@@id; 
 AMFPrint["boundary condition inserted" -> {Sequence@@id, N@AMFChop[getboundary@@id]}], {id, fids}];
 Table[cfid = fid[rel[[1,1]]]; f0[cfid[[1]], cfid[[2]]] = Total[-#[[2]]*f0@@fid[#[[1]]]&/@rel[[2;;]]];
 If[getboundary@@cfid=!=Null, AMFPrint["boundary condition test" -> {Sequence@@cfid, N@AMFChop[f0@@cfid-getboundary@@cfid]}]], {rel, Reverse[reduce]}], {k, Length[nheq]}];
@@ -939,8 +939,8 @@ Table[mata[m] = PickMat[axexp, m], {m, 0, maxa}];
 nh = MapRationalExpansion[bxexpn, bxexpd, f0[#, Range[0, XOrder]]&/@subints];
 Table[If[nh[[i]]===0, nh[[i]] = ConstantArray[0, XOrder+1]], {i, Length[nh]}];
 Table[
-vec = Power[(n+1)dxexp[[1]], -1]*Total@{nh[[All,n+1]],
-Total@Table[mata[m] . f0[block, n-m], {m, 0, If[n > maxa, maxa, n]}],
+vec = Power[(n+1)dxexp[[1]], -1]*Total@{nh[[All,n+1]], 
+Total@Table[mata[m] . f0[block, n-m], {m, 0, If[n > maxa, maxa, n]}], 
 Total@Table[-(n-m+1)dxexp[[m+1]]f0[block, n-m+1], {m, If[n > maxd, maxd, n]}]};
 Table[f0[block[[i]], n+1] = vec[[i]], {i, Length@block}], {n, 0, XOrder-1}], {k, Length[nheqnx0]}];
 
@@ -998,10 +998,10 @@ nh = Table[MapRationalExpansion[bxexpn, bxexpd, f0[#, spbeh, p, Range[0, XOrder]
 Table[If[nh[[i, j]]===0, nh[[i,j]] = ConstantArray[0, XOrder+1]], {i, Length@nh}, {j, Length@nh[[i]]}];
 Table[posi = Flatten[Position[Together[(n+spbeh)-Diagonal[a00]], 0]];
 Which[posi=!={}, AppendTo[essentialset, m];
-kk[spbeh, 0, n] = IdentityMatrix[Length[block]];
+kk[spbeh, 0, n] = IdentityMatrix[Length[block]]; 
 bb[spbeh, 0, n] = ConstantArray[0, Length[block]];
 Table[bb[spbeh,p+1,n] = rec1[bb, p, n]; kk[spbeh,p+1,n] = rec1[kk, p, n], {p, 0, logk}];
-pair[m] = {kk[spbeh, logk+1, n], bb[spbeh, logk+1, n], Complement[Range[Length[block]], posi]},
+pair[m] = {kk[spbeh, logk+1, n], bb[spbeh, logk+1, n], Complement[Range[Length[block]], posi]}, 
 True, inv = Power[dxexp[[1]], -1]Inverse[(n+spbeh)IdentityMatrix[Length[block]]-a00];
 Table[bb[spbeh, p, n] = rec2[bb, p, n]; kk[spbeh, p, n] = rec2[kk, p, n], {p, Reverse[Range[0, logk]]}]], {n, 0, XOrder}], {m, Length[beh]}];
 
@@ -1123,7 +1123,7 @@ current = {};
 While[size =!= {}, If[current =!= {} && Total[Values[current]] + size[[1, 2]] > crit, AppendTo[group, current]; current = {}, AppendTo[current, size[[1]]]; size = size[[2;;]]]];
 If[current =!= {}, AppendTo[group, current]];
 parts = ComputeExpansionCPP[coetable[[All, #]], x0, asyexplist[[#]]]& /@ Keys[group];
-If[AllTrue[parts, ListQ], Table[PlusAsyExp[parts[[All, r]]], {r, Length[coetable]}], $Failed]],
+If[AllTrue[parts, ListQ], Table[PlusAsyExp[parts[[All, r]]], {r, Length[coetable]}], $Failed]], 
 ComputeExpansionMMA[coetable, x0, asyexplist]];
 
 
@@ -1143,7 +1143,7 @@ F[k_, n_] := F[k, n] = 1 / (mu0 + n + 1) * x0N ^ (mu0 + n + 1) * Log[x0N] ^ k - 
 Total[Total /@ (exp0 * Array[F, Dimensions[exp0], {0, 0}])]
 ];
 IntegrateAsyExp[asy_List, x0_, x1_] := Total[IntegrateAsyExp[#, x0, x1]& /@ asy];
-IntegrateAsyExp[asy_List, x0_, x1_, x2_] := IntegrateAsyExp[asy, x0, x2] - IntegrateAsyExp[asy, x0, x1];
+IntegrateAsyExp[asy_List, x0_, x1_, x2_] := IntegrateAsyExp[asy, x0, x2] - IntegrateAsyExp[asy, x0, x1]; 
 IntegrateAsyExp[coetable_List, asylist_List, x0_, x1_] := IntegrateAsyExp[#, x0, x1]& /@ ComputeExpansion[coetable, x0, asylist];
 IntegrateAsyExp[coetable_List, asylist_List, x0_, x1_, x2_] := IntegrateAsyExp[#, x0, x1, x2]& /@ ComputeExpansion[coetable, x0, asylist];
 
@@ -1170,7 +1170,7 @@ expr
 (*login & logout*)
 
 
-CheckInput[de_, bc_] := Block[{},
+CheckInput[de_, bc_] := Block[{}, 
 If[Length[bc] =!= Length[de], AMFPrint["CheckInput: DE and BC differ in length!"]; Abort[]];
 If[!SubsetQ[{eta}, Variables[de]], AMFPrint["CheckInput: DE involves symbols other than eta" -> Variables[de]]; Abort[]];
 If[Length[Variables[bc]] =!= 0, AMFPrint["CheckInput: BC contains symbols" -> Variables[bc]]; Abort[]]];
@@ -1219,7 +1219,7 @@ AMFPrint["system cleared: "<>ToStringInput[sysid]];
 
 (*x0: rational number near the Infinity*)
 InfToRegular[sysid_, x0_]:=Block[{powers, bmap},
-If[P[sysid]=!=Infinity, AMFPrint["error: current boundary is not at the Infinity."]; Abort[]];
+If[P[sysid]=!=Infinity, AMFPrint["error: current boundary is not at the Infinity."]; Abort[]]; 
 AsyExp[sysid] = If[Solver === "CPP", {powers, bmap} = ConvertBCS[ReverseBCS/@BC[sysid]]; ToExpression[singularexpansion[Sequence@@ToStringInput/@{Null, -powers, AMFN[bmap], Infinity, WSTPOptions[sysid, 1, eta, {}]}]], CalcInf[DE[sysid], BC[sysid]]];
 BC[sysid] = Total/@EvaluateAsymptoticExpansion[AsyExp[sysid], AMFN[1/x0]];
 P[sysid] = x0;
@@ -1240,18 +1240,18 @@ bcinfo = {BC[sysid], P[sysid]};
 polelist = GetPoles[DE[sysid]];
 radius:=Min[Abs[P[sysid]-polelist]]/RunRadius;
 findnum[sam_]:=Block[{k = 1},
-While[k <= Length[sam], If[Abs[P[sysid]-sam[[k]]] > radius, Break[]]; k++];
+While[k <= Length[sam], If[Abs[P[sysid]-sam[[k]]] > radius, Break[]]; k++]; 
 k-1];
 
-If[Length@samples>0 && samples[[1]] === P[sysid],
+If[Length@samples>0 && samples[[1]] === P[sysid], 
 vsets = {BC[sysid]};
-residues = samples[[2;;]],
+residues = samples[[2;;]], 
 vsets = {};
 residues = samples];
 
 While[Length@residues > 0, number = findnum[residues];
 Which[
-number === 0,
+number === 0, 
 run = RunSegment[polelist, P[sysid], residues[[1]]];
 RegularRun[sysid, run];
 vsets = Append[vsets, BC[sysid]];

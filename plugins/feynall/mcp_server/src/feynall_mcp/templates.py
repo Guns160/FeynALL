@@ -44,6 +44,7 @@ STAGE_DEFAULT_DIR: dict[str, str] = {
     "feynrules": "01_model",
     "feynarts": "02_diagrams",
     "feyncalc": "03_amplitude",
+    "feyncalc_auto": "03_amplitude",
     "ibp_kira": "04_ibp",
     "ibp_fire": "04_ibp",
     "ibp_blade": "04_ibp",
@@ -384,6 +385,61 @@ def generate_stage_scripts(
         entry_script.write_text(rendered, encoding="utf-8")
         generated_files.append(normalize_posix_path(entry_script))
 
+    elif stage == "feyncalc_auto":
+        s3 = spec.get("stage3") if isinstance(spec.get("stage3"), dict) else spec
+        amp_files_raw = opts.get("amp_files") or spec.get("amp_files")
+        if not amp_files_raw:
+            single = opts.get("amp_file") or spec.get("amp_file")
+            amp_files_raw = [single] if single else []
+        if not amp_files_raw:
+            raise ValueError("feyncalc_auto requires at least one amp_file or amp_files entry")
+        amp_files_wl = [encode_wl_path(p, quote=True) for p in amp_files_raw]
+        for p in amp_files_raw:
+            ascii_escaped = ascii_escaped or has_non_ascii(str(p))
+
+        loops = opts.get("loops") or s3.get("loops") or [f"k{i}" for i in range(1, int(opts.get("loop_order", 2)) + 1)]
+        ext_moms = opts.get("external_momenta", s3.get("external_momenta", []))
+        conservation = opts.get("conservation", s3.get("conservation", []))
+        kinematics = opts.get("kinematics_wl", s3.get("kinematics_wl", []))
+        if isinstance(kinematics, str):
+            kinematics = [kinematics]
+        mass_dims = opts.get("mass_dimensions", s3.get("mass_dimensions", {}))
+        fam_prefix = str(opts.get("family_prefix") or s3.get("family_prefix") or "fam")
+        out_json = opts.get("output_json_path") or (out_dir / "amplitude_family.json")
+
+        ctx = {
+            "header_comment": header,
+            "amp_files_wl": amp_files_wl,
+            "output_dir_wl": encode_wl_path(out_dir, quote=True),
+            "output_json_wl": encode_wl_path(out_json, quote=True),
+            "loops_wl": loops,
+            "external_momenta_wl": ext_moms,
+            "conservation_wl": conservation,
+            "kinematics_wl": kinematics,
+            "mass_dimensions_json_wl": encode_wl_string(json.dumps(mass_dims), quote=True),
+            "projector_wl": opts.get("projector_wl", s3.get("projector_wl", "")),
+            "fa_rules_wl": opts.get("fa_rules_wl", s3.get("fa_rules_wl", [])),
+            "incoming_momenta": opts.get("incoming_momenta", s3.get("incoming_momenta", [])),
+            "outgoing_momenta": opts.get("outgoing_momenta", s3.get("outgoing_momenta", [])),
+            "family_prefix": fam_prefix,
+            "auto_complete_isps": bool(opts.get("auto_complete_isps", s3.get("auto_complete_isps", True))),
+            "pak_dedup": bool(opts.get("pak_dedup", s3.get("pak_dedup", True))),
+            "diagram_label_wl": encode_wl_string(
+                str(opts.get("diagram_label") or spec.get("process_id") or spec.get("diagram_label") or fam_prefix),
+                quote=True,
+            ),
+            "measure_wl": encode_wl_string(
+                opts.get("qft_to_target_measure_wl")
+                or spec.get("qft_to_target_measure_wl")
+                or qft_to_msbar_factor(len(loops)),
+                quote=True,
+            ),
+        }
+        rendered = render_template("feyncalc_auto_family.wl.j2", ctx, templates_dir=templates_dir)
+        entry_script = out_dir / f"run_feyncalc_auto_{fam_prefix}.wl"
+        entry_script.write_text(rendered, encoding="utf-8")
+        generated_files.append(normalize_posix_path(entry_script))
+
     elif stage == "ibp_kira":
         fam = _extract_primary_family(spec)
         targets = _extract_target_indices(spec, fam, opts)
@@ -485,6 +541,9 @@ def generate_stage_scripts(
             raise ValueError("Specify blade_prescriptions for nonstandard loop prescriptions")
         blade_dir = opts.get("blade_dir")
         ascii_escaped = ascii_escaped or has_non_ascii(str(blade_dir or ""))
+        amp_terms = opts.get("amplitude_terms") or fam.get("amplitude_terms") or []
+        emit_ibp = bool(opts.get("emit_ibp_reduction_json", bool(amp_terms)))
+        ibp_json = opts.get("ibp_reduction_json_path") or (out_dir / "ibp_reduction.json")
         ctx = {
             "header_comment": header,
             "blade_dir_wl": encode_wl_path(blade_dir, quote=True) if blade_dir else None,
@@ -500,6 +559,9 @@ def generate_stage_scripts(
             "targets_wl": ["{" + ", ".join(str(a) for a in vec) + "}" for vec in targets],
             "threads": int(opts.get("threads", 4)),
             "output_dir_wl": encode_wl_path(out_dir, quote=True),
+            "emit_ibp_reduction_json": emit_ibp,
+            "ibp_reduction_json_wl": encode_wl_path(ibp_json, quote=True),
+            "amplitude_terms_json_wl": encode_wl_string(json.dumps(amp_terms), quote=True),
         }
         rendered = render_template("blade_run.wl.j2", ctx, templates_dir=templates_dir)
         entry_script = out_dir / f"run_blade_{fam['family_id']}.wl"
@@ -657,6 +719,7 @@ def generate_stage_scripts(
 
     elif stage == "assemble":
         fam_id = opts.get("family_id") or spec.get("family_id", "fam1")
+        out_json = opts.get("output_json_path") or (out_dir / "assembled_summary.json")
         ctx = {
             "header_comment": header,
             "family_id": fam_id,
@@ -667,7 +730,7 @@ def generate_stage_scripts(
             "measure_wl": encode_wl_string(opts.get("qft_to_target_measure_wl") or spec.get("qft_to_target_measure_wl") or "1", quote=True),
             "target_max_eps_order": int(opts.get("target_max_eps_order", spec.get("target_max_eps_order", 0))),
             "dimension_wl": encode_wl_string((spec.get("conventions") or {}).get("dimension", "4 - 2*eps"), quote=True),
-            "output_json_wl": encode_wl_path(out_dir / "assembled_summary.json", quote=True),
+            "output_json_wl": encode_wl_path(out_json, quote=True),
         }
         rendered = render_template("assemble_report.wl.j2", ctx, templates_dir=templates_dir)
         entry_script = out_dir / f"assemble_{fam_id}.wl"

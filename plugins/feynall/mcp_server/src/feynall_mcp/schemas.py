@@ -151,6 +151,9 @@ class AmplitudeFamilySpec(BaseModel):
     diagram_label: str
     stripped_prefactor_wl: str = "1"
     qft_to_target_measure_wl: str | None = None
+    auto_discovered: bool = False
+    isp_completions: dict[str, list[str]] = Field(default_factory=dict)
+    topology_mappings: list[dict[str, Any]] = Field(default_factory=list)
     families: list[IntegralFamilySpec] = Field(min_length=1)
     amplitude_wl_file: str | None = None
 
@@ -302,6 +305,86 @@ class PaperBenchmarkSpec(BaseModel):
     target_integrals: list[dict[str, Any]] = Field(min_length=1)
 
 
+class ProcessStage3Spec(BaseModel):
+    """Declarative Stage 3 projection, kinematics, and auto-family extraction policy."""
+
+    model_config = ConfigDict(extra="allow")
+
+    incoming_momenta: list[str] = Field(default_factory=list)
+    outgoing_momenta: list[str] = Field(default_factory=list)
+    external_momenta: list[str] = Field(default_factory=list)
+    conservation: list[str] = Field(default_factory=list)
+    kinematics_wl: list[str] = Field(default_factory=list)
+    mass_dimensions: dict[str, int] = Field(default_factory=dict)
+    projector_wl: str = ""
+    fa_rules_wl: list[str] = Field(default_factory=list)
+    auto_complete_isps: bool = True
+    pak_dedup: bool = True
+    family_prefix: str = "fam"
+
+
+class ProcessMasterPolicy(BaseModel):
+    """Declarative Stage 4-5 IBP reduction and dual-backend master-integral policy."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ibp_backend: Literal["Blade", "Kira", "FIRE+LiteRed", "FiniteFlow+LiteRed"] = "Blade"
+    target_max_eps_order: int = 0
+    precision_digits: int = Field(default=20, ge=1)
+    numeric_point: dict[str, int | float | str] = Field(default_factory=dict)
+    threads: int = Field(default=1, ge=1)
+    require_dual_backend: bool = True
+    subtraction: Literal["Automatic", "Damped", "Undamped"] = "Automatic"
+
+
+class ProcessPipelineSpec(BaseModel):
+    """Universal schema-driven Stage 1-6 multi-loop process specification (Issue #10)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: str = "1.0"
+    process_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+    lagrangian_symbol: str = "LTotal"
+    source_fr: str | None = None
+    source_fr_text: str | None = None
+    loop_orders: list[int] = Field(min_length=1)
+    process: dict[str, list[str]]
+    exclude_topologies: list[str] = Field(default_factory=lambda: ["Reducible"])
+    exclude_particles: list[str] = Field(default_factory=list)
+    prefactor_option: int | str = 1
+    conventions: ConventionsSpec = Field(default_factory=ConventionsSpec)
+    stage3: ProcessStage3Spec = Field(default_factory=ProcessStage3Spec)
+    masters_policy: ProcessMasterPolicy = Field(default_factory=ProcessMasterPolicy)
+    assembly: dict[str, Any] = Field(default_factory=dict)
+    regression: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_process_fields(self) -> ProcessPipelineSpec:
+        if "incoming" not in self.process or "outgoing" not in self.process:
+            raise ValueError("process must declare both 'incoming' and 'outgoing' field lists")
+        if any(lo < 1 for lo in self.loop_orders):
+            raise ValueError("loop_orders must contain positive integers >= 1")
+        return self
+
+
+class ProcessResultSpec(BaseModel):
+    """Universal Stage 6 schema-driven process execution & verification summary."""
+
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: str = "1.0"
+    process_id: str = Field(min_length=1)
+    pipeline_mode: Literal["schema_driven", "regression_adapter"] = "schema_driven"
+    loop_orders: list[int] = Field(min_length=1)
+    families_discovered: list[str] = Field(default_factory=list)
+    master_integrals_verified: dict[str, Any] = Field(default_factory=dict)
+    assembled_observables: dict[str, Any] = Field(default_factory=dict)
+    checks: dict[str, bool] = Field(default_factory=dict)
+    jobs: list[dict[str, Any]] = Field(default_factory=list)
+
+
 SCHEMA_REGISTRY: dict[str, type[BaseModel]] = {
     "project": ProjectSpec,
     "model_spec": ModelSpec,
@@ -314,4 +397,6 @@ SCHEMA_REGISTRY: dict[str, type[BaseModel]] = {
     "verification": VerificationReportSpec,
     "verification_report": VerificationReportSpec,
     "benchmark": PaperBenchmarkSpec,
+    "process_pipeline": ProcessPipelineSpec,
+    "process_result": ProcessResultSpec,
 }

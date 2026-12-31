@@ -4,10 +4,40 @@ All notable changes to **FeynALL** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-31
 
 ### Added
-- **Optional pySecDec auxiliary cross-check for AMFlow-only masters**: new `generate_script(stage="pysecdec_aux")` and `compare_pysecdec_aux` tool (19 tools). A gate (`pysecdec_aux.py`) selects only masters explicitly declared AMFlow-only (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) that have AMFlow coefficients and no analytic result; everything else is disabled and no file is written. A standalone Python driver (`templates/pysecdec_aux.py.j2`) evaluates them with pySecDec in the FeynALL/AMFlow convention, and verdicts (`consistent`/`inconclusive`/`inconsistent`) use pySecDec's error estimate. The check never certifies PASS; `inconsistent` blocks PASS in `export_report`, which now reports `auxiliary_status`. Linear propagators, cuts, and non-`+i0` prescriptions are refused. AMFlow output now records `kin_point`. Installed via `setup_deps.sh --with-pysecdec` (GPL-3.0, external); `env_doctor` reports optional `tools.pysecdec`; runners use the pySecDec interpreter (`tools.pysecdec_python` / `FEYNALL_PYSECDEC_PYTHON`) (`tests/test_pysecdec_aux.py`).
+- **Optional pySecDec Auxiliary Cross-Check for AMFlow-Only Masters (PR #18)**:
+  - Added `generate_script(stage="pysecdec_aux")` and the `compare_pysecdec_aux` MCP tool (19 tools total). A strict opt-in gate (`pysecdec_aux.py`) selects only masters explicitly declared AMFlow-only (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) that have AMFlow coefficients and no analytic result; all other masters remain disabled and write no files.
+  - Added standalone Python driver `templates/pysecdec_aux.py.j2` (matching FeynALL/AMFlow conventions, supporting scale-1 families, restricted `parse_expr`, macOS Homebrew `gmake` / GNU Make >= 4 auto-detection, and `DistevalLibrary` worker cleanup), component-wise Re/Im tolerance comparison with truncation-order cap and SHA-256 provenance checks, `export_report` `auxiliary_status` (`inconsistent` blocks `PASS`, never certifies `PASS`), `setup_deps.sh --with-pysecdec` (external GPL-3.0 venv), optional `env_doctor` `tools.pysecdec`, and `tests/test_pysecdec_aux.py`.
+- **Schema-Driven Generic Stage 3–6 Pipeline (Issue #10)**:
+  - Extended `schemas.py`, `templates.py`, `server.py`, and `pipeline-contracts.md` with universal contracts (`ProcessSpec`, `AmplitudeExtractionResult`, `FamilyExtractionResult`, `IBPReductionResult`, `MasterEvaluationResult`, `AssemblyResult`) and two new generic templates: `feyncalc_auto_family.wl.j2` (auto-extracts propagators, `SFAD`/`GLI` families, and independent scalar products directly from `FCFAConvert` with round-trip verification and Alexey Pak deduplication — zero hardcoded propagators) and `blade_run.wl.j2` (generic Blade IBP reducer emitting `ibp_result.json`).
+  - Added the universal JSON-spec orchestrator [`plugins/feynall/skills/feynall-run/scripts/pipeline.py`](plugins/feynall/skills/feynall-run/scripts/pipeline.py) and five process specs (`phi4_selfenergy.json`, `mass.json`, `higgs.json`, `vector.json`, `magnetic.json`), verified live end-to-end on the brand-new 2-loop $\phi^4$ zero-momentum self-energy $\Sigma(p=0)$ (2 auto-discovered families, Blade IBP, SubTropica `v2.0.0` `HyperFLINT` $\parallel$ AMFlow `2.0` C++ `desolver` matching to 26.14–50.0 digits, exact UV poles + Davydychev–Tausk Clausen $\mathrm{Cl}_2(\pi/3)$ finite part to >25 digits, 14/14 checks PASS) plus all four classic 2-loop live regression cases (`tests/test_generic_pipeline.py`).
+- **Single-Source Bundled Engine Sync & CI Drift Guard (Issue #11)**:
+  - Consolidated `Guns160/SubTropica` (`feynall`, tag `feynall-v2.0.0-r2`) and `Guns160/AMFlow` (`feynall`, tag `feynall-v2.0-r2`) onto minimal-diff single-source integration branches (`HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m`, and `FiniteFlow+LiteRed/sup.m` byte-identical to upstream).
+  - Added [`scripts/sync_engines.py`](scripts/sync_engines.py) (`--sync`, `--check`, `--verify-git`) to deterministically sync MIT source files and SHA-256 manifests (`PATCH_VERSION.json`) from pinned fork tags and enforce zero drift in CI (`.github/workflows/validate.yml`) and `tests/test_sync_engines.py`.
+- **Real `macos-26` Apple Silicon Hardware CI Workflow (`.github/workflows/macos-arm64-verify.yml`)**:
+  - Verifies `HyperFLINT v2.0.0` LibraryLink + Mach-O symbol gates + 74/74 CTests + multi-facet in-process reload harness (Issue #7) and full `scripts/setup_deps.sh --profile full --yes` + `mpsolve` + AMFlow C++ `desolver` + `polymake 4.15` + `pytest` on real `macos-26` arm64 hardware (Issues #1 & #12).
+
+### Changed
+- **Automatic Default Discovery of Locally Built Native Engines (`upstream_forks.py`, `pipeline.py`, `masters.py`)**:
+  - `resolve_engine_paths()` now auto-discovers locally installed `~/.feynall/engines/{subtropica,amflow}/feynall-fast` (or `$FEYNALL_ENGINES_ROOT`) with zero extra configuration, automatically activating `HyperFLINT` and AMFlow `2.0` C++ `desolver` whenever compiled locally while falling back transparently to the bundled source-only MIT runtimes (`plugins/feynall/engines/`) otherwise.
+- **Apple Silicon `HyperFLINT v2.0.0+` Default Enablement (`subtropica_eval.wl.j2`)**:
+  - Enabled `HyperFLINT` by default on `MacOSX-ARM64` for `SubTropica v2.0.0+` following the real `macos-26` LibraryLink fix and verification (Issue #7), retaining automatic `HyperIntica` LR isolation only for legacy `v1.2.x` checkouts.
+  - Added `"FindRoots" -> Automatic`, `HyperIntica`GetAlgebraicBackSubRules[]`, and `Hlog[1, {0, a_}] :> -PolyLog[2, 1/a]` conversion in `subtropica_eval.wl.j2` for algebraic-root 2-loop integrals (such as equal-mass vacuum sunset).
+- **Documentation & Attribution Updates**:
+  - Updated blind-reproduction model identifiers in [`README.md`](README.md) to `gemini-helium`, aligned fork branch references to `feynall`, and updated macOS 26 arm64 & generic pipeline documentation.
+
+### Fixed
+- **Apple Silicon `HyperFLINT v2.0.0` LibraryLink OpenMP Symbol Leak & Gate Script Bug (Issue #7, `Guns160/SubTropica@feynall-v2.0.0-r2`)**:
+  - Guarded `#pragma omp for schedule(dynamic, 1)` in `HyperFLINT/src/integrator/integration_step.cpp` (`check_divergences_pass`) with `#ifdef HF_OMP_FULL_SCHEDULES` so `libhyperflint_librarylink.dylib` never leaks `___kmpc_dispatch_deinit` (absent from Wolfram's `libiomp5.dylib`), and fixed the subshell exit-code bug in `build_librarylink_dylib.sh`. Verified 74/74 CTests + 3/3 Mach-O gates + multi-facet in-process LibraryLink stress harness on real `macos-26` arm64 CI.
+- **AMFlow 2.0 `DirectCPPBatch` Multi-Region Boundary & Negative-Shift Bug (`Guns160/AMFlow@feynall-v2.0-r2`)**:
+  - Fixed `AMFSystemSolutionDirectCPP` in `AMFlow.m` to compute exact symbolic maximum exponents per mod-$\mathbb{Z}$ congruence class across all masters and active boundary regions (preventing negative-order out-of-bounds writes into `bb[k + order * olen]` in C++ `desolver`), match shifts per-master, and sum duplicate-order coefficients across boundary regions (matching `DESolver.m` `ConvertBCS`/`UnionBCS`), plus defensive summation in `diffeq_solver/src/io.cpp` (`parse_bexp`) and bounds checking in `diffeq_solver/src/mpsolver.cpp`.
+- **macOS 26/27 & Apple Clang 21 Native Dependency Builders (Issues #1 & #12)**:
+  - Hardened `scripts/setup_deps.sh` (`build_mpsolve_macos`) for Apple Clang 21 C23 (`-std=gnu11`) and libc++ 21 `<cmath>` (`include/mps/types.h` `#if !defined(__cplusplus)` guard + `-std=c++14`), plus fault-tolerant Homebrew installation with component status summary.
+  - Fixed `scripts/build_polymake_macos.sh` for GitHub `V4.15.tar.gz` extraction (`--strip-components=1`), auto-selecting macOS `/usr/bin/perl` (5.34) over Homebrew Perl 5.44 (with standalone `cpanmin.us` fallback), and removing `--without-polydb` which triggered polymake 4.15 ninja `RECONFIGURE` errors.
+- **Supervisor Hardening Test Flake (`tests/test_supervisor_hardening.py`)**:
+  - Replaced low mocked PIDs (`1000..1003`) with non-colliding high PIDs (`99900900..99901004`) to prevent accidental collisions with live container PIDs on CI runners.
 
 ---
 

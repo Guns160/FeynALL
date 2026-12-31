@@ -36,11 +36,11 @@ BUILD_POLYMAKE=0
 CHANNEL="feynall-fast"  # feynall-fast | upstream
 
 SUBTROPICA_REPO_FAST="https://github.com/Guns160/SubTropica.git"
-SUBTROPICA_BRANCH_FAST="feat/feynall-10x-accel"
+SUBTROPICA_BRANCH_FAST="feynall"
 SUBTROPICA_REPO_UPSTREAM="https://github.com/SubTropica/SubTropica.git"
 
 AMFLOW_REPO_FAST="https://github.com/Guns160/AMFlow.git"
-AMFLOW_BRANCH_FAST="feat/feynall-10x-accel"
+AMFLOW_BRANCH_FAST="feynall"
 AMFLOW_REPO_UPSTREAM="https://gitlab.com/multiloop-pku/amflow.git"
 
 MPSOLVE_REPO="https://github.com/robol/MPSolve.git"
@@ -782,12 +782,30 @@ build_mpsolve_macos() {
         autoreconf -fi || exit 1
       fi
     fi
-    # MPSolve configure.ac honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
+    # MPSolve 3.2.1 include/mps/types.h defines C fallback macros for isnan/isinf
+    # when not defined as macros; under C++ / libc++ 21 <cmath>, std::isinf gets
+    # macro-expanded and fails to compile. Guard those C fallback macros for C++.
+    python3 - "${mp_src}/include/mps/types.h" <<'PYEOF'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+old_isnan = "#ifndef isnan\n"
+old_isinf = "#ifndef isinf\n"
+if "#if !defined(__cplusplus) && !defined(isnan)" not in text:
+    text = text.replace(old_isnan, "#if !defined(__cplusplus) && !defined(isnan)\n", 1)
+    text = text.replace(old_isinf, "#if !defined(__cplusplus) && !defined(isinf)\n", 1)
+    p.write_text(text, encoding="utf-8")
+PYEOF
+    # MPSolve 3.2.1 defines `enum { false = 0, true = 1 } mps_boolean;` in include/mps/types.h,
+    # which fails under Apple Clang 21 / C23 where `false`/`true` are keywords unless -std=gnu11 is set.
+    # configure.ac also honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
+    CFLAGS="-std=gnu11 -O2 -Wno-implicit-function-declaration -Wno-incompatible-function-pointer-types" \
+    CXXFLAGS="-std=c++14 -O2" \
     CPPFLAGS="-I${BREW_PREFIX}/include" \
     LDFLAGS="-L${BREW_PREFIX}/lib" \
     GMP_CFLAGS="-I${BREW_PREFIX}/include" \
     GMP_LDFLAGS="-L${BREW_PREFIX}/lib" \
-    ./configure --prefix="${HOME}/.local" --disable-matlab --disable-octave --disable-examples --disable-ui || exit 1
+    ./configure --prefix="${HOME}/.local" --disable-examples --disable-ui --disable-documentation || exit 1
     make -j "${NCPU}" || exit 1
     make install || exit 1
   ) || return 1

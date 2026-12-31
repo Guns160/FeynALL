@@ -15,5 +15,21 @@
     "mzv.wl",
     "PolynomialQuotientFF.wl",
     "Kernel/init.m"
-  ]
+  ],
+  "upstream_project": "https://github.com/SubTropica/SubTropica",
+  "upstream_commit": "994cee43d52f56bed916014dcb54d768bd7833aa",
+  "fork_repo": "https://github.com/Guns160/SubTropica.git",
+  "fork_branch": "feynall",
+  "fork_tag": "feynall-v2.0.0-r2",
+  "fork_commit": "ae787d94f3085b78122cd4c216f6935a1a1bdc7a",
+  "sync_tool": "scripts/sync_engines.py",
+  "file_sha256": {
+    "HyperIntica.wl": "2faa887ae204d2456e3f3bb014c5f968f50ab1a8a57b3da1ac4d1197997d7268",
+    "Kernel/init.m": "b99b50a61804e71adf84eeb48874db84946fb124c9ad060d71ac85e55dcd1a2e",
+    "LICENSE": "3cae062879c50c80ccdffb076692b5a903c9670834ab793de44166ac9228a2ed",
+    "LICENSE-DATA": "6f26ef3b1fe55ae704d35fb5bb953edc6b9e592a5c3e905b4e7b6186d297692d",
+    "PolynomialQuotientFF.wl": "44562a6f3970ae1318c20a3d1b4874affb8ae2e04111b97a4e8476fd1d19b3e6",
+    "SubTropica.wl": "9403636f8549bed886cd772e1405e980e44b3b8832cc9f66f693803d7638f399",
+    "mzv.wl": "4b31ef2ed47f0a1c042edad7e31afc8a7a5c4eb085f163a299cbf8387a1a7913"
+  }
 }

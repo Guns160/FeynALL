@@ -81,7 +81,7 @@ If[LIBPInvariants[topo]=!={},
 LIBPDerivatives[topo]=LIBPGetDerivatives[topo];
 Table[LIBPDenomsDeriv[topo,sss]=(Collect[LIBPDerivivative[topo,#,sss,LIBPDerivatives[topo]]/.LIBPSpsToJ[topo],_j,Together]&/@(#[[2]]&/@LIBPDenoms[topo]));,{sss,First/@LIBPInvariants[topo]}];
 ];
-LIBPDenomsDeriv[topo,s_]:=LIBPDenomsDeriv[topo,s]=Collect[D[#,s]/.LIBPSpsToJ[topo],_j,Together]&/@Values[LIBPDenoms[topo]];
+LIBPDenomsDeriv[topo,s_]:=LIBPDenomsDeriv[topo,s]=Collect[D[#,s]/.LIBPSpsToJ[topo],_j,Together]&/@Values[LIBPDenoms[topo]]; 
 ];
 
 

@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "process_id": "phi4_selfenergy",
+  "title": "Real Scalar phi^4 1-Loop and 2-Loop 1PI Mass Shift Sigma(p^2 = 0) at m = 1",
+  "model_name": "Phi4Scalar",
+  "lagrangian_symbol": "LTotal",
+  "source_fr_text": "M$ModelName = \"Phi4Scalar\";\nM$Parameters = {lam == {ParameterType -> External, ComplexParameter -> False, Value -> 1, BlockName -> PAR, OrderBlock -> 1}};\nM$ClassesDescription = {S[1] == {ClassName -> phi, SelfConjugate -> True, Mass -> {m, 1}, Width -> 0, PropagatorLabel -> \"phi\", PropagatorType -> ScalarDash, PropagatorArrow -> None}};\nLTotal := del[phi, mu] del[phi, mu]/2 - m^2 phi^2/2 - lam phi^4/24;\n",
+  "loop_orders": [1, 2],
+  "process": {
+    "incoming": ["S[1]"],
+    "outgoing": ["S[1]"]
+  },
+  "exclude_topologies": ["Reducible"],
+  "exclude_particles": [],
+  "prefactor_option": 1,
+  "conventions": {
+    "metric": "+---",
+    "dimension": "4 - 2*eps",
+    "eps_symbol": "eps",
+    "loop_measure_target": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L",
+    "propagator_sign": "q^2 - m^2 + I*0",
+    "qft_prefactor_policy": "strip_and_record"
+  },
+  "stage3": {
+    "incoming_momenta": ["p"],
+    "outgoing_momenta": ["p"],
+    "external_momenta": [],
+    "conservation": [],
+    "kinematics_wl": [],
+    "mass_dimensions": {},
+    "projector_wl": "expr /. {Global`m -> 1, Global`p -> 0}",
+    "fa_rules_wl": ["Global`m -> 1"],
+    "auto_complete_isps": true,
+    "pak_dedup": true,
+    "family_prefix": "phi4"
+  },
+  "masters_policy": {
+    "ibp_backend": "Blade",
+    "target_max_eps_order": 0,
+    "precision_digits": 20,
+    "numeric_point": {},
+    "threads": 1,
+    "require_dual_backend": true,
+    "subtraction": "Automatic"
+  },
+  "assembly": {
+    "wl_checks": {
+      "L1_analytic_matches_numeric_20d": "Module[{a, n, diff}, a = ToExpression[asmMap[\"phi4L1\"][\"assembled_amplitude_wl\"], InputForm] /. Global`lam -> 1; n = ToExpression[asmMap[\"phi4L1\"][\"numeric_amplitude_wl\"], InputForm] /. Global`lam -> 1; diff = Max[Abs[N[Table[SeriesCoefficient[a - n, {Global`eps, 0, o}], {o, -1, 0}], 40]]]; diff < 10^-20]",
+      "L2_analytic_matches_numeric_20d": "Module[{a, n, diff}, a = ToExpression[asmMap[\"phi4L2\"][\"assembled_amplitude_wl\"], InputForm] /. Global`lam -> 1; n = ToExpression[asmMap[\"phi4L2\"][\"numeric_amplitude_wl\"], InputForm] /. Global`lam -> 1; diff = Max[Abs[N[Table[SeriesCoefficient[a - n, {Global`eps, 0, o}], {o, -2, 0}], 40]]]; diff < 10^-20]",
+      "L1_tadpole_exact_pole_and_finite": "Module[{a, cM1, c0}, a = ToExpression[asmMap[\"phi4L1\"][\"assembled_amplitude_wl\"], InputForm] /. Global`lam -> 1; cM1 = Simplify[SeriesCoefficient[a, {Global`eps, 0, -1}]]; c0 = Simplify[SeriesCoefficient[a, {Global`eps, 0, 0}]]; Abs[cM1] === 1/2 && Simplify[c0/cM1] === 1]",
+      "L2_uv_poles_and_davydychev_tausk_finite": "Module[{a, cM2, cM1, c0, s2, ref0}, a = ToExpression[asmMap[\"phi4L2\"][\"assembled_amplitude_wl\"], InputForm] /. Global`lam -> 1; cM2 = Simplify[SeriesCoefficient[a, {Global`eps, 0, -2}]]; cM1 = Simplify[SeriesCoefficient[a, {Global`eps, 0, -1}]]; c0 = SeriesCoefficient[a, {Global`eps, 0, 0}]; s2 = 4/(9*Sqrt[3])*Im[PolyLog[2, Exp[I*Pi/3]]]; ref0 = I*(2 + Pi^2/12 - 9/4*s2); Simplify[cM2] === I/2 && Simplify[cM1] === I && Abs[N[c0 - ref0, 35]] < 10^-25]"
+    },
+    "wl_values": {
+      "L1_series": "ToExpression[asmMap[\"phi4L1\"][\"assembled_amplitude_wl\"], InputForm]",
+      "L2_series": "ToExpression[asmMap[\"phi4L2\"][\"assembled_amplitude_wl\"], InputForm]"
+    }
+  }
+}
