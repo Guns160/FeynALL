@@ -7,5 +7,26 @@
   "solver_binary": "diffeq_solver/desolver",
   "default_solver": "MMA",
   "binary_policy": "not distributed; optional local build only",
-  "ibp_policy": "interfaces only; Blade, FIRE, FiniteFlow+LiteRed, or Kira are external"
+  "ibp_policy": "interfaces only; Blade, FIRE, FiniteFlow+LiteRed, or Kira are external",
+  "upstream_commit": "e3f29c9e247bbe1e6ca2566f2d8485f0d30dc8a3",
+  "fork_repo": "https://github.com/Guns160/AMFlow.git",
+  "fork_branch": "feynall",
+  "fork_tag": "feynall-v2.0-r1",
+  "fork_commit": "3080c761b4bbc331c36983bd4503585cfc6b3c04",
+  "sync_tool": "scripts/sync_engines.py",
+  "file_sha256": {
+    "AMFlow.m": "6b764fb67f2107f4303f5264554374bb1345ee354053293173d90055de71e1c0",
+    "LICENSE.md": "1b49fd5cc024c607f31cb4b9472baabf7915befeb7dffeef56673a9ef12384ba",
+    "README-upstream.md": "f3bea7bc4765bb1c4c4965e2e5474802af0dda2d4862a9a26f01f2152afd820d",
+    "diffeq_solver/DESolver.m": "fab36ca281e3fbce2f3eb75c4a86775ec83905594e12051472eaa39bb00a0df3",
+    "ibp_interface/Blade/install.m": "2fddf6a9a8a69da5540ce9e52ad208a14ee7b3188f29147c0b7f2fbb828b73b9",
+    "ibp_interface/Blade/interface.m": "862ed77e8ef496957dc9a67db42d486bd7de579548716f18171e8b44b0a640f5",
+    "ibp_interface/FIRE+LiteRed/install.m": "e64c6f71788ac90858e7775b88d647fd986e101b4a820e76bade0634b6e400f7",
+    "ibp_interface/FIRE+LiteRed/interface.m": "30d62428e820f0a694452e0e761c6d6ce34606981f5a688b4f6519a014ef60bc",
+    "ibp_interface/FiniteFlow+LiteRed/install.m": "c1ad301229f0d590a38a6d2795058939781efdbdddfa59d46b97be0d32c49866",
+    "ibp_interface/FiniteFlow+LiteRed/interface.m": "9a89695680775413df73aa982fd150545425f747b8f89ee9c7a3170b738dea35",
+    "ibp_interface/FiniteFlow+LiteRed/sup.m": "33a9f26e9881b3d0884e8898064014eadfe3c2ab38e3397972d3f4290e298988",
+    "ibp_interface/Kira/install.m": "e82ff658db3077846e902191bcf9004c09b740361817d13c9436afb417d8c87e",
+    "ibp_interface/Kira/interface.m": "75101412ede8775d7718f5b978b2cabddd950e6a76da1a394c3cc273dac98574"
+  }
 }

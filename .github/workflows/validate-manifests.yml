@@ -29,5 +29,8 @@ jobs:
       - name: Run offline published-paper benchmarks
         run: uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
 
+      - name: Verify single-source engine bundle integrity
+        run: python3 scripts/sync_engines.py --check
+
       - name: Verify Antigravity/Codex/Claude format exporter
         run: python3 scripts/export_plugin.py --target all --out /tmp/feynall-dist --verify --zip

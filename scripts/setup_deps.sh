@@ -33,11 +33,11 @@ BUILD_POLYMAKE=0
 CHANNEL="feynall-fast"  # feynall-fast | upstream
 
 SUBTROPICA_REPO_FAST="https://github.com/Guns160/SubTropica.git"
-SUBTROPICA_BRANCH_FAST="feat/feynall-10x-accel"
+SUBTROPICA_BRANCH_FAST="feynall"
 SUBTROPICA_REPO_UPSTREAM="https://github.com/SubTropica/SubTropica.git"
 
 AMFLOW_REPO_FAST="https://github.com/Guns160/AMFlow.git"
-AMFLOW_BRANCH_FAST="feat/feynall-10x-accel"
+AMFLOW_BRANCH_FAST="feynall"
 AMFLOW_REPO_UPSTREAM="https://gitlab.com/multiloop-pku/amflow.git"
 
 MPSOLVE_REPO="https://github.com/robol/MPSolve.git"

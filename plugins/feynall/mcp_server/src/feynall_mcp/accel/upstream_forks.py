@@ -42,7 +42,7 @@ FORK_REGISTRY: dict[str, dict[str, dict[str, Any]]] = {
         },
         "feynall-fast": {
             "repo_url": "https://github.com/Guns160/SubTropica.git",
-            "branch": "feat/feynall-10x-accel",
+            "branch": "feynall",
             "code_license": "MIT",
             "data_license": "CC BY-NC-SA 4.0 (No ML) — preserved verbatim from upstream",
             "expected_license_files": ["LICENSE", "LICENSE-DATA"],
@@ -60,7 +60,7 @@ FORK_REGISTRY: dict[str, dict[str, dict[str, Any]]] = {
         },
         "feynall-fast": {
             "repo_url": "https://github.com/Guns160/AMFlow.git",
-            "branch": "feat/feynall-10x-accel",
+            "branch": "feynall",
             "code_license": "MIT",
             "data_license": None,
             "expected_license_files": ["LICENSE.md"],

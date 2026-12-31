@@ -288,7 +288,7 @@ MomDerivative[expr_,mm[q_][mu_],dim_,gmetric_,finalcontraction_]:=
  ((D[expr /. {mm[q][nu_] :> IndexedMomentum[mm[q], nu]},mm[q]]/.
 	{Derivative[1, 0][mp][a_, b_] :> b[mu],
 	 Derivative[0, 1][mp][a_, b_] :> a[mu],
-     Derivative[1, 0][IndexedMomentum][mm[q], mu] :> dim,
+     Derivative[1, 0][IndexedMomentum][mm[q], mu] :> dim,  
      Derivative[1, 0][IndexedMomentum][mm[q], nu_] :> gmetric[mu,nu]}) /.
     {IndexedMomentum[mm[q],nu_] :> mm[q][nu]} ) // finalcontraction
 MomDerivative[expr_,mm[q_][mu_]]:=MomDerivative[expr,mm[q][mu],MetricD,gD,LContract];
@@ -331,7 +331,7 @@ LIBPGetDerivatives[topo_]:=Module[
   pij = Flatten[Table[mmp[pi[[i]],pi[[j]]],{i,Length[pi]},{j,i,Length[pi]}]];
   inveqs = Table[LIBPDerivV[xk]-Sum[D[ppij/.ids,xk] LIBPDerivV[ppij],{ppij,pij}],{xk,invl}];
   vars=Join[LIBPDerivV/@pij,Flatten[Table[mmp[LIBPDerivV[pp],qq],{pp,pi},{qq,pi}]]];
-
+  
   mat = CoefficientArrays[(#==0)&/@Join[inveqs,eqs], Join[LIBPDerivV/@invl,vars]][[2]]//Normal;
   mat = RowReduce[mat]//Factor;
   mat = Select[mat, FirstPosition[#,1][[1]] <= Length[invl]&];
@@ -350,7 +350,7 @@ If[LIBPInvariants[topo]=!={},
 LIBPDerivatives[topo]=LIBPGetDerivatives[topo];
 Table[LIBPDenomsDeriv[topo,sss]=(Collect[LIBPDerivivative[topo,#,sss,LIBPDerivatives[topo]]/.LIBPSpsToJ[topo],_?(Head[#]===Symbol["j"]&),Together]&/@(#[[2]]&/@LIBPDenoms[topo]));,{sss,First/@LIBPInvariants[topo]}];
 ];
-LIBPDenomsDeriv[topo,s_]:=LIBPDenomsDeriv[topo,s]=Collect[D[#,s]/.LIBPSpsToJ[topo],_?(Head[#]===Symbol["j"]&),Together]&/@Values[LIBPDenoms[topo]];
+LIBPDenomsDeriv[topo,s_]:=LIBPDenomsDeriv[topo,s]=Collect[D[#,s]/.LIBPSpsToJ[topo],_?(Head[#]===Symbol["j"]&),Together]&/@Values[LIBPDenoms[topo]]; 
 ];
 
 
