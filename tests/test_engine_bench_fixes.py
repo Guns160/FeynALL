@@ -419,7 +419,7 @@ def test_l1_live_fixed_point_numbers_ginsh_fallback_zero_and_cleanup(tmp_path: P
 
     source = RUN_SUBTROPICA_WL.read_text(encoding="utf-8")
     wl_string_line = next(line for line in source.splitlines() if line.startswith("wlString["))
-    fp_start = source.index("fixedPointNumbers[values_, e_] := Module[")
+    fp_start = source.index("realPeriodWordQ[w_] :=")
     fp_end = source.index("\nfixedPointPoles[")
     fp_def = source[fp_start:fp_end]
 
