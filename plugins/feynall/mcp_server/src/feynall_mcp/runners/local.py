@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -27,6 +28,13 @@ from feynall_mcp.encoding import (
     sha256_dir_manifest,
     validate_identifier,
 )
+from feynall_mcp.procs import (
+    collect_descendants,
+    detect_license_exhaustion,
+    filter_safe_path_env,
+    free_disk_gb,
+    snapshot_process_table,
+)
 from feynall_mcp.runners.base import (
     ExecutionRunner,
     FetchResult,
@@ -36,27 +44,104 @@ from feynall_mcp.runners.base import (
     parse_tool_progress,
 )
 
-# Tiny cross-OS Python supervisor script written inside staged_dir to guarantee atomic status.json
-_SUPERVISOR_PY = '''"""FeynALL detached local job supervisor."""
-import json, os, platform, signal, subprocess, sys, time
+# Self-contained stdlib-only supervisor script written inside staged_dir and launched with `python -I`.
+_SUPERVISOR_PY = '''"""FeynALL detached local job supervisor (stdlib-only, isolated mode)."""
+import ctypes, hashlib, hmac, json, os, platform, shutil, signal, subprocess, sys, time
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
-cfg = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+if len(sys.argv) < 3:
+    sys.stderr.write("Usage: supervisor.py <config_json> <config_sha256>\\n")
+    sys.exit(2)
+
+cfg_path = Path(sys.argv[1])
+expected_sha = sys.argv[2].strip().lower()
+try:
+    raw_cfg = cfg_path.read_bytes()
+except OSError as exc:
+    sys.stderr.write(f"Failed to read supervisor config: {exc}\\n")
+    sys.exit(2)
+
+actual_sha = hashlib.sha256(raw_cfg).hexdigest()
+if not expected_sha or not hmac.compare_digest(actual_sha, expected_sha):
+    sys.stderr.write("Refusing tampered supervisor config: SHA-256 mismatch\\n")
+    sys.exit(2)
+
+cfg = json.loads(raw_cfg.decode("utf-8"))
 status_path = Path(cfg["status_file"])
 stdout_path = Path(cfg["stdout_log"])
 stderr_path = Path(cfg["stderr_log"])
 stdout_path.parent.mkdir(parents=True, exist_ok=True)
-is_windows = platform.system().lower() == "windows"
+sys_name = platform.system().lower()
+is_windows = sys_name == "windows"
 sup_pid = os.getpid()
 sup_pgid = None if is_windows else os.getpgrp()
+excluded_pgids = {0, 1} if sup_pgid is None else {0, 1, sup_pgid}
+
+_LICENSE_MARKERS = (
+    "license error",
+    "license-related problem",
+    "is not activated",
+    "no valid password",
+    "exceeded the number of",
+    "could not be started",
+)
+
+
+class _RUsageInfoV0(ctypes.Structure):
+    _fields_ = [
+        ("ri_uuid", ctypes.c_uint8 * 16),
+        ("ri_user_time", ctypes.c_uint64),
+        ("ri_system_time", ctypes.c_uint64),
+        ("ri_pkg_idle_wkups", ctypes.c_uint64),
+        ("ri_interrupt_wkups", ctypes.c_uint64),
+        ("ri_pageins", ctypes.c_uint64),
+        ("ri_wired_size", ctypes.c_uint64),
+        ("ri_resident_size", ctypes.c_uint64),
+        ("ri_phys_footprint", ctypes.c_uint64),
+        ("ri_proc_start_abstime", ctypes.c_uint64),
+        ("ri_proc_exit_abstime", ctypes.c_uint64),
+    ]
+
+
+_darwin_libproc = None
+_darwin_libproc_loaded = False
+
+
+def _get_darwin_libproc():
+    global _darwin_libproc, _darwin_libproc_loaded
+    if _darwin_libproc_loaded:
+        return _darwin_libproc
+    _darwin_libproc_loaded = True
+    try:
+        lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+        lib.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+        lib.proc_pid_rusage.restype = ctypes.c_int
+        _darwin_libproc = lib
+    except OSError:
+        _darwin_libproc = None
+    return _darwin_libproc
+
 
 active_proc = None
 active_pgid = None
+active_known_pids = set()
+active_known_pgids = set()
+overall_peak_kb = 0
 cancelled = False
 
 
-def write_status(state, exit_code=None, pid=None, pgid=None):
+def write_status(
+    state,
+    exit_code=None,
+    pid=None,
+    pgid=None,
+    failure_reason=None,
+    memory_mb=None,
+    error_summary=None,
+    tag="",
+):
     payload = {
         "job_id": cfg["job_id"],
         "state": state,
@@ -67,14 +152,18 @@ def write_status(state, exit_code=None, pid=None, pgid=None):
         "started_at": cfg["started_at"],
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "exit_code": exit_code,
+        "failure_reason": failure_reason,
+        "memory_mb": memory_mb,
     }
-    tmp = status_path.with_name(f"{status_path.name}.{sup_pid}.tmp")
+    if error_summary:
+        payload["error_summary"] = error_summary
+    tmp = status_path.with_name(f"{status_path.name}.{sup_pid}.{tag}tmp")
     tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     tmp.replace(status_path)
 
 
 def _pgid_alive(pgid):
-    if is_windows or not pgid or pgid <= 0:
+    if is_windows or not pgid or pgid <= 1 or pgid in excluded_pgids:
         return False
     try:
         os.killpg(pgid, 0)
@@ -87,7 +176,197 @@ def _pgid_alive(pgid):
         return False
 
 
-def _terminate_child_tree(proc, pgid, grace_sec=0.5):
+def _pid_alive(pid):
+    if not pid or pid <= 1:
+        return False
+    if not is_windows:
+        stat_path = Path(f"/proc/{pid}/stat")
+        if stat_path.exists():
+            try:
+                raw = stat_path.read_text(encoding="utf-8", errors="ignore")
+                rparen = raw.rfind(")")
+                if rparen != -1:
+                    fields = raw[rparen + 2 :].split()
+                    if fields and fields[0] == "Z":
+                        return False
+            except OSError:
+                pass
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _snapshot_process_table():
+    if is_windows:
+        return {}
+    ps_env = dict(os.environ)
+    ps_env["LC_ALL"] = "C"
+    try:
+        proc = subprocess.run(
+            ["ps", "-e", "-o", "pid=,ppid=,pgid=,rss=,lstart=,comm="],
+            env=ps_env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    table = {}
+    for raw_line in proc.stdout.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.split(None, 9)
+        if len(parts) < 9:
+            continue
+        try:
+            pid = int(parts[0])
+            ppid = int(parts[1])
+            pgid = int(parts[2])
+            rss_kb = max(0, int(parts[3]))
+        except ValueError:
+            continue
+        table[pid] = (ppid, pgid, rss_kb)
+    return table
+
+
+def _collect_descendants(table, roots):
+    children = {}
+    members = {}
+    for pid, (ppid, pgid, _rss) in table.items():
+        if pid <= 1:
+            continue
+        children.setdefault(ppid, []).append(pid)
+        if pgid > 1 and pgid not in excluded_pgids:
+            members.setdefault(pgid, []).append(pid)
+
+    queue = deque()
+    queued = set()
+    result = set()
+    expanded_pgids = set()
+    for r in roots:
+        if isinstance(r, int) and r > 1 and r not in queued:
+            queued.add(r)
+            queue.append(r)
+
+    while queue:
+        pid = queue.popleft()
+        entry = table.get(pid)
+        if entry is not None and entry[1] not in excluded_pgids:
+            result.add(pid)
+            pgid = entry[1]
+            if pgid > 1 and pgid not in expanded_pgids:
+                expanded_pgids.add(pgid)
+                for mpid in members.get(pgid, ()):
+                    if mpid > 1 and mpid not in queued:
+                        queued.add(mpid)
+                        queue.append(mpid)
+        for cpid in children.get(pid, ()):
+            if cpid > 1 and cpid not in queued:
+                queued.add(cpid)
+                queue.append(cpid)
+    return result
+
+
+def _process_footprint_kb(pid, fallback_rss_kb=0):
+    safe_fb = max(0, int(fallback_rss_kb))
+    if pid <= 0:
+        return safe_fb
+    if sys_name == "linux":
+        try:
+            text = Path(f"/proc/{pid}/status").read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return safe_fb
+        vm_rss = 0
+        vm_swap = 0
+        saw_rss = False
+        for line in text.splitlines():
+            if line.startswith("VmRSS:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    try:
+                        vm_rss = max(0, int(parts[1]))
+                        saw_rss = True
+                    except ValueError:
+                        pass
+            elif line.startswith("VmSwap:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    try:
+                        vm_swap = max(0, int(parts[1]))
+                    except ValueError:
+                        pass
+        return (vm_rss + vm_swap) if saw_rss else safe_fb
+    if sys_name == "darwin":
+        lib = _get_darwin_libproc()
+        if lib is not None:
+            info = _RUsageInfoV0()
+            try:
+                ret = lib.proc_pid_rusage(ctypes.c_int(pid), 0, ctypes.byref(info))
+                if ret == 0 and info.ri_phys_footprint > 0:
+                    return int(info.ri_phys_footprint // 1024)
+            except (OSError, TypeError, ValueError):
+                pass
+    return safe_fb
+
+
+def _free_disk_gb(path_str):
+    target = Path(path_str).expanduser()
+    while not target.exists():
+        parent = target.parent
+        if parent == target:
+            break
+        target = parent
+    return float(shutil.disk_usage(target).free) / (1024.0 ** 3)
+
+
+def _read_tail_text(path, max_bytes=8192):
+    try:
+        if not path.exists():
+            return ""
+        with path.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - max_bytes), os.SEEK_SET)
+            return fh.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _detect_license_exhaustion(text):
+    low = (text or "").lower()
+    return any(m in low for m in _LICENSE_MARKERS)
+
+
+def _expand_targets(known_pgids, known_pids, roots):
+    table = _snapshot_process_table()
+    desc = _collect_descendants(table, roots)
+    for pid in desc:
+        if pid > 1 and pid != sup_pid:
+            known_pids.add(pid)
+            entry = table.get(pid)
+            if entry is not None and entry[1] > 1 and entry[1] not in excluded_pgids:
+                known_pgids.add(entry[1])
+    safe_pgids = sorted(g for g in known_pgids if g > 1 and g not in excluded_pgids)
+    safe_pids = sorted(
+        p for p in known_pids
+        if p > 1 and p != sup_pid and (p not in table or table[p][1] not in excluded_pgids)
+    )
+    return safe_pgids, safe_pids
+
+
+def _terminate_tree(proc, known_pgids, known_pids, grace_sec=0.5):
     if is_windows:
         if proc is not None and proc.poll() is None:
             try:
@@ -104,17 +383,22 @@ def _terminate_child_tree(proc, pgid, grace_sec=0.5):
                     pass
         return
 
-    safe_pgid = pgid if (pgid and pgid > 0 and pgid != sup_pgid) else None
-    if safe_pgid is not None:
+    roots = set(known_pids)
+    if proc is not None and proc.pid > 1:
+        roots.add(proc.pid)
+    safe_pgids, safe_pids = _expand_targets(known_pgids, known_pids, roots)
+
+    for g in safe_pgids:
         try:
-            os.killpg(safe_pgid, signal.SIGTERM)
+            os.killpg(g, signal.SIGTERM)
         except OSError:
             pass
-    elif proc is not None and proc.poll() is None:
-        try:
-            proc.terminate()
-        except OSError:
-            pass
+    for p in safe_pids:
+        if _pid_alive(p):
+            try:
+                os.kill(p, signal.SIGTERM)
+            except OSError:
+                pass
 
     deadline = time.monotonic() + max(0.0, grace_sec)
     while time.monotonic() < deadline:
@@ -124,18 +408,26 @@ def _terminate_child_tree(proc, pgid, grace_sec=0.5):
             except subprocess.TimeoutExpired:
                 pass
         else:
-            if safe_pgid is None or not _pgid_alive(safe_pgid):
-                return
-            time.sleep(0.05)
+            time.sleep(0.03)
+        roots = set(known_pids)
+        if proc is not None and proc.pid > 1:
+            roots.add(proc.pid)
+        safe_pgids, safe_pids = _expand_targets(known_pgids, known_pids, roots)
+        if not any(_pid_alive(p) for p in safe_pids) and not any(_pgid_alive(g) for g in safe_pgids):
+            return
 
-    if safe_pgid is not None:
+    roots = set(known_pids)
+    if proc is not None and proc.pid > 1:
+        roots.add(proc.pid)
+    safe_pgids, safe_pids = _expand_targets(known_pgids, known_pids, roots)
+    for g in safe_pgids:
         try:
-            os.killpg(safe_pgid, signal.SIGKILL)
+            os.killpg(g, signal.SIGKILL)
         except OSError:
             pass
-    elif proc is not None and proc.poll() is None:
+    for p in safe_pids:
         try:
-            proc.kill()
+            os.kill(p, signal.SIGKILL)
         except OSError:
             pass
     if proc is not None:
@@ -143,21 +435,25 @@ def _terminate_child_tree(proc, pgid, grace_sec=0.5):
             proc.wait(timeout=2.0)
         except Exception:
             pass
-    if safe_pgid is not None:
-        end_wait = time.monotonic() + 0.5
-        while time.monotonic() < end_wait and _pgid_alive(safe_pgid):
-            time.sleep(0.02)
+    end_wait = time.monotonic() + 0.5
+    while time.monotonic() < end_wait:
+        if not any(_pid_alive(p) for p in safe_pids) and not any(_pgid_alive(g) for g in safe_pgids):
+            break
+        time.sleep(0.02)
 
 
 def _handle_cancel(signum, _frame):
     global cancelled
     cancelled = True
-    _terminate_child_tree(active_proc, active_pgid, grace_sec=0.5)
+    _terminate_tree(active_proc, active_known_pgids, active_known_pids, grace_sec=0.5)
     write_status(
         "CANCELLED",
         exit_code=-int(signum),
         pid=active_proc.pid if active_proc is not None else sup_pid,
         pgid=active_pgid,
+        failure_reason="cancelled",
+        memory_mb=round(overall_peak_kb / 1024.0, 2) if overall_peak_kb > 0 else 0.0,
+        tag="cancel.",
     )
     sys.exit(128 + int(signum))
 
@@ -173,13 +469,8 @@ def _is_segfault(rc):
         return True
     if rc != 0:
         for p in (stderr_path, stdout_path):
-            try:
-                if p.exists():
-                    tail = p.read_text(encoding="utf-8", errors="replace")[-4096:].lower()
-                    if "segmentation fault" in tail:
-                        return True
-            except OSError:
-                pass
+            if "segmentation fault" in _read_tail_text(p, 4096).lower():
+                return True
     return False
 
 
@@ -187,9 +478,17 @@ env = dict(os.environ)
 env.update(cfg.get("env", {}))
 env["PYTHONUTF8"] = "1"
 
+raw_timeout = cfg.get("timeout_sec")
+total_timeout_sec = float(raw_timeout) if raw_timeout is not None and float(raw_timeout) > 0 else None
+raw_mem = cfg.get("memory_limit_gb")
+mem_limit_kb = (float(raw_mem) * 1024.0 * 1024.0) if raw_mem is not None and float(raw_mem) > 0 else None
+raw_disk = cfg.get("min_free_disk_gb")
+min_free_disk_gb = float(raw_disk) if raw_disk is not None and float(raw_disk) > 0 else None
+disk_paths = list(dict.fromkeys([str(cfg["cwd"]), str(status_path.parent)]))
 
-def _run_once(argv, out_f, err_f):
-    global active_proc, active_pgid
+
+def _run_once(argv, out_f, err_f, timeout_sec):
+    global active_proc, active_pgid, active_known_pids, active_known_pgids, overall_peak_kb
     popen_kw = {
         "cwd": cfg["cwd"],
         "env": env,
@@ -204,19 +503,104 @@ def _run_once(argv, out_f, err_f):
     proc = subprocess.Popen(argv, **popen_kw)
     active_proc = proc
     active_pgid = None if is_windows else proc.pid
-    write_status("RUNNING", pid=proc.pid, pgid=active_pgid)
-    rc = proc.wait()
-    if not cancelled and not is_windows and active_pgid and _pgid_alive(active_pgid):
-        _terminate_child_tree(proc, active_pgid, grace_sec=0.5)
-    return proc, active_pgid, rc
+    active_known_pids = {proc.pid}
+    active_known_pgids = set() if is_windows else {proc.pid}
+    write_status("RUNNING", pid=proc.pid, pgid=active_pgid, memory_mb=0.0)
+
+    poll_interval = 0.2
+    if timeout_sec is not None:
+        poll_interval = max(0.02, min(0.2, timeout_sec / 10.0))
+    disk_interval = 2.0
+    status_interval = 1.0
+    t_start = time.monotonic()
+    last_disk_check = t_start
+    last_status_flush = t_start
+    failure_reason = None
+    error_summary = None
+    rc = None
+
+    while not cancelled:
+        rc = proc.poll()
+        if not is_windows:
+            table = _snapshot_process_table()
+            desc = _collect_descendants(table, active_known_pids | {proc.pid})
+            cur_mem_kb = 0
+            for pid in desc:
+                if pid > 1 and pid != sup_pid:
+                    active_known_pids.add(pid)
+                    entry = table.get(pid)
+                    fallback = 0
+                    if entry is not None:
+                        fallback = entry[2]
+                        if entry[1] > 1 and entry[1] not in excluded_pgids:
+                            active_known_pgids.add(entry[1])
+                    cur_mem_kb += _process_footprint_kb(pid, fallback)
+            if cur_mem_kb > overall_peak_kb:
+                overall_peak_kb = cur_mem_kb
+        else:
+            cur_mem_kb = 0
+
+        if rc is not None:
+            break
+
+        now_mono = time.monotonic()
+        if timeout_sec is not None and (now_mono - t_start) >= timeout_sec:
+            failure_reason = "timeout"
+            error_summary = f"Job exceeded timeout of {timeout_sec:.2f}s"
+            _terminate_tree(proc, active_known_pgids, active_known_pids, grace_sec=0.5)
+            rc = 124
+            break
+
+        if mem_limit_kb is not None and cur_mem_kb > mem_limit_kb:
+            failure_reason = "memory"
+            error_summary = (
+                f"Job exceeded memory limit ({cur_mem_kb / 1024.0:.1f} MB > {mem_limit_kb / 1024.0:.1f} MB)"
+            )
+            _terminate_tree(proc, active_known_pgids, active_known_pids, grace_sec=0.5)
+            rc = 137
+            break
+
+        if min_free_disk_gb is not None and (now_mono - last_disk_check) >= disk_interval:
+            last_disk_check = now_mono
+            try:
+                free_gb = min(_free_disk_gb(dp) for dp in disk_paths)
+            except OSError:
+                free_gb = min_free_disk_gb
+            if free_gb < min_free_disk_gb:
+                failure_reason = "disk"
+                error_summary = (
+                    f"Free disk space dropped below threshold ({free_gb:.2f} GB < {min_free_disk_gb:.2f} GB)"
+                )
+                _terminate_tree(proc, active_known_pgids, active_known_pids, grace_sec=0.5)
+                rc = 125
+                break
+
+        if (now_mono - last_status_flush) >= status_interval and not cancelled:
+            last_status_flush = now_mono
+            write_status(
+                "RUNNING",
+                pid=proc.pid,
+                pgid=active_pgid,
+                memory_mb=round(overall_peak_kb / 1024.0, 2),
+            )
+
+        time.sleep(poll_interval)
+
+    if not cancelled and not is_windows and failure_reason is None:
+        safe_pgids, safe_pids = _expand_targets(active_known_pgids, active_known_pids, active_known_pids | {proc.pid})
+        if any(_pgid_alive(g) for g in safe_pgids) or any(_pid_alive(p) for p in safe_pids):
+            _terminate_tree(proc, active_known_pgids, active_known_pids, grace_sec=0.5)
+
+    return proc, active_pgid, rc if rc is not None else -1, failure_reason, error_summary
 
 
+t_overall_start = time.monotonic()
 with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
-    proc, child_pgid, rc = _run_once(cfg["argv"], out_f, err_f)
+    proc, child_pgid, rc, failure_reason, error_summary = _run_once(cfg["argv"], out_f, err_f, total_timeout_sec)
     out_f.flush()
     err_f.flush()
     fallback_argv = cfg.get("segfault_fallback_argv")
-    if not cancelled and fallback_argv and _is_segfault(rc):
+    if not cancelled and failure_reason is None and fallback_argv and _is_segfault(rc):
         out_f.seek(0)
         out_f.truncate(0)
         note = (
@@ -225,10 +609,34 @@ with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
         )
         err_f.write(note.encode("utf-8"))
         err_f.flush()
-        proc, child_pgid, rc = _run_once(fallback_argv, out_f, err_f)
+        rem_timeout = None
+        if total_timeout_sec is not None:
+            rem_timeout = max(0.5, total_timeout_sec - (time.monotonic() - t_overall_start))
+        proc, child_pgid, rc, failure_reason, error_summary = _run_once(fallback_argv, out_f, err_f, rem_timeout)
+        out_f.flush()
+        err_f.flush()
 
 if not cancelled:
-    write_status("SUCCEEDED" if rc == 0 else "FAILED", exit_code=rc, pid=proc.pid, pgid=child_pgid)
+    final_mem_mb = round(overall_peak_kb / 1024.0, 2) if overall_peak_kb > 0 else 0.0
+    if failure_reason is None and rc != 0:
+        combined_tail = _read_tail_text(stderr_path, 8192) + "\\n" + _read_tail_text(stdout_path, 8192)
+        if _detect_license_exhaustion(combined_tail):
+            failure_reason = "no_license_seat"
+            error_summary = "Wolfram license-seat exhaustion detected in job logs."
+        else:
+            failure_reason = "failed"
+    state = "SUCCEEDED" if rc == 0 and failure_reason is None else "FAILED"
+    if state == "SUCCEEDED":
+        failure_reason = None
+    write_status(
+        state,
+        exit_code=rc,
+        pid=proc.pid,
+        pgid=child_pgid,
+        failure_reason=failure_reason,
+        memory_mb=final_mem_mb,
+        error_summary=error_summary,
+    )
 sys.exit(rc)
 '''
 
@@ -358,6 +766,60 @@ class LocalRunner(ExecutionRunner):
                 status_file=normalize_posix_path(status_file),
             )
 
+        def _resolve_float_limit(res_key: str, env_key: str, default: float | None = None) -> float | None:
+            res = resources or {}
+            if res_key in res and res[res_key] is not None:
+                val = float(res[res_key])
+                return val if val > 0 else None
+            raw_env = os.environ.get(env_key, "").strip()
+            if raw_env:
+                val = float(raw_env)
+                return val if val > 0 else None
+            return default
+
+        min_free_disk_gb = _resolve_float_limit("min_free_disk_gb", "FEYNALL_MIN_FREE_DISK_GB", 0.5)
+        memory_limit_gb = _resolve_float_limit("memory_limit_gb", "FEYNALL_MEMORY_LIMIT_GB", None)
+        timeout_sec = _resolve_float_limit("timeout_sec", "FEYNALL_JOB_TIMEOUT_SEC", None)
+
+        started_at = datetime.now(timezone.utc).isoformat()
+        if min_free_disk_gb is not None:
+            free_gb = free_disk_gb(staged_dir)
+            if free_gb < min_free_disk_gb:
+                err_msg = (
+                    f"Insufficient free disk space for job {job_id}: "
+                    f"{free_gb:.2f} GB available < {min_free_disk_gb:.2f} GB required."
+                )
+                try:
+                    staged_dir.mkdir(parents=True, exist_ok=True)
+                    status_file.write_text(
+                        json.dumps(
+                            {
+                                "job_id": job_id,
+                                "state": "FAILED",
+                                "failure_reason": "disk",
+                                "error_summary": err_msg,
+                                "memory_mb": None,
+                                "exit_code": None,
+                                "started_at": started_at,
+                                "updated_at": started_at,
+                            },
+                            indent=2,
+                        ),
+                        encoding="utf-8",
+                    )
+                except OSError:
+                    pass
+                return JobSubmissionResult(
+                    job_id=job_id,
+                    state="FAILED",
+                    target_type="local",
+                    staged_dir=normalize_posix_path(staged_dir),
+                    command_preview=cmd_preview,
+                    status_file=normalize_posix_path(status_file),
+                    failure_reason="disk",
+                    error_summary=err_msg,
+                )
+
         staged_dir.mkdir(parents=True, exist_ok=True)
         logs_dir.mkdir(parents=True, exist_ok=True)
         if needs_ascii_stage:
@@ -372,7 +834,13 @@ class LocalRunner(ExecutionRunner):
         else:
             cwd = entry_path.parent
 
-        env_extra: dict[str, str] = {"PATH": augmented_search_path()}
+        allow_unsafe = os.environ.get("FEYNALL_ALLOW_UNSAFE_LOCATIONS", "").strip() == "1"
+        safe_env = filter_safe_path_env(
+            {**os.environ, "PATH": augmented_search_path()},
+            workspace_dir=workspace_dir,
+            allow_unsafe=allow_unsafe,
+        )
+        env_extra: dict[str, str] = {"PATH": safe_env.get("PATH", "")}
         tools = self.profile.get("tools") or {}
         fermat_bin = tools.get("fermat")
         if fermat_bin:
@@ -394,7 +862,6 @@ class LocalRunner(ExecutionRunner):
             if kernel_bin:
                 segfault_fallback_argv = [kernel_bin, "-noinit", "-noprompt", "-script", argv[2]]
 
-        started_at = datetime.now(timezone.utc).isoformat()
         sup_cfg = {
             "job_id": job_id,
             "argv": argv,
@@ -405,10 +872,15 @@ class LocalRunner(ExecutionRunner):
             "stderr_log": str(logs_dir / "stderr.log"),
             "started_at": started_at,
             "segfault_fallback_argv": segfault_fallback_argv,
+            "timeout_sec": timeout_sec,
+            "memory_limit_gb": memory_limit_gb,
+            "min_free_disk_gb": min_free_disk_gb,
         }
         sup_cfg_path = staged_dir / "supervisor_config.json"
         sup_py_path = staged_dir / "supervisor.py"
-        sup_cfg_path.write_text(json.dumps(sup_cfg, indent=2), encoding="utf-8")
+        cfg_bytes = json.dumps(sup_cfg, indent=2).encode("utf-8")
+        cfg_sha256 = hashlib.sha256(cfg_bytes).hexdigest()
+        sup_cfg_path.write_bytes(cfg_bytes)
         sup_py_path.write_text(_SUPERVISOR_PY, encoding="utf-8")
 
         # Write initial QUEUED status
@@ -431,7 +903,10 @@ class LocalRunner(ExecutionRunner):
         else:
             popen_kwargs["start_new_session"] = True
 
-        proc = subprocess.Popen([sys.executable, str(sup_py_path), str(sup_cfg_path)], **popen_kwargs)
+        proc = subprocess.Popen(
+            [sys.executable, "-I", str(sup_py_path), str(sup_cfg_path), cfg_sha256],
+            **popen_kwargs,
+        )
         return JobSubmissionResult(
             job_id=job_id,
             state="RUNNING",
@@ -460,6 +935,9 @@ class LocalRunner(ExecutionRunner):
         pid = state_data.get("pid") or job_record.get("pid")
         sup_pid = state_data.get("supervisor_pid") or job_record.get("pid")
         exit_code = state_data.get("exit_code")
+        failure_reason = state_data.get("failure_reason")
+        raw_mem = state_data.get("memory_mb")
+        memory_mb = float(raw_mem) if isinstance(raw_mem, (int, float)) else None
 
         if state in ("QUEUED", "RUNNING") and (pid or sup_pid) and not (_pid_alive(pid) or _pid_alive(sup_pid)):
             # Re-read status file in case supervisor just exited
@@ -469,6 +947,9 @@ class LocalRunner(ExecutionRunner):
                     state_data = json.loads(status_file.read_text(encoding="utf-8"))
                     state = state_data.get("state", state)
                     exit_code = state_data.get("exit_code", exit_code)
+                    failure_reason = state_data.get("failure_reason", failure_reason)
+                    raw_mem = state_data.get("memory_mb", raw_mem)
+                    memory_mb = float(raw_mem) if isinstance(raw_mem, (int, float)) else memory_mb
                 except json.JSONDecodeError:
                     pass
             if state in ("QUEUED", "RUNNING"):
@@ -494,7 +975,23 @@ class LocalRunner(ExecutionRunner):
         err_summary = None
         if state == "FAILED":
             err_lines = self.read_logs(job_record, stream="stderr", tail_lines=15).lines
-            err_summary = "\n".join(err_lines).strip()[:500] or f"Process exited with code {exit_code}"
+            if failure_reason is None:
+                combined_tail = "\n".join(err_lines) + "\n" + "\n".join(log_lines[-20:])
+                if detect_license_exhaustion(combined_tail):
+                    failure_reason = "no_license_seat"
+                else:
+                    failure_reason = "failed"
+            sup_err = state_data.get("error_summary")
+            if isinstance(sup_err, str) and sup_err.strip():
+                err_summary = sup_err.strip()[:500]
+            else:
+                err_summary = "\n".join(err_lines).strip()[:500] or f"Process exited with code {exit_code}"
+        elif state == "CANCELLED" and failure_reason is None:
+            failure_reason = "cancelled"
+
+        resource_usage: dict[str, Any] = {"pid": pid, "staged_dir": normalize_posix_path(staged_dir)}
+        if memory_mb is not None:
+            resource_usage["memory_mb"] = memory_mb
 
         return JobStatusResult(
             job_id=job_id,
@@ -502,8 +999,10 @@ class LocalRunner(ExecutionRunner):
             exit_code=exit_code,
             elapsed_sec=elapsed,
             progress=progress,
-            resource_usage={"pid": pid, "staged_dir": normalize_posix_path(staged_dir)},
+            resource_usage=resource_usage,
             error_summary=err_summary,
+            failure_reason=failure_reason,
+            memory_mb=memory_mb,
         )
 
     def read_logs(
@@ -613,20 +1112,29 @@ class LocalRunner(ExecutionRunner):
         def _collect_targets(st: dict[str, Any]) -> tuple[list[int], list[int]]:
             pids: list[int] = []
             for cand in (st.get("pid"), st.get("supervisor_pid"), job_record.get("pid")):
-                if isinstance(cand, int) and cand > 0 and cand not in pids:
+                if isinstance(cand, int) and cand > 1 and cand != os.getpid() and cand not in pids:
                     pids.append(cand)
             if platform.system().lower() == "windows":
                 return [], pids
             my_pgid = os.getpgrp()
+            excluded = {0, 1, my_pgid}
             pgids: list[int] = []
             for cand in (st.get("pgid"), st.get("supervisor_pgid"), job_record.get("pgid")):
-                if isinstance(cand, int) and cand > 0 and cand != my_pgid and cand not in pgids:
+                if isinstance(cand, int) and cand > 1 and cand not in excluded and cand not in pgids:
                     pgids.append(cand)
+            table = snapshot_process_table()
+            desc = collect_descendants(table, pids, exclude_pgids=excluded)
+            for dp in sorted(desc):
+                if dp > 1 and dp != os.getpid() and dp not in pids:
+                    pids.append(dp)
+                entry = table.get(dp)
+                if entry is not None and entry.pgid > 1 and entry.pgid not in excluded and entry.pgid not in pgids:
+                    pgids.append(entry.pgid)
             for p in pids:
                 if _pid_alive(p):
                     try:
                         g = os.getpgid(p)
-                        if g > 0 and g != my_pgid and g not in pgids:
+                        if g > 1 and g not in excluded and g not in pgids:
                             pgids.append(g)
                     except OSError:
                         pass
@@ -664,7 +1172,7 @@ class LocalRunner(ExecutionRunner):
                 sig_sent = "SIGTERM (pgid)" if pgids else "SIGTERM (pid)"
                 deadline = time.monotonic() + 1.5
                 while time.monotonic() < deadline:
-                    # Re-read status.json once supervisor may have recorded child pgid mid-startup
+                    # Re-read status.json and process table once supervisor may have recorded child pgid mid-startup
                     fresh = _read_status()
                     new_pgids, new_pids = _collect_targets(fresh)
                     for g in new_pgids:
@@ -682,6 +1190,14 @@ class LocalRunner(ExecutionRunner):
                         break
                     time.sleep(0.05)
 
+                fresh_end = _read_status()
+                end_pgids, end_pids = _collect_targets(fresh_end)
+                for g in end_pgids:
+                    if g not in pgids:
+                        pgids.append(g)
+                for p in end_pids:
+                    if p not in pids:
+                        pids.append(p)
                 still_pids = [p for p in pids if _pid_alive(p)]
                 still_pgids = [g for g in pgids if _pgid_alive(g)]
                 if still_pgids or still_pids:
@@ -703,13 +1219,18 @@ class LocalRunner(ExecutionRunner):
                         time.sleep(0.02)
 
         if status_file.parent.exists():
-            payload = {
+            payload: dict[str, Any] = {
                 "job_id": job_record["job_id"],
                 "state": "CANCELLED",
+                "failure_reason": "cancelled",
                 "pid": pid,
                 "pgid": pgids[0] if pgids else job_record.get("pgid"),
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
+            if data.get("started_at"):
+                payload["started_at"] = data["started_at"]
+            if isinstance(data.get("memory_mb"), (int, float)):
+                payload["memory_mb"] = float(data["memory_mb"])
             tmp = status_file.with_name(f"{status_file.name}.cancel.{os.getpid()}.tmp")
             tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
             tmp.replace(status_file)

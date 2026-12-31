@@ -222,6 +222,104 @@ def test_subtropica_template_tristate_hyperflint_and_postprocess_rules(tmp_path:
     assert "Requested HyperFLINT is unavailable" not in wl_false
 
 
+def test_subtropica_template_v2_subtraction_route_messages_and_50k_guard(tmp_path: Path) -> None:
+    spec = _write_tadpole_spec(tmp_path)
+
+    # Default subtraction -> Automatic symbol, guarded by Options[STIntegrate]
+    wl_auto = Path(
+        generate_stage_scripts(stage="subtropica", workspace_dir=tmp_path, spec_path=spec)["entry_script_path"]
+    ).read_text(encoding="utf-8")
+    assert wl_auto.isascii()
+    assert "subtractionOpt = Automatic;" in wl_auto
+    assert 'MemberQ[First /@ Options[SubTropica`STIntegrate], "Subtraction"]' in wl_auto
+    assert '"Subtraction" -> subtractionOpt' in wl_auto
+    assert '"subtraction" -> If[subtractionOpt === Automatic, "Automatic", subtractionOpt]' in wl_auto
+    assert '"subtraction_supported" -> hasSubtraction' in wl_auto
+    assert 'Names["SubTropica`$SubTropicaVersion"]' in wl_auto
+    assert 'Names["SubTropica`Private`stPropagatorSignPhase"]' in wl_auto
+    assert "stHasBuiltinPropSign =" in wl_auto
+    assert "extMult = If[useUniversalSign && !stHasBuiltinPropSign, (-1)^Total[a], 1];" in wl_auto
+    assert '"external_sign_multiplier" ->' in wl_auto
+    assert '"subtropica_builtin_propagator_sign" -> stHasBuiltinPropSign' in wl_auto
+    assert '"subtropica_version" -> stVersion' in wl_auto
+    assert 'Names["SubTropica`$STLastRoute"]' in wl_auto
+    assert '"last_route" -> lastRoute' in wl_auto
+    assert '"last_route" -> If[Length[resultsList] > 0, Lookup[Last[resultsList], "last_route", ""], ""]' in wl_auto
+
+    # Message handler & wolfram_messages output
+    assert 'Internal`AddHandler["Message",' in wl_auto
+    assert '"wolfram_messages" -> feynallCollectMessages[]' in wl_auto
+    assert 'Tally[feynallMsgLog]' in wl_auto
+    load_marker = '"Kernel", "init.m"' if '"Kernel", "init.m"' in wl_auto else 'Needs["SubTropica`"]'
+    assert wl_auto.index('Internal`AddHandler["Message",') < wl_auto.index(load_marker)
+
+    # 50,000-leaf Simplify guard
+    assert "LeafCount[expr] > 50000" in wl_auto
+    assert "Collect[expr, {_Hlog, _Log, _mzv, _Zeta}, Together]" in wl_auto
+    assert "TimeConstrained[Simplify[collected], 120, collected]" in wl_auto
+    assert "safeSimplify[SeriesCoefficient[ser, {eps, 0, k}] /. cleanRules]" in wl_auto
+    assert "safeSimplify[Total[KeyValueMap[#2 * eps^ToExpression[#1] &, cMap]] /. cleanRules]" in wl_auto
+
+    # Explicit Damped and Undamped modes
+    for mode in ("Damped", "Undamped"):
+        wl_mode = Path(
+            generate_stage_scripts(
+                stage="subtropica",
+                workspace_dir=tmp_path,
+                spec_path=spec,
+                options={"subtraction": mode},
+            )["entry_script_path"]
+        ).read_text(encoding="utf-8")
+        assert wl_mode.isascii()
+        assert f'subtractionOpt = "{mode}";' in wl_mode
+
+    # Direct template render with no subtraction key defaults to Automatic
+    direct = render_template(
+        "subtropica_eval.wl.j2",
+        {
+            "header_comment": "direct",
+            "family_id": "tad1m",
+            "loops_wl": ["k1"],
+            "prop_centerdot_wl": ["CenterDot[k1, k1] - m2"],
+            "kin_centerdot_wl": [],
+            "exponents_list": ["{1}"],
+            "gauge_wl": "",
+            "output_json_wl": '"05_analytic/master_integrals_analytic.json"',
+        },
+    )
+    assert direct.isascii()
+    assert "subtractionOpt = Automatic;" in direct
+    assert direct.index('Internal`AddHandler["Message",') < direct.index('Needs["SubTropica`"]')
+
+    # Invalid subtraction mode rejected cleanly
+    with pytest.raises(ValueError, match="Unsupported SubTropica subtraction mode"):
+        generate_stage_scripts(
+            stage="subtropica",
+            workspace_dir=tmp_path,
+            spec_path=spec,
+            options={"subtraction": "InvalidMode"},
+        )
+
+
+def test_amflow_template_message_handler_capture(tmp_path: Path) -> None:
+    spec = _write_tadpole_spec(tmp_path)
+    wl = Path(
+        generate_stage_scripts(
+            stage="amflow",
+            workspace_dir=tmp_path,
+            spec_path=spec,
+            options={"amflow_dir": str(BUNDLED_AMFLOW), "threads": 4},
+        )["entry_script_path"]
+    ).read_text(encoding="utf-8")
+    assert wl.isascii()
+    assert 'Internal`AddHandler["Message",' in wl
+    assert '"wolfram_messages" -> feynallCollectMessages[]' in wl
+    assert 'Tally[feynallMsgLog]' in wl
+    assert wl.index('Internal`AddHandler["Message",') < wl.index('"AMFlow.m"')
+    # Preserve $MaxLicenseProcesses <= 2 NThread=1 guard
+    assert 'AMFlowInfo["NThread"]      = If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, 1, 4];' in wl
+
+
 def test_blade_template_fallback_cut_slot_threads_and_ascii(tmp_path: Path) -> None:
     spec = tmp_path / "family.json"
     spec.write_text(
@@ -657,7 +755,13 @@ def test_live_bundled_subtropica_tadpole_eliminates_polygamma(tmp_path: Path) ->
     proc = _run_wl(entry, tmp_path, timeout=90)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     out = json.loads((tmp_path / "05_analytic" / "master_integrals_analytic.json").read_text(encoding="utf-8"))
+    assert out["subtropica_builtin_propagator_sign"] is True
     row = out["integrals"][0]
+    assert row["subtropica_builtin_propagator_sign"] is True
+    assert row["external_sign_multiplier"] == 1
+    assert row["sign_factor_applied"] == -1
+    assert row["eps_coefficients_symbolic"]["-1"] == "1"
+    assert row["eps_coefficients_symbolic"]["0"] == "1"
     assert "PolyGamma" not in row["expression_wl"]
     assert "PolyGamma" not in row["eps_coefficients_symbolic"]["2"]
     assert "Zeta[3]" in row["eps_coefficients_symbolic"]["2"]

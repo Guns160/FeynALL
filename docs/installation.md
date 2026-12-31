@@ -39,6 +39,10 @@ Summary of underlying prerequisites (auto-detected by `env_doctor` and the scrip
 ```bash
 claude plugin marketplace add Guns160/FeynALL
 claude plugin install feynall@feynall-plugins
+
+# Lightweight sparse checkout (fetches only the marketplace manifest and plugin)
+claude plugin marketplace add Guns160/FeynALL --sparse .claude-plugin plugins/feynall
+claude plugin install feynall@feynall-plugins
 ```
 Inside an interactive session, you can also run:
 ```text
@@ -166,3 +170,24 @@ Open a chat in your physics workspace and invoke the onboarding skill:
 - Antigravity: invoke `feynall-setup`
 
 This runs `env_doctor(mode="verify")`, configures `~/.feynall/profiles.yaml`, installs the Windows WSL2 `polymake` shim if needed, checks Apple Silicon Kira arithmetic, and helps connect Wolfram's official MCP servers.
+
+---
+
+## 7. Hardened Supervisor (`feynall-mcp`) & Bundled SubTropica 2.0.0
+
+### Hardened Local Job Supervision
+Local Wolfram Language, IBP, SubTropica, and AMFlow jobs run through a detached, hardened supervisor in `feynall-mcp` (`procs.py`, `runners/local.py`):
+
+- **Memory limit tracking**: Measures process memory using `VmRSS+VmSwap` on Linux and `ri_phys_footprint` on macOS.
+- **Disk pre-flight & runtime guard**: Checks free disk space before launch and during execution (`min_free_disk_gb`, default `0.5` GB via `FEYNALL_MIN_FREE_DISK_GB`), reporting shortfalls as `failure_reason="disk"`.
+- **License-seat exhaustion classification**: Detects Wolfram license-seat exhaustion in stdout/stderr logs and classifies it cleanly as `failure_reason="no_license_seat"`.
+- **Isolated supervisor launch**: Executes the supervisor script via `python3 -I` (`[sys.executable, "-I", ...]`) with SHA-256 verification of its configuration file.
+- **Safe `PATH` filtering**: `filter_safe_path_env` strips workspace, active virtualenv (`bin`/`Scripts`), temp, and relative directories from `PATH` (bypassed only when `FEYNALL_ALLOW_UNSAFE_LOCATIONS=1`).
+- **Read-only `CNickelIndex` local library lookup**: `accel/cnickel.py` queries a user's separately installed `SubTropica/library-bundled/` or `ui/library.json` in pure Python (zero Wolfram kernels, zero CC BY-NC-SA 4.0 data bundled in FeynALL) with strict untrusted-data boundaries: symlink/non-regular file refusal, 4 MB per v2 JSON / 64 MB per v1 file caps, control/ANSI/bidi character stripping, bounded lengths, and `UNTRUSTED_DATA_NOTICE` tagging external metadata as passive data.
+
+### Bundled SubTropica 2.0.0 Runtime (`patch_version: 4`)
+`plugins/feynall/engines/subtropica/` bundles **SubTropica 2.0.0** (MIT source-only, 9 files total: `SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m`, plus `LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`; strictly excluding native `HyperFLINT` binaries and CC BY-NC-SA 4.0 `library-bundled/` data):
+
+- **Subtraction routing**: Supports `"Subtraction" -> Automatic | "Damped" | "Undamped"` (`arXiv:2604.20954` + `arXiv:2612.17265`), records decisions in `$STLastRoute`, and exposes `STAssembleNumeric` for numeric assembly of large checkpointed runs.
+- **Version-aware Form-2 sign fix**: SubTropica `2.0.0` builds `stPropagatorSignPhase` directly into `STSymanzik`. FeynALL's evaluation template automatically detects `v1.2.x` vs `v2.0.0+` so external `(-1)^Total[a]` is applied only on `v1.2.x`, avoiding double negation on `v2.0.0+`.
+- **50k-leaf `Simplify` guard**: Expressions above `50,000` leaves in `subtropica_eval.wl.j2` switch to `Collect[..., {_Hlog, _Log, _mzv, _Zeta}, Together]` followed by a `120 s` `TimeConstrained[Simplify[...]]`.

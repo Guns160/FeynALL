@@ -18,6 +18,26 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Sequence
 
+import os
+
+from feynall_mcp.accel.cnickel import (
+    CNickelError,
+    DEFAULT_TEX_CHARS,
+    MAX_FILE_BYTES,
+    MAX_QUERY,
+    MAX_V1_FILE_BYTES,
+    OversizedFileError,
+    UNTRUSTED_DATA_NOTICE,
+    UnsafePathError,
+    canonical_nickel_index,
+    canonicalize_graph,
+    compute_graph_label_maps,
+    iter_v2_library_entries,
+    parse_v1_library_json,
+    read_json_safe,
+    sanitize_results_payload,
+    sanitize_text,
+)
 from feynall_mcp.encoding import normalize_posix_path, resolve_data_dir
 
 SUBTROPICA_DATA_ATTRIBUTION = (
@@ -1295,9 +1315,139 @@ class MICacheStore:
 # Tier-2 Read-Only Local SubTropica Library Index (Honoring LICENSE-DATA!)
 # ---------------------------------------------------------------------------
 
+_LIB_INDEX_SCHEMA_VERSION = "2"
+_LIB_REQUIRED_COLUMNS = {
+    "cni",
+    "nickel_index",
+    "canonical_name",
+    "loops",
+    "legs",
+    "num_propagators",
+    "mass_scales",
+    "function_class",
+    "genus",
+    "epsilon_order",
+    "edge_mass_pattern",
+    "ext_leg_signature",
+    "has_results",
+    "max_eps_order",
+    "entry_rel_path",
+    "results_rel_path",
+    "alphabet_json",
+    "result_tex_preview",
+    "results_meta_json",
+    "names_json",
+    "description",
+    "references_json",
+    "records_json",
+    "edges_text",
+    "nodes_text",
+    "search_text",
+    "layout",
+}
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _fingerprint_v2_dir(lib_dir: Path) -> str:
+    """Fast deterministic fingerprint when manifest.json is absent."""
+    h = hashlib.sha256()
+    lib_real = os.path.realpath(os.fspath(lib_dir))
+    items: list[str] = []
+    try:
+        for topo_ent in sorted(os.scandir(lib_real), key=lambda e: e.name):
+            if topo_ent.is_symlink() or not topo_ent.is_dir(follow_symlinks=False):
+                continue
+            try:
+                for cfg_ent in sorted(os.scandir(topo_ent.path), key=lambda e: e.name):
+                    if cfg_ent.is_symlink() or not cfg_ent.is_dir(follow_symlinks=False):
+                        continue
+                    ep = os.path.join(cfg_ent.path, "entry.json")
+                    try:
+                        st = os.lstat(ep)
+                        items.append(f"{topo_ent.name}/{cfg_ent.name}:{st.st_mtime_ns}:{st.st_size}")
+                    except OSError:
+                        continue
+            except OSError:
+                continue
+    except OSError:
+        return "empty"
+    h.update("\n".join(items).encode("utf-8"))
+    return f"scan_{h.hexdigest()[:16]}"
+
+
+def _has_v2_entries(directory: Path) -> bool:
+    """Return True if ``directory`` contains at least one ``<topo>/<cfg>/entry.json``."""
+    try:
+        for topo_ent in os.scandir(directory):
+            if topo_ent.is_symlink() or not topo_ent.is_dir(follow_symlinks=False):
+                continue
+            try:
+                for cfg_ent in os.scandir(topo_ent.path):
+                    if cfg_ent.is_symlink() or not cfg_ent.is_dir(follow_symlinks=False):
+                        continue
+                    if os.path.lexists(os.path.join(cfg_ent.path, "entry.json")):
+                        return True
+            except OSError:
+                continue
+    except OSError:
+        return False
+    return False
+
+
+def _row_to_library_dict(row: sqlite3.Row, *, include_graph_text: bool = False) -> dict[str, Any]:
+    rec = dict(row)
+    rec["alphabet"] = json.loads(rec.pop("alphabet_json") or "[]")
+    rec["results_meta"] = json.loads(rec.pop("results_meta_json") or "[]")
+    rec["names"] = json.loads(rec.pop("names_json") or "[]")
+    rec["references"] = json.loads(rec.pop("references_json") or "[]")
+    rec["records"] = json.loads(rec.pop("records_json") or "[]")
+    rec.pop("search_text", None)
+    if not include_graph_text:
+        rec.pop("edges_text", None)
+        rec.pop("nodes_text", None)
+    rec["has_results"] = bool(rec["has_results"])
+    is_elliptic = (rec.get("function_class", "").lower() == "elliptic") or (int(rec.get("genus") or 0) >= 1)
+    rec["early_route_to_amflow"] = is_elliptic
+    rec["routing_hint"] = (
+        "amflow_only_elliptic" if is_elliptic else ("library_hit" if rec["has_results"] else "subtropica_compute")
+    )
+    rec["attribution"] = SUBTROPICA_DATA_ATTRIBUTION
+    rec["untrusted_data_notice"] = UNTRUSTED_DATA_NOTICE
+    return rec
+
+
+def _compact_library_row(rec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "cni": rec["cni"],
+        "nickel_index": rec["nickel_index"],
+        "canonical_name": rec["canonical_name"],
+        "names": rec.get("names", [])[:5],
+        "loops": rec.get("loops"),
+        "legs": rec.get("legs"),
+        "num_propagators": rec.get("num_propagators"),
+        "mass_scales": rec.get("mass_scales"),
+        "function_class": rec.get("function_class", ""),
+        "genus": rec.get("genus", 0),
+        "epsilon_order": rec.get("epsilon_order", ""),
+        "has_results": bool(rec.get("has_results")),
+        "max_eps_order": rec.get("max_eps_order"),
+        "references": rec.get("references", [])[:2],
+        "description": rec.get("description", ""),
+        "early_route_to_amflow": bool(rec.get("early_route_to_amflow")),
+        "routing_hint": rec.get("routing_hint", "subtropica_compute"),
+        "layout": rec.get("layout", ""),
+    }
+
 
 class SubTropicaLibraryIndex:
-    """Read-only lazy O(1) SQLite index over a user's locally installed SubTropica/library-bundled/.
+    """Read-only lazy O(1) SQLite index over a user's locally installed SubTropica library.
+
+    Supports both SubTropica v2 (``library-bundled/<topology>/<configuration>/{entry.json,results.json}``)
+    and v1 (``ui/library.json``) layouts, plus lookup by ``CNickelIndex``, zero-kernel graph
+    canonicalization (``edges`` + ``nodes``), or keyword ``query``.
 
     STRICT LICENSE COMPLIANCE:
     - FeynALL NEVER copies or redistributes SubTropica library-bundled data.
@@ -1326,6 +1476,12 @@ class SubTropicaLibraryIndex:
                 )
                 """
             )
+            existing = {
+                r["name"] for r in conn.execute("PRAGMA table_info(library_entries)").fetchall()
+            }
+            if existing and not _LIB_REQUIRED_COLUMNS.issubset(existing):
+                conn.execute("DROP TABLE library_entries")
+                conn.execute("DELETE FROM meta")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS library_entries (
@@ -1333,10 +1489,12 @@ class SubTropicaLibraryIndex:
                     nickel_index TEXT,
                     canonical_name TEXT,
                     loops INTEGER,
+                    legs INTEGER,
                     num_propagators INTEGER,
                     mass_scales INTEGER,
                     function_class TEXT,
                     genus INTEGER,
+                    epsilon_order TEXT,
                     edge_mass_pattern TEXT,
                     ext_leg_signature TEXT,
                     has_results INTEGER NOT NULL,
@@ -1345,142 +1503,432 @@ class SubTropicaLibraryIndex:
                     results_rel_path TEXT,
                     alphabet_json TEXT,
                     result_tex_preview TEXT,
-                    results_meta_json TEXT
+                    results_meta_json TEXT,
+                    names_json TEXT,
+                    description TEXT,
+                    references_json TEXT,
+                    records_json TEXT,
+                    edges_text TEXT,
+                    nodes_text TEXT,
+                    search_text TEXT,
+                    layout TEXT
                 )
                 """
             )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_lib_nickel ON library_entries(nickel_index)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_lib_shape ON library_entries(loops, num_propagators, mass_scales)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_lib_fclass ON library_entries(function_class)")
             conn.commit()
 
-    def build_index(self, subtropica_dir: str | Path, *, force: bool = False) -> dict[str, Any]:
-        """Lazily index all entry.json & results.json under a local SubTropica installation."""
-        t0 = time.perf_counter()
+    def _resolve_layout(self, subtropica_dir: str | Path) -> tuple[str, Path, Path | None]:
+        """Resolve (layout, lib_dir, v1_json_path) from a SubTropica root or library path."""
         base = Path(subtropica_dir).expanduser().resolve()
-        lib_dir = base / "library-bundled" if (base / "library-bundled").is_dir() else base
-        if not lib_dir.is_dir():
-            raise FileNotFoundError(f"SubTropica library-bundled directory not found at: {lib_dir}")
+        if base.is_file() and base.name.endswith(".json"):
+            return "v1_ui_library_json", base.parent, base
+        if not base.is_dir():
+            raise FileNotFoundError(f"SubTropica library-bundled or ui/library.json not found at: {base}")
 
-        manifest_path = lib_dir / "manifest.json"
-        commit_sha = "unknown"
-        if manifest_path.is_file():
+        v2_sub = base / "library-bundled"
+        v1_sub = base / "ui" / "library.json"
+        v1_direct = base / "library.json"
+
+        if v2_sub.is_dir():
+            if (v2_sub / "manifest.json").is_file() or _has_v2_entries(v2_sub) or not v1_sub.is_file():
+                return "v2_library_bundled", v2_sub, v1_sub if v1_sub.is_file() else None
+        if base.name == "library-bundled":
+            return "v2_library_bundled", base, None
+        if v1_sub.is_file():
+            return "v1_ui_library_json", base, v1_sub
+        if v1_direct.is_file():
+            return "v1_ui_library_json", base, v1_direct
+        if _has_v2_entries(base):
+            return "v2_library_bundled", base, None
+        raise FileNotFoundError(f"SubTropica library-bundled or ui/library.json not found at: {base}")
+
+    def build_index(
+        self,
+        subtropica_dir: str | Path,
+        *,
+        force: bool = False,
+        max_file_bytes: int = MAX_FILE_BYTES,
+    ) -> dict[str, Any]:
+        """Lazily index a local SubTropica installation (v2 ``library-bundled/`` or v1 ``ui/library.json``)."""
+        t0 = time.perf_counter()
+        layout, lib_dir, fallback_v1 = self._resolve_layout(subtropica_dir)
+        skip_stats = {"skipped_oversized": 0, "skipped_symlink": 0, "skipped_invalid": 0}
+
+        if layout == "v2_library_bundled":
+            manifest_path = lib_dir / "manifest.json"
+            commit_sha = "unknown"
+            if manifest_path.is_file() and not manifest_path.is_symlink():
+                m_obj = read_json_safe(manifest_path, max_bytes=max_file_bytes, raise_on_error=False)
+                if isinstance(m_obj, dict):
+                    commit_sha = sanitize_text(m_obj.get("commitSHA"), 80, single_line=True) or "unknown"
+            if commit_sha == "unknown":
+                commit_sha = _fingerprint_v2_dir(lib_dir)
+            effective_lib_dir = lib_dir
+        else:
+            assert fallback_v1 is not None
             try:
-                commit_sha = json.loads(manifest_path.read_text(encoding="utf-8")).get("commitSHA", "unknown")
-            except json.JSONDecodeError:
-                pass
+                st = os.lstat(fallback_v1)
+                commit_sha = f"v1_{st.st_mtime_ns}_{st.st_size}"
+            except OSError:
+                commit_sha = "v1_unknown"
+            effective_lib_dir = fallback_v1
 
+        norm_lib_dir = normalize_posix_path(effective_lib_dir)
         with self._connect() as conn:
             if not force:
-                cur_sha = conn.execute("SELECT value FROM meta WHERE key='commit_sha'").fetchone()
-                cur_dir = conn.execute("SELECT value FROM meta WHERE key='lib_dir'").fetchone()
-                if cur_sha and cur_dir and cur_sha["value"] == commit_sha and cur_dir["value"] == normalize_posix_path(lib_dir):
+                cur_meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta").fetchall()}
+                if (
+                    cur_meta.get("schema_version") == _LIB_INDEX_SCHEMA_VERSION
+                    and cur_meta.get("layout") == layout
+                    and cur_meta.get("commit_sha") == commit_sha
+                    and cur_meta.get("lib_dir") == norm_lib_dir
+                ):
                     cnt = conn.execute("SELECT COUNT(*) AS n, SUM(has_results) AS r FROM library_entries").fetchone()
                     return {
                         "rebuilt": False,
+                        "layout": layout,
                         "commit_sha": commit_sha,
-                        "lib_dir": normalize_posix_path(lib_dir),
+                        "lib_dir": norm_lib_dir,
                         "entries_indexed": int(cnt["n"] or 0),
                         "entries_with_results": int(cnt["r"] or 0),
+                        "skipped_oversized": int(cur_meta.get("skipped_oversized", 0)),
+                        "skipped_symlink": int(cur_meta.get("skipped_symlink", 0)),
+                        "skipped_invalid": int(cur_meta.get("skipped_invalid", 0)),
                         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                         "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+                        "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
                     }
 
-            conn.execute("DELETE FROM library_entries")
+            if layout == "v2_library_bundled":
+                records, skip_stats = iter_v2_library_entries(lib_dir, max_file_bytes=max_file_bytes)
+                if not records and fallback_v1 is not None and fallback_v1.is_file():
+                    layout = "v1_ui_library_json"
+                    records, v1_sha = parse_v1_library_json(fallback_v1, max_file_bytes=max(MAX_V1_FILE_BYTES, max_file_bytes))
+                    commit_sha = v1_sha
+                    norm_lib_dir = normalize_posix_path(fallback_v1)
+            else:
+                assert fallback_v1 is not None
+                records, v1_sha = parse_v1_library_json(fallback_v1, max_file_bytes=max(MAX_V1_FILE_BYTES, max_file_bytes))
+                if commit_sha == "v1_unknown":
+                    commit_sha = v1_sha
+
             rows_to_insert: list[tuple[Any, ...]] = []
-            for entry_file in sorted(lib_dir.rglob("entry.json")):
-                try:
-                    data = json.loads(entry_file.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    continue
-                cni = data.get("CNickelIndex")
-                if not cni:
-                    continue
-                nickel = cni.split(":", 1)[0]
-                mc = data.get("MassConfig") or {}
-                results_file = entry_file.parent / "results.json"
-                has_res = 1 if results_file.is_file() else 0
-
-                analytic_results = [
-                    r for r in (data.get("Results") or [])
-                    if isinstance(r, dict) and r.get("resultDataId")
-                ]
-                max_eps = max((int(r["epsOrder"]) for r in analytic_results if isinstance(r.get("epsOrder"), int)), default=None)
-                alphabet = analytic_results[0].get("alphabet", []) if analytic_results else []
-                preview = analytic_results[0].get("resultTeXPreview", "") if analytic_results else ""
-
+            for r in records:
                 rows_to_insert.append(
                     (
-                        cni,
-                        nickel,
-                        data.get("CanonicalName", ""),
-                        data.get("Loops"),
-                        data.get("NumPropagators"),
-                        data.get("MassScales"),
-                        data.get("FunctionClass", ""),
-                        int(data.get("Genus", 0) or 0),
-                        mc.get("edgeMassPattern", ""),
-                        mc.get("extLegSignature", ""),
-                        has_res,
-                        max_eps,
-                        normalize_posix_path(entry_file.relative_to(lib_dir)),
-                        normalize_posix_path(results_file.relative_to(lib_dir)) if has_res else None,
-                        json.dumps(alphabet),
-                        preview,
-                        json.dumps(analytic_results),
+                        r["cni"],
+                        r["nickel_index"],
+                        r["canonical_name"],
+                        r["loops"],
+                        r["legs"],
+                        r["num_propagators"],
+                        r["mass_scales"],
+                        r["function_class"],
+                        r["genus"],
+                        r["epsilon_order"],
+                        r["edge_mass_pattern"],
+                        r["ext_leg_signature"],
+                        1 if r["has_results"] else 0,
+                        r["max_eps_order"],
+                        r["entry_rel_path"],
+                        r["results_rel_path"],
+                        json.dumps(r["alphabet"]),
+                        r["result_tex_preview"],
+                        json.dumps(r["results_meta"]),
+                        json.dumps(r["names"]),
+                        r["description"],
+                        json.dumps(r["references"]),
+                        json.dumps(r["records"]),
+                        r["edges_text"],
+                        r["nodes_text"],
+                        r["search_text"],
+                        r["layout"],
                     )
                 )
 
+            conn.execute("DELETE FROM library_entries")
             conn.executemany(
                 """
                 INSERT OR REPLACE INTO library_entries VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """,
                 rows_to_insert,
             )
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", (_LIB_INDEX_SCHEMA_VERSION,))
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('layout', ?)", (layout,))
             conn.execute("INSERT OR REPLACE INTO meta VALUES ('commit_sha', ?)", (commit_sha,))
-            conn.execute("INSERT OR REPLACE INTO meta VALUES ('lib_dir', ?)", (normalize_posix_path(lib_dir),))
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('lib_dir', ?)", (norm_lib_dir,))
             conn.execute("INSERT OR REPLACE INTO meta VALUES ('indexed_at', ?)", (datetime.now(timezone.utc).isoformat(),))
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('skipped_oversized', ?)", (str(skip_stats["skipped_oversized"]),))
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('skipped_symlink', ?)", (str(skip_stats["skipped_symlink"]),))
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('skipped_invalid', ?)", (str(skip_stats["skipped_invalid"]),))
             conn.commit()
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        with_results = sum(1 for r in rows_to_insert if r[10] == 1)
+        with_results = sum(1 for r in rows_to_insert if r[12] == 1)
         return {
             "rebuilt": True,
+            "layout": layout,
             "commit_sha": commit_sha,
-            "lib_dir": normalize_posix_path(lib_dir),
+            "lib_dir": norm_lib_dir,
             "entries_indexed": len(rows_to_insert),
             "entries_with_results": with_results,
+            "skipped_oversized": skip_stats["skipped_oversized"],
+            "skipped_symlink": skip_stats["skipped_symlink"],
+            "skipped_invalid": skip_stats["skipped_invalid"],
             "elapsed_ms": round(elapsed_ms, 2),
             "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+            "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
         }
 
-    def lookup_cni(self, cni: str, *, load_compressed_results: bool = True) -> dict[str, Any] | None:
+    def lookup_cni(
+        self,
+        cni: str,
+        *,
+        load_compressed_results: bool = True,
+        max_tex_chars: int = DEFAULT_TEX_CHARS,
+    ) -> dict[str, Any] | None:
         """O(1) lookup by CNickelIndex; flags elliptic / Genus >= 1 for instant AMFlow routing."""
         t0 = time.perf_counter()
+        if not isinstance(cni, str) or not cni:
+            return None
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM library_entries WHERE cni = ?", (cni,)).fetchone()
             if row is None:
                 return None
-            lib_dir_row = conn.execute("SELECT value FROM meta WHERE key='lib_dir'").fetchone()
-            lib_dir = Path(lib_dir_row["value"]) if lib_dir_row else None
+            meta = {
+                r["key"]: r["value"]
+                for r in conn.execute("SELECT key, value FROM meta WHERE key IN ('lib_dir', 'layout')").fetchall()
+            }
+            lib_dir = Path(meta["lib_dir"]) if meta.get("lib_dir") else None
 
-        rec = dict(row)
-        rec["alphabet"] = json.loads(rec.pop("alphabet_json") or "[]")
-        rec["results_meta"] = json.loads(rec.pop("results_meta_json") or "[]")
-        rec["has_results"] = bool(rec["has_results"])
-        is_elliptic = (rec.get("function_class", "").lower() == "elliptic") or (int(rec.get("genus") or 0) >= 1)
-        rec["early_route_to_amflow"] = is_elliptic
-        rec["routing_hint"] = "amflow_only_elliptic" if is_elliptic else ("library_hit" if rec["has_results"] else "subtropica_compute")
-        rec["attribution"] = SUBTROPICA_DATA_ATTRIBUTION
+        rec = _row_to_library_dict(row, include_graph_text=False)
 
-        if load_compressed_results and rec["has_results"] and lib_dir and rec["results_rel_path"]:
-            rpath = lib_dir / rec["results_rel_path"]
-            if rpath.is_file():
-                rec["results_payload"] = json.loads(rpath.read_text(encoding="utf-8"))
+        if (
+            load_compressed_results
+            and rec["has_results"]
+            and lib_dir
+            and meta.get("layout") == "v2_library_bundled"
+            and rec["results_rel_path"]
+        ):
+            rel = rec["results_rel_path"]
+            lib_real = os.path.realpath(os.fspath(lib_dir))
+            rpath = os.path.join(lib_real, rel)
+            if ".." not in Path(rel).parts and os.path.realpath(rpath) == rpath:
+                try:
+                    raw_payload = read_json_safe(rpath, max_bytes=MAX_FILE_BYTES, raise_on_error=True)
+                    clean_payload = sanitize_results_payload(raw_payload, max_tex_chars=max_tex_chars)
+                    if clean_payload is not None:
+                        rec["results_payload"] = clean_payload
+                except (OversizedFileError, UnsafePathError, CNickelError, OSError, ValueError) as exc:
+                    rec["results_skipped_reason"] = sanitize_text(str(exc), 200, single_line=True)
 
         rec["lookup_ms"] = round((time.perf_counter() - t0) * 1000.0, 4)
         return rec
+
+    def lookup_graph(
+        self,
+        edges: Sequence[Any],
+        nodes: Sequence[Any] = (),
+        *,
+        load_compressed_results: bool = True,
+        limit: int = 20,
+        max_tex_chars: int = DEFAULT_TEX_CHARS,
+    ) -> dict[str, Any]:
+        """Zero-kernel graph lookup via ``CNickelIndex`` with exact vertex/mass verification."""
+        t0 = time.perf_counter()
+        safe_limit = max(1, min(int(limit), 100))
+        canon = canonicalize_graph(edges, nodes)
+        cni = canon["cni"]
+        topology = canon["topology"]
+        notes: list[str] = []
+        if canon["dropped_legs"]:
+            notes.append("all external legs sit on one vertex, so it was searched as a vacuum graph")
+
+        with self._connect() as conn:
+            exact_row = conn.execute("SELECT * FROM library_entries WHERE cni = ?", (cni,)).fetchone()
+            topo_rows = conn.execute(
+                "SELECT * FROM library_entries WHERE nickel_index = ? ORDER BY cni LIMIT ?",
+                (topology, safe_limit),
+            ).fetchall()
+            topo_total = conn.execute(
+                "SELECT COUNT(*) AS n FROM library_entries WHERE nickel_index = ?",
+                (topology,),
+            ).fetchone()["n"]
+
+        result: dict[str, Any] = {
+            "match": "none",
+            "cni": cni,
+            "topology": topology,
+            "count": 0,
+            "rows": [],
+            "early_route_to_amflow": False,
+            "routing_hint": "subtropica_compute",
+            "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+            "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
+        }
+
+        maps = None
+        if exact_row is not None:
+            maps = compute_graph_label_maps(
+                edges,
+                nodes,
+                exact_row["edges_text"],
+                exact_row["nodes_text"],
+                found=canon,
+            )
+            if maps is not None:
+                entry = self.lookup_cni(
+                    cni,
+                    load_compressed_results=load_compressed_results,
+                    max_tex_chars=max_tex_chars,
+                )
+                if entry is not None:
+                    notes.extend(maps.pop("notes", []))
+                    result.update(
+                        match="exact",
+                        count=1,
+                        entry=entry,
+                        rows=[_compact_library_row(entry)],
+                        early_route_to_amflow=bool(entry["early_route_to_amflow"]),
+                        routing_hint=entry["routing_hint"],
+                        **maps,
+                    )
+            else:
+                notes.append(
+                    "an entry shares this CNickelIndex with different masses (multi-digit label collision)"
+                )
+
+        if result["match"] == "none" and topo_rows:
+            configs = [_compact_library_row(_row_to_library_dict(r)) for r in topo_rows]
+            result.update(
+                match="topology",
+                configurations_count=int(topo_total),
+                configurations=configs,
+                rows=configs,
+            )
+
+        if notes:
+            result["notes"] = notes
+        result["lookup_ms"] = round((time.perf_counter() - t0) * 1000.0, 4)
+        return result
+
+    def search(
+        self,
+        *,
+        query: str | None = None,
+        cni: str | None = None,
+        nickel: str | None = None,
+        edges: Sequence[Any] | None = None,
+        nodes: Sequence[Any] | None = None,
+        loops: int | None = None,
+        legs: int | None = None,
+        mass_scales: int | None = None,
+        function_class: str | None = None,
+        has_results: bool | None = None,
+        limit: int = 20,
+        load_compressed_results: bool = False,
+        max_tex_chars: int = DEFAULT_TEX_CHARS,
+    ) -> dict[str, Any]:
+        """Search the indexed library by graph, CNI, Nickel topology, keyword query, or filters."""
+        if edges is not None or nodes is not None:
+            if edges is None or nodes is None:
+                raise CNickelError("Graph search requires both edges and nodes (use nodes=[] for vacuum)")
+            return self.lookup_graph(
+                edges,
+                nodes,
+                load_compressed_results=load_compressed_results,
+                limit=limit,
+                max_tex_chars=max_tex_chars,
+            )
+
+        safe_limit = max(1, min(int(limit), 100))
+
+        if cni is not None and query is None and nickel is None and all(
+            v is None for v in (loops, legs, mass_scales, function_class, has_results)
+        ):
+            clean_cni = sanitize_text(cni, 200, single_line=True)
+            entry = self.lookup_cni(
+                clean_cni,
+                load_compressed_results=load_compressed_results,
+                max_tex_chars=max_tex_chars,
+            )
+            if entry is None:
+                return {
+                    "match": "none",
+                    "cni": clean_cni,
+                    "count": 0,
+                    "total_matches": 0,
+                    "rows": [],
+                    "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+                    "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
+                }
+            return {
+                "match": "exact",
+                "cni": clean_cni,
+                "count": 1,
+                "total_matches": 1,
+                "entry": entry,
+                "rows": [_compact_library_row(entry)],
+                "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+                "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
+            }
+
+        clauses: list[str] = []
+        params: list[Any] = []
+
+        if cni is not None:
+            clauses.append("cni = ?")
+            params.append(sanitize_text(cni, 200, single_line=True))
+        if nickel is not None:
+            n_val = sanitize_text(nickel, 200, single_line=True).split(":", 1)[0]
+            clauses.append("nickel_index = ?")
+            params.append(n_val)
+        if query is not None:
+            if len(query) > MAX_QUERY:
+                raise CNickelError(f"query exceeds MAX_QUERY={MAX_QUERY} characters")
+            q_clean = sanitize_text(query, MAX_QUERY, single_line=True).lower()
+            for token in q_clean.split():
+                clauses.append("search_text LIKE ? ESCAPE '\\'")
+                params.append(f"%{_escape_like(token)}%")
+        if loops is not None:
+            clauses.append("loops = ?")
+            params.append(int(loops))
+        if legs is not None:
+            clauses.append("legs = ?")
+            params.append(int(legs))
+        if mass_scales is not None:
+            clauses.append("mass_scales = ?")
+            params.append(int(mass_scales))
+        if function_class is not None:
+            fc = sanitize_text(function_class, 120, single_line=True).lower()
+            clauses.append("LOWER(function_class) LIKE ? ESCAPE '\\'")
+            params.append(f"%{_escape_like(fc)}%")
+        if has_results is not None:
+            clauses.append("has_results = ?")
+            params.append(1 if has_results else 0)
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connect() as conn:
+            total = conn.execute(f"SELECT COUNT(*) AS n FROM library_entries{where}", tuple(params)).fetchone()["n"]
+            rows = conn.execute(
+                f"SELECT * FROM library_entries{where} ORDER BY has_results DESC, cni ASC LIMIT ?",
+                tuple(params) + (safe_limit,),
+            ).fetchall()
+
+        compact = [_compact_library_row(_row_to_library_dict(r)) for r in rows]
+        return {
+            "match": "query" if compact else "none",
+            "count": len(compact),
+            "total_matches": int(total),
+            "rows": compact,
+            "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+            "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
+        }
 
     def stats(self) -> dict[str, Any]:
         with self._connect() as conn:
@@ -1496,11 +1944,16 @@ class SubTropicaLibraryIndex:
             ).fetchone()
         return {
             "db_path": normalize_posix_path(self.db_path),
+            "layout": meta.get("layout"),
             "lib_dir": meta.get("lib_dir"),
             "commit_sha": meta.get("commit_sha"),
             "indexed_at": meta.get("indexed_at"),
             "entries": int(row["entries"]),
             "with_results": int(row["with_results"]),
             "elliptic_count": int(row["elliptic_count"]),
+            "skipped_oversized": int(meta.get("skipped_oversized", 0)),
+            "skipped_symlink": int(meta.get("skipped_symlink", 0)),
+            "skipped_invalid": int(meta.get("skipped_invalid", 0)),
             "attribution": SUBTROPICA_DATA_ATTRIBUTION,
+            "untrusted_data_notice": UNTRUSTED_DATA_NOTICE,
         }

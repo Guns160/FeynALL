@@ -8,6 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.0] - 2026-12-31
+
+### Added
+- **Bundled Source-Only MIT SubTropica `2.0.0` (`patch_version: 4`)**: Upgraded `plugins/feynall/engines/subtropica/` from `1.2.16` to upstream **SubTropica 2.0.0** (exact 9 MIT source/metadata files; zero binaries, zero CC BY-NC-SA `library-bundled/` data), adding Salvatori's undamped tropical subtraction scheme (`arXiv:2612.17265`, `"Subtraction" -> Automatic | "Damped" | "Undamped"`), `$STLastRoute` routing diagnostics, and `STAssembleNumeric`.
+- **Hardened `feynall-mcp` Local Supervisor (`procs.py`, `runners/local.py`, `jobs.py`, `doctor.py`)**: Added C-locale `ps` descendant-tree tracking (`ppid+pgid`), Linux `VmRSS+VmSwap` / macOS `ri_phys_footprint` memory enforcement, pre-flight and mid-run disk space guards, `python3 -I` isolated supervisor launch, config SHA-256 verification, safe-PATH filtering, fixed-path `wolframscript` discovery, and structured `failure_reason` (`timeout`, `memory`, `disk`, `no_license_seat`, `failed`, `cancelled`) + `memory_mb` reporting (`tests/test_supervisor_hardening.py`).
+- **Zero-Kernel Pure-Python `CNickelIndex` & Dual v2/v1 Read-Only Library Index (`accel/cnickel.py`)**: Added zero-kernel canonical Nickel index computation (verified 1107/1107 against local SubTropica libraries) and eval-free read-only library lookup wired into `mi_cache_lookup` with strict untrusted-data boundaries (symlink refusal, 4 MB/64 MB file caps, ANSI/control/bidi stripping, `UNTRUSTED_DATA_NOTICE`; zero CC BY-NC-SA data distributed) (`tests/test_cnickel_library.py`).
+- **50/50 Independent Blind Published-Paper Reproductions**: Completed all **50/50** zero-leak blind multi-loop reproductions (`gemini-flash-worker-agy`, adding 1- and 2-loop QCD $\beta$-function, quark mass anomalous dimension $\gamma_m$, and heavy-top $Hgg$ EFT matching $C_1$) summarized in [`README.md`](README.md).
+- **Controlled 4-Arm Ablation Study & Solo Pure Compute-Kernel Microbenchmark**: Added concise summary tables in [`README.md`](README.md) comparing `A0` (bare LLM+Wolfram, 90% phys, 10% silent errors), `A1` (single-backend without verifier, 90% phys, 10% silent errors), `A2` (full FeynALL bundled `1.0×`, 100% phys, 0% silent errors), and `A3` (full FeynALL accelerated `feynall-fast`, 100% phys, 0% silent errors, **2.29×** E2E speedup), alongside solo pure compute-kernel speedups (**10.31×** aggregate across 4 AMFlow 2.0 DE systems up to **25.58×**, and **2.64×–8.13×** on 2L/3L SubTropica multiscale topologies with **17×–37.8×** gauge/LR-search acceleration, all verified to **55.0 exact digits**).
+- **Claude Code Sparse Marketplace Install**: Documented `claude plugin marketplace add Guns160/FeynALL --sparse .claude-plugin plugins/feynall` in [`README.md`](README.md) and [`docs/installation.md`](docs/installation.md), and added Salvatori (`arXiv:2612.17265`) across [`CITATIONS.bib`](CITATIONS.bib), [`CITATION.cff`](CITATION.cff), and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+### Changed
+- **Version-Aware SubTropica `2.0.0` Form-2 Sign Contract**: Updated `subtropica_eval.wl.j2`, `conventions.py`, `benchmarks/papers/{01,04}`, skills, and rules to auto-detect `SubTropica`Private`stPropagatorSignPhase` at runtime (`external_sign_multiplier = 1` on `v2.0.0+`, `(-1)^Total[a]` on `v1.2.x`), preventing double sign negation while preserving `sign_factor_applied` contract compatibility.
+- **Template Diagnostics & Guardrails**: Added `Internal`AddHandler["Message", ...]` structured `wolfram_messages` capture to both `subtropica_eval.wl.j2` and `amflow_solve.wl.j2`, and a 50,000-leaf `safeSimplify` guard (`Collect` + `Together` + `TimeConstrained[..., 120]`) in `subtropica_eval.wl.j2`.
+
+### Fixed
+- **Nightly Live HEP Workflow Parse Failure (PR #15)**: Moved invalid `${{ runner.temp }}` out of `jobs.live-hep.env` in `.github/workflows/live-hep-nightly.yml` into `GITHUB_ENV` + step-level `with.path`, gated scheduled runs on `vars.FEYNALL_ENABLE_NIGHTLY_LIVE_HEP == 'true'`, and added a workflow regression guard in `tests/test_setup_scripts.py`.
+- **Agent Eval Grader Diagram Caps (`06`, `07`, `09`)**: Widened underestimated authentic 1PI FeynArts diagram count upper bounds for `06_qcd_beta_1loop_2loop` (loop-2 `60 -> 120`), `07_qcd_quark_mass_anom_dim` (loop-1 `8 -> 15`), and `09_higgs_gg_2loop_matching` (loop-2 `30 -> 40`).
+
+---
+
 ## [0.4.0] - 2026-12-30
 
 ### Added
@@ -110,7 +130,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
 - Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
 
-[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Guns160/FeynALL/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Guns160/FeynALL/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Guns160/FeynALL/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/Guns160/FeynALL/compare/v0.2.1...v0.2.2

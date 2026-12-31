@@ -366,7 +366,8 @@ def test_local_profile_polymake_path_reaches_environment(tmp_path, monkeypatch):
     real_popen = subprocess.Popen
 
     def fake_popen(argv, **kwargs):
-        cfg = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+        assert argv[1] == "-I"
+        cfg = json.loads(Path(argv[3]).read_text(encoding="utf-8"))
         captured["env"] = cfg["env"]
         return type("P", (), {"pid": 1})()
 
@@ -415,7 +416,8 @@ def test_bundled_subtropica_binary_and_polymake_guards():
     assert "{202, 254, 186, 190}" in st_wl
     assert "Take[bytes, 2] === {77, 90}" in st_wl
     assert "FindExecutable[" not in st_wl
-    assert '"/usr/local/bin/polymake"' in st_wl and '"/usr/bin/polymake"' in st_wl
+    assert '"/usr/local/bin"' in st_wl and '"/usr/bin"' in st_wl
+    assert 'stDefaultBinary[{"polymake"}]' in st_wl
     assert 'RegularExpression["VERTICES\\\\s+[-+]?\\\\d+"]' in st_wl
     assert 'RegularExpression["MAXIMAL_CONES\\\\s+\\\\{\\\\s*\\\\d+"]' in st_wl
 

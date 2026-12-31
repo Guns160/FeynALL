@@ -1,5 +1,11 @@
 (* ::Package:: *)
 
+(* HyperIntica comes from the directory of this file.  BeginPackage alone would search $Path,
+   which can lead to the HyperIntica of another version (2026-12-29).  No symbol here: the
+   context is still that of the session. *)
+If[! MemberQ[$Packages, "HyperIntica`"],
+  If[FileExistsQ[#], Get[#]] &[FileNameJoin[{DirectoryName[$InputFileName], "HyperIntica.wl"}]]];
+
 BeginPackage["SubTropica`",{"HyperIntica`","Parallel`Developer`"}];
 
 
@@ -14,18 +20,188 @@ Off[General::shdw];
 (* Auto-load MZV lookup tables from the same directory as this file *)
 Get[FileNameJoin[{DirectoryName[$InputFileName], "mzv.wl"}]];
 
+(* ::Section::Closed:: *)
+(*Public API declarations*)
+
+
+(* The public names of the package.  These mentions create the symbols in SubTropica` before
+   the private context begins, so every later definition attaches to the public symbol.  Hold
+   prevents evaluation: a bare `name;` would evaluate a symbol with an own value on load
+   (FeynmanDraw opens a window).
+   Every other name of this file is private, the local variables of the start-up code below
+   included.  Until 2026-12-29 this list stood after the start-up code, and its pattern and
+   local names (args, opts, vars, data, path, result, v, x, y, ...) were exported: a session
+   variable of such a name lost its value when the package was loaded (side findings 17 and
+   22 of SubTropica v2).  scripts/test_exports.wl compares the exported names with this list.
+   The first part came from notes/namespace_refactor/public_api/emit_declarations.wls; the
+   list is now kept by hand. *)
+
+Hold[
+$STFactorPredictorTable; AMFlowPath; Applyd; BenchmarkNudge; CleanZeroInf; STBuildFactorTable; STFactorPredictor; computeNickelIndex;
+ConfigureSubTropica; ContactQ; DeleteTadpoles; DiffExpPath; dimension; EdgesLabel; eps; FermatPath; FeynmanDraw; FeynmanIntegrate; FeynmanPlot;
+FeyntropPath; FIESTAPath; FindRoots; FiniteFlowPath; FIREPath; FormPath; G; Gauge; GenerateKinematics; GinshPath; Heuristic; HighlightedEdges; hlpF;
+hlpI; HyperFlintDataPath; HyperFlintPath; HyperFormPath; HyperIntPath; HyperLogProceduresPath; IterIntPath; KiraPath; l; LibraPath; LiteIBPPath;
+LiteRedPath; ln; m; M; MaplePath; mm; MM; NeatIBPPath; Normalization; NoTadpoleQ; numerator; OneVertexIrreducibleQ; p; P; PolyLogToolsPath;
+PolymakeConcurrencyFraction; PolymakePath; PythonPath; q; ReflectionQ; RunSOFIA; s; s12; s15; s23; s34; s45; ScreeningLR; SimplifyOutput;
+SingularPath; SOFIASymanzik; SolverBound; SOLVERBOUND; SPQRPath; SPQRPolynomialQuotient; SPQRPolynomialQuotientRemainder;
+SPQRPolynomialQuotientRemainderBatch; SPQRPolynomialRemainder; STApplyRootFactoring; STAvailableHeuristics; stBadge; STBeachmark; STBenchmark;
+stBoundedToInfinity; STBrowser; STBuildLibraryJSON; stBuildSTCommand; stBuildSymbolicSubRules; STCheckDependencies; STClearDirectories;
+STCNickelToGraph; STCNickelToSTCommand; stCommand; stCompareLaurent; STComputeAndVerify; stComputeLegOrder; stComputeNormalizedSymbolFields;
+stComputeSymbolFields; STContinueRays; STDeclarePositiveVariables; STDependencies; stDiscoverHyperFlint; stDiscoverHyperInt; stDiscoverIterInt;
+stDispatchFubini2; STDrawGraph; STEchoLinearOrders; STEmitDecision; stEnsureDoppioLoaded; stEnsureEffortlessLoaded; stEnsureSOFIALoaded; stErr;
+STEuclideanMandelstams; STEvaluate; STEvaluateEuler; STEvaluateEulerIntegral; STEvaluateFeynman; STEvaluateFeynmanG; STEvaluateGraph;
+STEvaluateGraphFromPropagators; STEvaluateII; STEvaluateSubtractionNP; STExpandIntegral; stExtractAlgebraicLetters; STFactor; STFasterFubini;
+STFasterFubini2; STFastIntegration; stFindEuclideanRegion; STfindLinearlyReducibleOrders; STfindLinearlyReducibleOrders2; STFindLROrdersHF;
+STFindLROrdersScanHF; STFlipEuclideanMandelstams; STformatHyperIntMapleOut; STformatSingleHlog; STFubiniDoppio2; STFubiniLR; stGateVerification;
+STGenerateIntegrand; stGetContributorField; STGetFeynmanIntegrandG; STGetIntegrandData; STGetKinematics; STGetLoopsProps; STGetPropagators;
+STGetRegionVectors; STgetUF; stHFArchDir; stHFFactoredRationalIntegral; stHFLibraryEnsureLoaded; STHyperFlint; STHyperForm; stHyperFlintAddonDir;
+stHyperFlintBuildRequest; stHyperFlintDataPathCandidates; stHyperFlintLibraryFileName; stHyperFlintLibraryPathCandidates; stHyperFlintSearchPaths;
+STHyperLogProcedures; STInstallAutocompletion; STIntegrate; STIntegrateHF; STIntegrateOrders; STIntegrateSubtractionNP; stIsSharedMassLeg;
+stIterIntDriver; stIterIntNumStr; stIterIntParse; STLaunchHyperIntica; STLaunchHyperInticaAll; STLaunchHyperInticaAllKernelIntegrator;
+STLinearCrawlWeight; STLoadCheckpoint; stLoadRootSubs; stLRResultNOLRQ; stMakeVerificationPoint; STMapIntoLoop; STMapSeries; stMmaExprToPython;
+STNIntegrate; stNIntegratePySecDec; stNormalizeSubstitutions; STOptionValues; STParseHyperLogProceduresOutput; stPickKinPointOpts; STPreAnalysis;
+stPrintGreeting; STPuiseux; stPySecDecEvaluate; stPySecDecFromPropagators; STReadResults; stReadSubstitutions; STResetConfig; STResetKernelCaches;
+stResolveEulerSubstitutions; stResolveGraphSubstitutions; stResolveHyperFlintDataPath; stResultToTeX; STReview; stRunDependencyTests;
+stSanitizeNickel; STSaveCheckpoint; STSaveResult; STSetContributor; STsetupDirectoryExpansion; STSetupKernel; stSetupKernelImpl; stSharedMassLegs;
+STStop; STSubmitResult; STSubtractionFormula; STSymanzik; STSymanzikGraph; stSymbolicEval; STSyncLibrary; stTestOneDependency; stTeXSemicolon;
+STtoCoeffMonPols; STToFibrationBasis; STToGinsh; STToHyper; STToIterInt; STtoMyGraph; STToPySecDec; STTropicalAnalysis; STTropicalizeIntegrand;
+stTruncateTeX; STVerify; stVerifyEulerQuadruple; stVerifyEvalSymbolicGeneric; STwrapError; stWrapRootSubs; Subtopologies; SubTropicaID;
+SymbolicEvaluator; t; TopSectorOnly; w; X; z; zeta; zz; $AMFlowLoaded; $AMFlowPath; $anResult; $cacheDir; $chordEdges; $ComputationFailed;
+$diagramImage; $DiffExpPath; $edgeList; $edgeMomenta; $efl; $extm; $extMomLabels; $FermatPath; $FeyntropPath; $FIESTALoaded; $FIESTAPath;
+$FiniteFlowPath; $FIREPath; $FormPath; $GinshCommand; $HyperFLINTAvailable; $integrationConfig; $integrationPending; $integrationResult; $intm;
+$KernelSetupQ; $KiraPath; $LibraPath; $LiteIBPPath; $LiteRedPath; $loopMomenta; $MapleCommand; $massSubstitutions; $memoFactorList; $n0r; $ne;
+$NeatIBPPath; $nl; $nloops; $PolyLogToolsPath; $PolymakeCommand; $PolymakeConcurrencyFraction; $PolynomialQuotientFFFile; $ppqMemo;
+$ppqMemoDefinition; $ppqMemoLR; $ppqMemoLRDefinition; $propExponents; $PythonCommand; $serverObj; $ShowBenchmarkNudge; $SingularPath; $STAbortControl;
+$STActiveKernelCount; $STAutocompletionData; $stBenchmarkCasesSource; $stBenchmarkColWidths; $STBenchmarkDataFile; $stBenchmarkIntegrator;
+$stBenchmarkLRBackend; $STCachedLRGauge; $stCheckDivergencesManaged; $STCoefficients; $stCommandPrinted; $STCompletedJobsLog; $STConfigFile;
+$stContributor; $stContributorFile; $STCurrentFace; $STCurrentIntegrand; $STCurrentOrder; $STDependencies; $STDispatchHFCount; $STDispatchHFTime;
+$STDispatchHICount; $STDispatchHITime; $STDispatchProfile; $STDispatchProfileLog; $STEagerKernelPool; $STEagerLaunchTask; $STEdges; $STEffortlessPath;
+$stEuclideanPoint; $STFasterFubini2DebugLog; $stFIESTACallCounter; $stFIESTASDEval; $stFIESTAUF; $STFindRootsJobStride; $STFindRootsParallelSafe;
+$STGraph; $STHeuristicInfo; $stHFExecEnsured; $STHFFallbackCount; $STHFFallbackWarned; $STHFLastStrategy; $STHFLibClearState; $STHFLibFindLROrders;
+$STHFLibFindLROrdersScan; $STHFLibHyperFlintSym; $STHFLibVersion; $STHFSchemaVersionExpected; $stHFSchemaWarnOnce; $STHFStrategyCounters;
+$stHFVersionWarnOnce; $STHyperFlintCallCount; $STHyperFlintDataPath; $STHyperFlintLibraryPath; $STHyperFlintPath; $STHyperFlintSearchPaths;
+$STHyperFlintThreads; $STHyperFlintTotalTime; $STHyperFlintUseLibraryLink; $SThyperIntPath; $STHyperIntSearchPaths; $STHyperLogProceduresKnownSymbols;
+$STHyperLogProceduresParserSizeBudget; $STHyperLogProceduresPath; $STHyperLogProceduresSearchPaths; $stInsideDiagramPipeline; $STIntegrand;
+$STIterIntPath; $STIterIntSearchPaths; $STJobTrackingDir; $stKinPtDeprecationShown; $STLastBenchmarkResults; $STLastVacuumPeriod; $STLROrderBackend;
+$STManifestURL; $STMaxTermsPerKernel; $stMessageNoiseTagPrefixes; $STNodes; $stNormMassRules; $stNotebook; $STOptionValues;
+$STOverwritePreviousDirectories; $STPolymakeProcess; $stPostStageInstrumentation; $STPrefactor; $stPrintCells; $STPropagators; $STQuadruple;
+$STRawBaseURL; $STRequestedKernelCount; $stRootSubstitutions; $stServerPort; $stServerURL; $STSetupDirCallCount; $STSetupDirPutTime; $stSOFIALoaded;
+$STSOFIAPath; $STSubmitURL; $stSubsNotSet; $STSuppressStaleWarn; $STSymbolicEvaluator; $STTropicalDataCache; $stUIComms; $STUseFastProportionalDedup;
+$STVariables; $stVerbose; $STViewerVersion; $SubTropicaDir; $SubTropicaHFVersionExpected; $SubTropicaInstallDir; $SubTropicaVersion; $uiResult;
+$viewerProcess; $STHFLibFactorTable; $STHyperFlintAllowCLI; $stEuclideanManagedByGraph; IntegrationOrder; STFindSingularities; STForgetCoefficients;
+STNewton; STVersionInfo; stSolverBoundTrip; STUndampedSubtraction; $STLastRoute; STAssembleNumeric; STCGTable; d; EffortlessPath; MsolvePath;
+multiDegreeNP; mzvAllReductionsOLD; mzvDoubleReductions; mzvSingleReductions; mzvTripleReductions; SOFIAPath; stBadgeGlyph; stBenchmarkNudgeLine;
+stBinarySearchDirs; stBinaryVersion; stBuildBadgeRow; stCenterBadgeRow; stDefaultBinary; stDiscoverHyperForm; stDiscoverHyperLogProcedures;
+stExecutableFileQ; stExpandTilde; stFindBinary; stFindBrew; stFindOnPath; stFirstExecutable; STFlattenIndexedSymbols; stGinshVersion; stHFCliBaseEnv;
+stHFDecodeExitCode; stHFEnsureExec; stHFLoadDir; stHFTailTake; stHyperFlintTryLoadLibrary; stHyperFlintTryLoadOne; stHyperFlintWarnIfStale;
+stHyperFormBinary; STInstallDependencies; STInstallDependency; stInstallRunOne; stMapleVersion; stPathDirs; STPositiveVariables; stReadPacletVersion;
+stRequireTool; stResolveHyperFlintLibraryPath; stResolvePath; stRunDependencyChecks; STStripMmaContexts; STToHyperReduction; STtropicalDataMaxTime;
+stUpgradeLegacyDefault; zeroInfRules; zeroInfRulesHALF; zeroInfRulesTWO; ZetaValue; $HyperFORMAvailable; $MsolvePath; $stFormOnPATHCache;
+$stHFVersionRejectPrinted; $STHyperFormPath; $STInstallCommands; \[Alpha]; \[Beta]; \[Lambda];
+];
+Begin["`Private`"];
+
+
 $QuietPrint=True;  (* Turn off HyperIntica prints*)
 $HyperInticaCheckDivergences = False;  (* SubTropica: tropical geometry guarantees finiteness, skip divergence checks for speed *)
+
+(* ---------------------------------------------------------------- *)
+(*  Default locations of external binaries (issue #54)              *)
+(* ---------------------------------------------------------------- *)
+(*  polymake, ginsh, python3 and Singular default to the first copy *)
+(*  found in the standard install directories or on the kernel's    *)
+(*  PATH.  On macOS the directories come first: the front end       *)
+(*  inherits launchd's PATH, which lacks the Homebrew prefixes, and *)
+(*  /usr/bin is skipped because its python3 is the Xcode CLT stub   *)
+(*  (running it without the CLT pops up an install dialog).  On     *)
+(*  Linux the PATH comes first, since it carries the user's choice  *)
+(*  (an active conda env, ~/.local/bin), then the distribution,     *)
+(*  Linuxbrew and conda base prefixes.  A tool found nowhere keeps  *)
+(*  the Homebrew path on macOS, so the stRequireTool re-test picks  *)
+(*  up a later `brew install`, and its bare name elsewhere, so it   *)
+(*  resolves through PATH once installed.  A path set with          *)
+(*  ConfigureSubTropica overrides these defaults; a persisted one   *)
+(*  does too, unless it is a stale built-in default of an earlier   *)
+(*  version (see stUpgradeLegacyDefault).                           *)
+stBinarySearchDirs[os_String] := Switch[os,
+    "MacOSX",  {"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"},
+    "Windows", {},
+    _,         Join[{"/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin"},
+                    FileNameJoin[{$HomeDirectory, #, "bin"}] & /@
+                        {".linuxbrew", ".local", "miniforge3", "mambaforge",
+                         "miniconda3", "anaconda3"},
+                    {"/opt/conda/bin"}]];
+
+(* Absolute directories of the kernel's PATH.  Relative entries such as
+   "." are dropped, so a lookup never depends on the kernel's working
+   directory.  The `os` argument of this and the following helpers exists
+   for the regression test, which cannot rebind the Locked
+   $OperatingSystem. *)
+stPathDirs[os_String] := Module[{path = Environment["PATH"]},
+    If[!StringQ[path] || path === "", Return[{}, Module]];
+    Select[StringSplit[path, If[os === "Windows", ";", ":"]],
+        If[os === "Windows",
+            StringMatchQ[#, RegularExpression["([A-Za-z]:)?[\\\\/].*"]],
+            StringStartsQ[#, "/"]] &]];
+
+(* A regular file with at least one execute bit.  When the permission
+   bits are unavailable (Windows, or a kernel without the
+   "UnixPermissionsCode" property) the file counts as executable. *)
+stExecutableFileQ[f_String] := FileExistsQ[f] && !DirectoryQ[f] &&
+    ($OperatingSystem === "Windows" || Module[{c},
+        c = Quiet @ FileInformation[f, "UnixPermissionsCode"];
+        c = If[StringQ[c] && StringMatchQ[c, DigitCharacter ..],
+            FromDigits[c, 8], Quiet @ FileInformation[f, "Permissions"]];
+        !IntegerQ[c] || BitAnd[c, 8^^111] > 0]);
+
+(* First executable named `name` in `dirs` (on Windows also name.exe), or
+   None.  A name containing a slash is a path, not a command name. *)
+stFirstExecutable[name_String, dirs_List, os_String] :=
+    If[!StringFreeQ[name, "/"], None,
+        SelectFirst[
+            Flatten @ Outer[FileNameJoin[{#1, name <> #2}] &,
+                dirs, If[os === "Windows", {"", ".exe"}, {""}]],
+            stExecutableFileQ, None]];
+
+(* The command `name` resolved through the kernel's PATH, or None.  Pure
+   Wolfram Language, so it also works where `which` is not installed
+   (minimal Arch, Fedora and container images). *)
+stFindOnPath[name_String] := stFindOnPath[name, $OperatingSystem];
+stFindOnPath[name_String, os_String] :=
+    stFirstExecutable[name, stPathDirs[os], os];
+
+(* Absolute path of the first of `names` found, or None.  Every location
+   is tried for names[[1]] before names[[2]] is considered. *)
+stFindBinary[names_List] := stFindBinary[names, $OperatingSystem];
+stFindBinary[names_List, os_String] := Module[{dirs},
+    dirs = Switch[os,
+        (* skip /usr/bin, also spelled /usr//bin, /usr/./bin, /usr/bin/ *)
+        "MacOSX", Join[stBinarySearchDirs[os],
+            Select[stPathDirs[os], Fold[StringReplace, #,
+                {RegularExpression["/+"] -> "/",
+                 RegularExpression["/\\.(?=/|$)"] -> "",
+                 RegularExpression["(?<=.)/$"] -> ""}] =!= "/usr/bin" &]],
+        (* skip WindowsApps, whose python3.exe is the Microsoft Store
+           alias that only prints "Python was not found" *)
+        "Windows", Select[stPathDirs[os],
+            !StringContainsQ[#, "WindowsApps", IgnoreCase -> True] &],
+        _, Join[stPathDirs[os], stBinarySearchDirs[os]]];
+    SelectFirst[stFirstExecutable[#, dirs, os] & /@ names, StringQ, None]];
+
+stDefaultBinary[names_List] := stDefaultBinary[names, $OperatingSystem];
+stDefaultBinary[names_List, os_String] := Replace[stFindBinary[names, os],
+    None :> If[os === "MacOSX",
+        FileNameJoin[{"/opt/homebrew/bin", First[names]}], First[names]]];
+
+
 $PolymakeCommand = Module[{env = Environment["FEYNALL_POLYMAKE_PATH"], candidates},
-candidates = {
-If[StringQ[env] && env =!= "" && (FileExistsQ[env] || StringFreeQ[env, "/" | "\\"]), env, Nothing],
-FileNameJoin[{$HomeDirectory, ".feynall", "bin", "polymake"}],
-FileNameJoin[{$HomeDirectory, ".local", "bin", "polymake"}],
-"/opt/homebrew/bin/polymake",
-"/usr/local/bin/polymake",
-"/usr/bin/polymake"};
-FirstCase[candidates, x_String /; x =!= "" && (FileExistsQ[x] || x === env), "polymake"]];
-$GinshCommand    = "/opt/homebrew/bin/ginsh";
+    candidates = {
+        If[StringQ[env] && env =!= "" && (FileExistsQ[env] || StringFreeQ[env, "/" | "\\"]), env, Nothing],
+        FileNameJoin[{$HomeDirectory, ".feynall", "bin", "polymake"}],
+        FileNameJoin[{$HomeDirectory, ".local", "bin", "polymake"}]};
+    FirstCase[candidates, x_String /; x =!= "" && (FileExistsQ[x] || x === env),
+        stDefaultBinary[{"polymake"}]]];
+$GinshCommand    = stDefaultBinary[{"ginsh"}];
 $MapleCommand    = "maple";
 
 (* ---------------------------------------------------------------- *)
@@ -299,12 +475,28 @@ $STHyperFlintUseLibraryLink = False;  (* becomes True after successful load *)
    binary masquerading as the engine).  Set True to re-enable the CLI
    transport for development / debugging.
 
+   An installation without a library is a different case (side finding 41,
+   2026-12-29): the add-on for Intel Macs holds the program only.  There the
+   program does the work, provided that it reports the version of this
+   package; see stHFProgramAllowedQ.
+
    ONE exception is preserved regardless of this flag: inside a
    Parallelize subkernel ($KernelID > 0) the integration path still forces
    the CLI subprocess with OMP_NUM_THREADS=1, the R18/R20 RSS lever that
    lets 13-way parallel dispatch fit in RAM.  HF_FORCE_CLI is honoured only
    when this flag is True. *)
 $STHyperFlintAllowCLI = False;
+
+(* May the main kernel call the HyperFLINT program?  Yes if $STHyperFlintAllowCLI says so, and
+   if the installation has no library at all while the program has the version of this package.
+   A library that exists and does not load stays an error. *)
+stHFProgramAllowedQ[] := TrueQ[$STHyperFlintAllowCLI] ||
+    ($STHyperFlintLibraryPath === "" && StringQ[$STHyperFlintPath] && $STHyperFlintPath =!= "" &&
+     FileExistsQ[$STHyperFlintPath] &&
+     stHFProgramOfThisVersionQ[$STHyperFlintPath, AbsoluteTime[FileDate[$STHyperFlintPath]]]);
+(* only a success is stored: the first start of the program can exceed the time limit *)
+stHFProgramOfThisVersionQ[bin_, date_] := stHyperFlintProgramVersion[bin] === $SubTropicaVersion &&
+    (stHFProgramOfThisVersionQ[bin, date] = True);
 
 stHyperFlintLibraryFileName[] :=
     Which[
@@ -539,7 +731,7 @@ stHFLibraryEnsureLoaded[] := (
    mismatched-arch/ABI .dylib can escape the inner Quiet@Check guard. *)
 CheckAbort[stHFLibraryEnsureLoaded[], $STHyperFlintUseLibraryLink = False];
 
-$PythonCommand   = "/opt/homebrew/bin/python3";
+$PythonCommand   = stDefaultBinary[{"python3"}];
 $FIESTAPath      = FileNameJoin[{$HomeDirectory, "fiesta", "FIESTA5"}];
 $FIESTALoaded    = False;
 
@@ -562,7 +754,7 @@ $FIREPath        = FileNameJoin[{$HomeDirectory, "fire", "FIRE6"}];
 $FeyntropPath    = FileNameJoin[{$HomeDirectory, "feyntrop"}];
 $KiraPath         = "";
 $NeatIBPPath      = "";
-$SingularPath     = If[FileExistsQ["/opt/homebrew/bin/Singular"], "/opt/homebrew/bin/Singular", ""];
+$SingularPath     = Replace[stFindBinary[{"Singular"}], None -> ""];
 $PolyLogToolsPath = "";
 $LibraPath        = "";
 $DiffExpPath      = "";
@@ -812,7 +1004,7 @@ $STDependencies = <|
     "resolvedPath" -> "",
     "getPath" -> Function[$FIESTAPath],
     "usedBy" -> {"STNIntegrate (FIESTA)", "STVerify (FIESTA)"},
-    "installHint" -> "git clone https://bitbucket.org/feynmanIntegrals/fiesta && cd fiesta/FIESTA5 && ./configure --enable-qmc && make",
+    "installHint" -> "git clone https://gitlab.com/feynmanintegrals/fiesta && cd fiesta/FIESTA5 && ./configure --enable-qmc && make",
     "configHint" -> "ConfigureSubTropica[FIESTAPath -> \"/absolute/path/to/fiesta/FIESTA5\"]  (dir containing FIESTA5.m)"
   |>,
   "AMFlow" -> <|
@@ -995,7 +1187,7 @@ $STDependencies = <|
     "resolvedPath" -> "",
     "getPath" -> Function[$PolyLogToolsPath],
     "usedBy" -> {"MPL / symbol manipulation (PolyLogTools)"},
-    "installHint" -> "git clone https://gitlab.com/hampel-classen/polylogtools  (requires a Mathematica license)",
+    "installHint" -> "git clone https://gitlab.com/pltteam/plt  (requires a Mathematica license)",
     "configHint" -> "ConfigureSubTropica[PolyLogToolsPath -> \"/absolute/path/to/PolyLogTools\"]  (dir containing PolyLogTools.m)"
   |>,
   "Libra" -> <|
@@ -1004,7 +1196,7 @@ $STDependencies = <|
     "resolvedPath" -> "",
     "getPath" -> Function[$LibraPath],
     "usedBy" -> {"canonical differential equation form (Libra)"},
-    "installHint" -> "git clone https://github.com/Jiaqi-Li-IBM/Libra  (or download from the author's page)",
+    "installHint" -> "git clone https://github.com/rnlg/Libra  (or download from the author's page)",
     "configHint" -> "ConfigureSubTropica[LibraPath -> \"/absolute/path/to/Libra\"]  (dir containing Source/Libra.m)"
   |>,
   "DiffExp" -> <|
@@ -1013,30 +1205,46 @@ $STDependencies = <|
     "resolvedPath" -> "",
     "getPath" -> Function[$DiffExpPath],
     "usedBy" -> {"differential-equation numeric transport (DiffExp)"},
-    "installHint" -> "git clone https://github.com/LinusHepp/DiffExp  (Linus Hepp; MIT license)",
+    "installHint" -> "git clone https://gitlab.com/hiddingm/diffexp  (Martijn Hidding)",
     "configHint" -> "ConfigureSubTropica[DiffExpPath -> \"/absolute/path/to/diffexp\"]  (dir containing DiffExp.m)"
   |>
 |>;
 
-(* Resolve a bare command name to an absolute path via `which`.  Returns
-   the input unchanged when it already exists as a file; None if the
-   command can't be located. *)
-stResolvePath[path_] := Module[{pr, out, resolved},
+(* Resolve a configured command to an absolute path.  A bare command name
+   (no path separator) is looked up on the kernel's PATH only, as execvp
+   does: stFindOnPath, then `which`, never the working directory, where a
+   source checkout named like the tool would otherwise count as found.  A
+   path is returned absolute when it exists.  None if neither resolves. *)
+stResolvePath[path_] := Module[{pr, out},
   Which[
-    !StringQ[path] || path === "", None,
-    FileExistsQ[path],
-      resolved = Quiet[AbsoluteFileName[path]];
-      If[StringQ[resolved] && FileExistsQ[resolved], resolved, None],
-    True,
-      pr = Quiet @ Check[TimeConstrained[RunProcess[{"which", path}], 5, $TimedOut], $Failed];
-      If[AssociationQ[pr] && pr["ExitCode"] === 0,
-        out = StringTrim[pr["StandardOutput"]];
-        If[StringLength[out] > 0 && FileExistsQ[out], Quiet[AbsoluteFileName[out]], None], None]]];
+    !StringQ[path] || path === "",        None,
+    StringFreeQ[path, "/" | "\\"],
+      Replace[stFindOnPath[path], None :> (
+        pr = Quiet @ Check[
+          TimeConstrained[RunProcess[{"which", path}], 5, $TimedOut],
+          $Failed];
+        If[AssociationQ[pr] && pr["ExitCode"] === 0,
+          out = StringTrim[pr["StandardOutput"]];
+          (* absolute only: with "." or an empty segment in PATH,
+             `which` answers ./name from the working directory *)
+          If[StringStartsQ[out, "/"] && FileExistsQ[out], out, None],
+          None])],
+    FileExistsQ[path],                    AbsoluteFileName[path],
+    True,                                 None]];
+
+(* Issue #54: before the load-time detection above, every
+   ConfigureSubTropica call persisted the then hard-coded Homebrew
+   defaults (and "" for a missing Singular), so on Linux a saved config
+   masked the detected tools.  A persisted value that is one of those
+   `legacy` defaults and does not resolve on this machine yields to the
+   load-time default; any other persisted value, including a user path
+   that no longer exists, is kept, so the dependency banner reports it. *)
+stUpgradeLegacyDefault[persisted_, detected_, legacy_List] :=
+    If[MemberQ[legacy, persisted] && stResolvePath[persisted] === None,
+        detected, persisted];
 
 (* Both the load-time probe and the actual Newton computation read polymake
-   rows as data, never as Wolfram expressions. The probe runs before the main
-   private implementation is loaded. *)
-Begin["`Private`"];
+   rows as data, never as Wolfram expressions. *)
 Clear[STpolyToMath];
 STpolyToMath[text_String, cones_:False] := Module[{rows, signedInteger},
     rows = DeleteCases[StringTrim /@ StringSplit[text, "\n"], ""];
@@ -1070,7 +1278,6 @@ validPolymakeProbeQ[text_String] := Module[{lines, vertices, facets, cones},
 
 polymakeOutputPath[path_String] := StringReplace[path,
     {"\\" -> "\\\\", "\"" -> "\\\"", "$" -> "\\$", "@" -> "\\@"}];
-End[];
 
 stFunctionalPolymakeQ[resolved_String] := Module[{dir, script, out, pr, text},
     dir = Quiet[Check[CreateDirectory[], $Failed]];
@@ -1083,7 +1290,7 @@ stFunctionalPolymakeQ[resolved_String] := Module[{dir, script, out, pr, text},
             "local_var_names<Polynomial>(qw(x_0 x_1));\n" <>
             "declare $p = newton(new Polynomial('1+x_0+x_1+x_0*x_1'));\n" <>
             "declare $fn = normal_fan($p);\n" <>
-            "open(FH, '>', \"" <> SubTropica`Private`polymakeOutputPath[out] <> "\") or die $!;\n" <>
+            "open(FH, '>', \"" <> polymakeOutputPath[out] <> "\") or die $!;\n" <>
             "print FH \"VERTICES\\n\", $p->VERTICES, \"\\nFACETS\\n\", $p->FACETS, " <>
             "\"\\nMAXIMAL_CONES\\n\", $fn->MAXIMAL_CONES, \"\\n\";\nclose(FH) or die $!;\n",
             "Text", CharacterEncoding -> "UTF-8"];
@@ -1094,7 +1301,7 @@ stFunctionalPolymakeQ[resolved_String] := Module[{dir, script, out, pr, text},
         StringContainsQ[text, RegularExpression["VERTICES\\s+[-+]?\\d+"]] &&
         StringContainsQ[text, RegularExpression["FACETS\\s+[-+]?\\d+"]] &&
         StringContainsQ[text, RegularExpression["MAXIMAL_CONES\\s+\\{\\s*\\d+"]] &&
-        TrueQ[SubTropica`Private`validPolymakeProbeQ[text]],
+        TrueQ[validPolymakeProbeQ[text]],
         Quiet[DeleteDirectory[dir, DeleteContents -> True]]
     ]
 ];
@@ -1156,11 +1363,12 @@ stTestOneDependency[name_String] := CheckAbort[Module[
     "binary",
       resolved = stResolvePath[path];
       If[resolved === None,
-        {"missing", "", "not found at " <> ToString[path]},
+        {"missing", "", If[StringQ[path] && path =!= "" && StringFreeQ[path, "/" | "\\"],
+            path <> " not found on PATH", "not found at " <> ToString[path]]},
         If[name === "polymake" && !stFunctionalPolymakeQ[resolved],
           {"error", "", "polymake functional polytope/fan smoke test failed"},
           $STDependencies[name, "resolvedPath"] = resolved;
-        Module[{v},
+          Module[{v},
           v = Switch[name,
             "maple", stMapleVersion[resolved],
             "ginsh", stGinshVersion[resolved],
@@ -1789,6 +1997,19 @@ stCenterBadgeRow[names_List] := Module[{contentLen, pad, prefix},
    evaluating the file as Wolfram code.  Returns the version string, or
    None if the manifest can't be read.  Used by the welcome banner as a
    backstop against the scripts/sync-version.wl step being forgotten. *)
+(* The version that a HyperFLINT program reports about itself: a string, or Missing[...].  *)
+stHyperFlintProgramVersion[bin_String] := If[! FileExistsQ[bin], Missing["NoFile"],
+    Quiet @ Check[
+        TimeConstrained[
+            Module[{o = RunProcess[{bin, "--version"}, "StandardOutput"]},
+                If[StringQ[o],
+                    First[StringCases[o,
+                        "HF_VERSION: " ~~ v : Except["\n"] .. :>
+                            StringTrim[v], 1], Missing["Unparsed"]],
+                    Missing["RunFailed"]]],
+            10, Missing["Timeout"]],
+        Missing["RunFailed"]]];
+
 stReadPacletVersion[] := Module[{f, text, m},
   f = FileNameJoin[{$SubTropicaInstallDir, "PacletInfo.wl"}];
   If[!FileExistsQ[f], Return[None]];
@@ -1812,17 +2033,7 @@ STVersionInfo[] := Module[{cliVer = Missing["NotAvailable"], out},
     CheckAbort[Quiet @ Check[stHFLibraryEnsureLoaded[], Null], Null];
     If[StringQ[$STHyperFlintPath] && $STHyperFlintPath =!= "" &&
             FileExistsQ[$STHyperFlintPath],
-        cliVer = Quiet @ Check[
-            TimeConstrained[
-                Module[{o = RunProcess[{$STHyperFlintPath, "--version"},
-                        "StandardOutput"]},
-                    If[StringQ[o],
-                        First[StringCases[o,
-                            "HF_VERSION: " ~~ v : Except["\n"] .. :>
-                                StringTrim[v], 1], Missing["Unparsed"]],
-                        Missing["RunFailed"]]],
-                10, Missing["Timeout"]],
-            Missing["RunFailed"]]];
+        cliVer = stHyperFlintProgramVersion[$STHyperFlintPath]];
     out = <|
         "SubTropicaVersion"     -> $SubTropicaVersion,
         "PacletInfoVersion"     -> stReadPacletVersion[],
@@ -1836,7 +2047,7 @@ STVersionInfo[] := Module[{cliVer = Missing["NotAvailable"], out},
         "LibraryVersionMatch"   -> (TrueQ[$STHyperFlintUseLibraryLink] &&
                                        $STHFLibVersion === $SubTropicaVersion),
         "UseLibraryLink"        -> TrueQ[$STHyperFlintUseLibraryLink],
-        "AllowCLI"              -> TrueQ[$STHyperFlintAllowCLI],
+        "AllowCLI"              -> stHFProgramAllowedQ[],
         "CLIVersion"            -> cliVer,
         "HyperFlintPath"        -> $STHyperFlintPath,
         "HyperFlintLibraryPath" -> $STHyperFlintLibraryPath|>;
@@ -1901,7 +2112,7 @@ $STInstallCommands = <|
   "FORM"     -> Function[{{stFindBrew[], "install", "form"}}],
   "Singular" -> Function[{{stFindBrew[], "install", "singular"}}],
   "make"     -> Function[{{stFindBrew[], "install", "make"}}],
-  "pySecDec" -> Function[{{$PythonPath, "-m", "pip", "install", "--upgrade",
+  "pySecDec" -> Function[{{$PythonCommand, "-m", "pip", "install", "--upgrade",
       "pySecDec"}}],
   "IterInt"  -> Function[Module[{repo, drv},
       repo = FileNameJoin[{$HomeDirectory, "Projects", "IterInt"}];
@@ -2234,6 +2445,7 @@ $ShowBenchmarkNudge = True;
    is True on subkernels during STSetupKernel's parallel Get) because
    STSetupKernel mirrors the master's already-resolved $*Path /
    $*Command values back to every subkernel after the load. *)
+$stSavedHyperFlintPath = None;   (* the saved path, if there is one: see stReplaceSavedEngine below *)
 Module[{loaded, applyOne},
     If[!TrueQ[Global`$STSubkernelMode] && FileExistsQ[$STConfigFile],
         loaded = Quiet[Check[Get[$STConfigFile], $Failed]];
@@ -2242,19 +2454,23 @@ Module[{loaded, applyOne},
                (or written by hand) are expanded here so every consumer,
                including RunProcess, sees an absolute path. *)
             applyOne[k_String, v0_] := With[{v = stExpandTilde[v0]}, Switch[k,
-                "PolymakePath",                $PolymakeCommand = v,
-                "GinshPath",                   $GinshCommand = v,
+                "PolymakePath",                $PolymakeCommand = stUpgradeLegacyDefault[v, $PolymakeCommand,
+                                                   {"/opt/homebrew/bin/polymake"}],
+                "GinshPath",                   $GinshCommand = stUpgradeLegacyDefault[v, $GinshCommand,
+                                                   {"/opt/homebrew/bin/ginsh"}],
                 "IterIntPath",                 If[StringQ[v] && v =!= "", $STIterIntPath = v],
                 "SymbolicEvaluator",           If[MemberQ[{"ginsh", "iterint"}, v], $STSymbolicEvaluator = v],
                 "MaplePath",                   $MapleCommand = v,
                 "HyperIntPath",                If[StringQ[v] && v =!= "", $SThyperIntPath = v] (* else keep auto-discovered value *),
                 "HyperFlintPath",              If[StringQ[v] && v =!= "",
+                                                   $stSavedHyperFlintPath = v;
                                                    $STHyperFlintPath = stHFEnsureExec[v];
                                                    $STHyperFlintDataPath = stResolveHyperFlintDataPath[v]],
                 "HyperFlintDataPath",          If[StringQ[v] && v =!= "" && FileExistsQ[v],
                                                    $STHyperFlintDataPath = v],
                 "HyperLogProceduresPath",      If[StringQ[v] && v =!= "", $STHyperLogProceduresPath = v] (* else keep auto-discovered value *),
-                "PythonPath",                  $PythonCommand = v,
+                "PythonPath",                  $PythonCommand = stUpgradeLegacyDefault[v, $PythonCommand,
+                                                   {"/opt/homebrew/bin/python3"}],
                 "PolymakeConcurrencyFraction", $PolymakeConcurrencyFraction = v,
                 "FiniteFlowPath",              $FiniteFlowPath = v,
                 "FIESTAPath",                  $FIESTAPath = v,
@@ -2265,7 +2481,8 @@ Module[{loaded, applyOne},
                 "FeyntropPath",                $FeyntropPath = v,
                 "KiraPath",                    $KiraPath = v,
                 "NeatIBPPath",                 $NeatIBPPath = v,
-                "SingularPath",                $SingularPath = v,
+                "SingularPath",                $SingularPath = stUpgradeLegacyDefault[v, $SingularPath,
+                                                   {"/opt/homebrew/bin/Singular", ""}],
                 "PolyLogToolsPath",            $PolyLogToolsPath = v,
                 "LibraPath",                   $LibraPath = v,
                 "DiffExpPath",                 $DiffExpPath = v,
@@ -2321,10 +2538,37 @@ Options[ConfigureSubTropica] = {
     EffortlessPath              -> Inherited,    (* path to Effortless.m *)
     BenchmarkNudge              -> Inherited
 };
+(* A HyperFlintPath saved by an earlier version names the engine of that version
+   (ConfigureSubTropica stores the path at every call).  The saved path gives way when its
+   program is missing or reports another version than this package, and one of the search
+   paths holds a program of this version.  The saved file stays as it is, because an
+   installation of another version may read it too.  (Side finding 40, 2026-12-29.) *)
+STHyperFlint::savedpath = "The saved configuration `4` names the HyperFLINT program `1` (`2`), which does not belong to SubTropica `3`.  This session uses `5`.  ConfigureSubTropica[HyperFlintPath -> \"\"] saves this choice.";
+stReplaceSavedEngine[path_String, saved_ : True] := Module[{others, found, own},
+    others = Select[DeleteDuplicates[stHyperFlintSearchPaths[]],
+        FileExistsQ[#] && ! DirectoryQ[#] && ExpandFileName[#] =!= ExpandFileName[path] &];
+    If[others === {}, Return[path, Module]];   (* no choice, and no need to start the program *)
+    found = stHyperFlintProgramVersion[path];
+    If[found === $SubTropicaVersion, Return[path, Module]];
+    own = SelectFirst[others, stHyperFlintProgramVersion[stHFEnsureExec[#]] === $SubTropicaVersion &, None];
+    If[own === None, Return[path, Module]];
+    If[saved && $KernelID === 0, Message[STHyperFlint::savedpath, path,
+        Which[StringQ[found], "version " <> found, found === Missing["NoFile"], "no such file", True, "version unknown"],
+        $SubTropicaVersion, $STConfigFile, own]];
+    own];
+
 With[{$SubTropicaDir = DirectoryName[$InputFileName]},
 
 $SubTropicaInstallDir = $SubTropicaDir;
-$SubTropicaVersion = "1.2.16";
+$SubTropicaVersion = "2.0.0";
+
+(* a program of another version, from the saved path or the first one found, gives way to the
+   engine of this package *)
+If[StringQ[$STHyperFlintPath] && $STHyperFlintPath =!= "",
+    With[{enginePath = stReplaceSavedEngine[$STHyperFlintPath, StringQ[$stSavedHyperFlintPath]]},
+        If[enginePath =!= $STHyperFlintPath,
+            $STHyperFlintPath = enginePath;
+            $STHyperFlintDataPath = stResolveHyperFlintDataPath[enginePath]]]];
 
 (* Init-order fix: line 109 set $STHyperFlintDataPath before
    $SubTropicaInstallDir was bound, so the install-dir-derived data
@@ -2386,7 +2630,7 @@ Block[{Print=(Null)&},Module[{xffLoaded, xspqrLoaded, xffFile},
     xffLoaded = True;
     Check[Quiet[Needs["FiniteFlow`"]], xffLoaded = False];
     If[xffLoaded && !MatchQ[FiniteFlow`Private`FFDefaultNThreadsImplem, _LibraryFunction], (* MG 2026-04-08 *)
-        Quiet[FFLoadLib[]]
+        Quiet[FiniteFlow`FFLoadLib[]]
     ];
     xspqrLoaded = True;
     Check[Quiet[Needs["SPQR`"]], xspqrLoaded = False];
@@ -2454,7 +2698,7 @@ ConfigureSubTropica[opts:OptionsPattern[]] := Module[
     Module[{hfp = stExpandTilde[OptionValue[HyperFlintPath]],
             hfd = stExpandTilde[OptionValue[HyperFlintDataPath]]},
         If[hfp =!= Inherited,
-            $STHyperFlintPath = stHFEnsureExec[If[StringQ[hfp] && hfp =!= "", hfp, stDiscoverHyperFlint[]]]];
+            $STHyperFlintPath = stHFEnsureExec[If[StringQ[hfp] && hfp =!= "", hfp, stReplaceSavedEngine[stDiscoverHyperFlint[], False]]]];
         Which[
             hfd =!= Inherited && StringQ[hfd] && hfd =!= "" && FileExistsQ[hfd],
                 $STHyperFlintDataPath = hfd,
@@ -2555,13 +2799,15 @@ ConfigureSubTropica[opts:OptionsPattern[]] := Module[
         ffLoaded = True;
         Check[Quiet[Needs["FiniteFlow`"]], ffLoaded = False];
         If[ffLoaded && !MatchQ[FiniteFlow`Private`FFDefaultNThreadsImplem, _LibraryFunction],
-            Quiet[FFLoadLib[]]
+            Quiet[FiniteFlow`FFLoadLib[]]
         ];
         spqrLoaded = True;
         Check[Quiet[Needs["SPQR`"]], spqrLoaded = False];
 
         If[ffLoaded && spqrLoaded,
-            Quiet[Get[FileNameJoin[{$SubTropicaDir, "PolynomialQuotientFF.wl"}]]];
+            (* in the context of the first load: otherwise its helper names go to the user's session *)
+            Block[{$Context = "SubTropica`Private`", $ContextPath = DeleteDuplicates[Join[{"SubTropica`", "HyperIntica`"}, $ContextPath]]},
+                Quiet[Get[FileNameJoin[{$SubTropicaDir, "PolynomialQuotientFF.wl"}]]]];
             $UseFFPolynomialQuotient = MatchQ[DownValues[SPQRPolynomialQuotient], {__}] &&
                                         MatchQ[FiniteFlow`Private`FFDefaultNThreadsImplem, _LibraryFunction];
             If[$UseFFPolynomialQuotient,
@@ -2659,7 +2905,8 @@ The integrand is described by a product of polynomials in variables xvars with c
 ";
 STPreAnalysis::usage = "
 STPreAnalysis[integrand, xvars, coeffs] performs an extended analysis of the singularities of an Euler integral.
-It returns an association <| trData -> tropical data, rays -> divergent rays, faces -> divergent faces, us -> u-variables |>
+The integrand must be a monomial times a product of powers of polynomials in xvars, as in x1^eps x2^eps (1+x1+x2)^(-3 eps); symbolic constants appearing in the polynomial coefficients are listed in coeffs.
+It returns an association <| trData -> tropical data, rays -> divergent rays, faces -> divergent faces, us -> u-variables |>, or $Failed (with a message) if the integrand is not of the required form.
 ";
 
 ConfigureSubTropica::usage = "ConfigureSubTropica[opt -> val, ...] sets external-tool paths (PolymakePath, GinshPath, MaplePath, HyperIntPath, HyperFlintPath, PythonPath, FiniteFlowPath, SPQRPath, FIESTAPath, AMFlowPath, LiteRedPath, LiteIBPPath, FIREPath, FeyntropPath, IterIntPath, SymbolicEvaluator, KiraPath, NeatIBPPath, SingularPath, PolyLogToolsPath, LibraPath, DiffExpPath, FermatPath, FormPath, HyperFormPath, HyperLogProceduresPath, MsolvePath, PolymakeConcurrencyFraction). IterIntPath points at the iterint_mpfr driver (or IterInt repo dir); SymbolicEvaluator is \"ginsh\" (default) or \"iterint\" and selects which evaluator STVerify uses for the symbolic Hlog/Log/zeta result. Only options that are explicitly named are updated; omitted options leave the current global state unchanged (no silent reset to package defaults). The configuration is auto-persisted to $STConfigFile and reapplied on the next Get[\"SubTropica`\"], so you only need to call this once per machine.";
@@ -2703,6 +2950,7 @@ STIntegrate[{propagators}, opts] evaluates a Feynman integral from a propagator 
 STIntegrate[integrand, {x,0,1}, {y,0,Infinity}, ..., opts] evaluates a generic Euler integral with Mathematica-style integration limits (default bounds: {0,Infinity}).
 STIntegrate[integrand, x, y, ..., opts] is equivalent to STIntegrate[integrand, {x,0,Infinity}, {y,0,Infinity}, ...].
 STIntegrate[{pref, integrand, xvars, coeffs}, opts] evaluates from a pre-built integrand tuple (advanced).
+For the raw-integrand and tuple forms, the integrand must be a monomial times a product of powers of polynomials in the integration variables, as in x1^eps x2^eps (1+x1+x2)^(-3 eps); an integrand not of this form fails with General::stbadintegrand and $Failed.
 Scalar products of momenta in propagators, numerators, and substitutions may be written as p*q, p\[CenterDot]q (CenterDot), or p.q (Dot).
 The option \"CheckDivergences\" controls the boundary-divergence scan in all three integrator backends (HyperIntica, HyperInt, HyperFLINT): Automatic (default since 2026-06-16) disables the scan on every form, raw-integrand and diagram alike (tropical geometry guarantees face-level finiteness for diagram forms; raw-integrand forms previously armed it). Pass True to arm the scan in record-and-continue mode (faces of the subtraction pipeline are individually log-divergent by construction, so detections are recorded and summarized via STIntegrate::divergencesRecorded instead of aborting); explicit True/False overrides either way. Standalone STHyperFlint calls arm the scan in hard mode (a detection fails with STHyperFlint::divergent).
 The option \"Rationalize\" -> Automatic | True | False (Experimental) drives the per-face root-handling escalation: strict, then \"FindRoots\" -> True algebraic letters, then an Euler change of variables that rationalizes a square-root (genus-zero conic) letter.  Automatic (the default) reaches the rationalization rung only as a last resort; True forces it available; False stops at algebraic letters.  Roots that are not a single genus-zero conic (degree >= 3 / elliptic radicands, several coupled roots, or roots in more than one integration variable) are not rationalized, and the face is reported as not linearly reducible.  \"Rationalize\" supersedes the deprecated \"Carry\" option; if both are set, \"Carry\" wins and STIntegrate::ratcarryclash is emitted.
@@ -2761,7 +3009,9 @@ False (cross-check nIntDiagrams via STVerify); \"Display\" -> \"Stream\" | \
 \"UpdateBaseline\" -> True | False | Automatic (bake current run as the new \
 baseline; Automatic writes only when no baseline exists yet); \"Report\" -> \
 None | _String (write a Markdown report); \"SkipPackageCheck\" -> True | \
-False.  Returns Null; per-case details are stored in $STLastBenchmarkResults \
+False; \"Subtraction\" -> Automatic | \"Damped\" | \"Undamped\" (pass the \
+subtraction route to every symbolic STIntegrate case; such a run never writes \
+the baseline).  Returns Null; per-case details are stored in $STLastBenchmarkResults \
 (a list of Associations) for programmatic access.";
 
 STDependencies::usage = "STDependencies[] re-runs the dependency smoke tests \
@@ -2848,7 +3098,7 @@ calls, on both the master kernel and every active subkernel.  Mirrors what \
 a kernel restart would do for the caches that are known to affect result \
 correctness or performance: HyperIntica`$LinearFactorsCache, \
 HyperIntica`$HyperAlgebraicLetterTable / Counter, \
-$NoAlgebraicRootsContributions, plus ClearSystemCache[] and \
+plus ClearSystemCache[] and \
 ForgetAllMemo[].  Called automatically inside STSetupKernel's warm path so \
 re-using an already-launched pool is as clean as a fresh launch.";
 
@@ -2918,13 +3168,13 @@ It is possible to use specially designed integrationFunction, such as STIntegrat
 (*Auxiliary Functions*)
 
 
-STFlattenIndexedSymbols::usage = "STFlattenIndexedSymbols[expression] returns an equivalent {flatExpr, flatSymbolsRules},
+STFlattenIndexedSymbols::usage = "STFlattenIndexedSymbols[expression] returns an equivalent {flatExpr, flatSymbolsRules}, 
 where flatExpr is an equivalent expression with symbol[N]->symbolN and flatSymbolsRules are the replacement rules";
 
 STStripMmaContexts::usage = "Temporary fix to remove SubTropica` context headers ";
 
 STDrawGraph::usage = "
-STDrawGraph[] opens a GUI where a graph can be drawn.
+STDrawGraph[] opens a GUI where a graph can be drawn. 
 It returns a graph in an internal format.
 NOTE: first add external vertices, then internal lines, lastly external lines
 ";
@@ -2958,7 +3208,7 @@ which must be provided in the form {coeff-> newcoeff+\[Lambda]}
 
 STMapSeries::usage="STMapSeries[ function, series] maps function over the coefficient of the series, and returns it as a SeriesData";
 STEvaluateII::usage="STEvaluateII[mapleString_] converts a string output printed by Maple into Mathematica language";
-STFactor::usage="STFactor[expr_] factorizes terms (a b)^eps into a^eps b^eps if one among a,b is positive for positive variables";
+STFactor::usage="STFactor[expr, vars] factors the base of every eps-dependent power in expr and expands the power in the integration variables vars only: a factor free of vars keeps its sign inside the power, so (-MM x1 x2)^b becomes (-MM)^b x1^b x2^b, and a polynomial in vars with positive coefficients is split off.  STFactor[expr] expands with PowerExpand, which treats every symbol as positive.";
 
 d::usage = "d[x] is the differential of x in an integrand written as a differential form: d[x + y] = d[x] + d[y], d[x d[y]] = Wedge[d[x], d[y]], d[d[x]] = 0.  Applyd expands the differentials of a substituted expression.";
 
@@ -2982,82 +3232,12 @@ Unprotect[STtropicalDataMaxTime];STtropicalDataMaxTime=\[Infinity];Protect[STtro
 $STOverwritePreviousDirectories = True; (* Set to False to preserve directories from previous runs *)
 
 
-(* ::Section::Closed:: *)
-(*Public API declarations*)
-
-
-(* GENERATED by notes/namespace_refactor/public_api/emit_declarations.wls
-   from public-list.txt.  These mentions create these symbols in SubTropica`
-   BEFORE Begin["`Private`"], so every later definition attaches to the
-   public symbol.  Hold prevents evaluation; parsing alone creates the
-   symbols in SubTropica` (a bare `name;` would EVALUATE every declared
-   symbol on load -- those with OwnValues, e.g. FeynmanDraw -> GraphEdit GUI,
-   would fire).  Edit the list + regenerate; do not hand-edit. *)
-
-Hold[
-$STFactorPredictorTable; AMFlowPath; Applyd; BenchmarkNudge; CleanZeroInf; STBuildFactorTable; STFactorPredictor; computeNickelIndex;
-ConfigureSubTropica; ContactQ; DeleteTadpoles; DiffExpPath; dimension; EdgesLabel; eps; FermatPath;
-FeynmanDraw; FeynmanIntegrate; FeynmanPlot; FeyntropPath; FIESTAPath; FindRoots; FiniteFlowPath; FIREPath;
-FormPath; G; Gauge; GenerateKinematics; GinshPath; Heuristic; HighlightedEdges; hlpF;
-hlpI; HyperFlintDataPath; HyperFlintPath; HyperFormPath; HyperIntPath; HyperLogProceduresPath; IterIntPath; KiraPath;
-l; LibraPath; LiteIBPPath; LiteRedPath; ln; m; M; MaplePath;
-mm; MM; NeatIBPPath; Normalization; NoTadpoleQ; numerator; OneVertexIrreducibleQ; p;
-P; PolyLogToolsPath; PolymakeConcurrencyFraction; PolymakePath; PythonPath; q; ReflectionQ; RunSOFIA;
-s; s12; s15; s23; s34; s45; ScreeningLR; SimplifyOutput;
-SingularPath; SOFIASymanzik; SolverBound; SOLVERBOUND; SPQRPath; SPQRPolynomialQuotient; SPQRPolynomialQuotientRemainder; SPQRPolynomialQuotientRemainderBatch;
-SPQRPolynomialRemainder; stage; STApplyRootFactoring; start; startAt; startedAt; startTime; state;
-status; STAvailableHeuristics; stBadge; STBeachmark; STBenchmark; stBoundedToInfinity; STBrowser; STBuildLibraryJSON;
-stBuildSTCommand; stBuildSymbolicSubRules; STCheckDependencies; STClearDirectories; STCNickelToGraph; STCNickelToSTCommand; stCommand; stCompareLaurent;
-STComputeAndVerify; stComputeLegOrder; stComputeNormalizedSymbolFields; stComputeSymbolFields; STContinueRays; STDeclarePositiveVariables; STDependencies; stderr;
-stDiscoverHyperFlint; stDiscoverHyperInt; stDiscoverIterInt; stDispatchFubini2; stdout; STDrawGraph; STEchoLinearOrders; STEmitDecision;
-stEnsureDoppioLoaded; stEnsureEffortlessLoaded; stEnsureSOFIALoaded; step; stErr; STEuclideanMandelstams; STEvaluate; STEvaluateEuler;
-STEvaluateEulerIntegral; STEvaluateFeynman; STEvaluateFeynmanG; STEvaluateGraph; STEvaluateGraphFromPropagators; STEvaluateII; STEvaluateSubtractionNP; STExpandIntegral;
-stExtractAlgebraicLetters; STFactor; STFasterFubini; STFasterFubini2; STFastIntegration; stFindEuclideanRegion; STfindLinearlyReducibleOrders; STfindLinearlyReducibleOrders2;
-STFindLROrdersHF; STFindLROrdersScanHF; STFlipEuclideanMandelstams; STformatHyperIntMapleOut; STformatSingleHlog; STFubiniDoppio2; STFubiniLR; stGateVerification;
-STGenerateIntegrand; stGetContributorField; STGetFeynmanIntegrandG; STGetIntegrandData; STGetKinematics; STGetLoopsProps; STGetPropagators; STGetRegionVectors;
-STgetUF; stHFArchDir; stHFFactoredRationalIntegral; stHFLibraryEnsureLoaded; STHyperFlint; STHyperForm; stHyperFlintAddonDir; stHyperFlintBuildRequest;
-stHyperFlintDataPathCandidates; stHyperFlintLibraryFileName; stHyperFlintLibraryPathCandidates; stHyperFlintSearchPaths; STHyperLogProcedures; STInstallAutocompletion; STIntegrate; STIntegrateHF;
-STIntegrateOrders; STIntegrateSubtractionNP; stIsSharedMassLeg; stIterIntDriver; stIterIntNumStr; stIterIntParse; STLaunchHyperIntica; STLaunchHyperInticaAll;
-STLaunchHyperInticaAllKernelIntegrator; STLinearCrawlWeight; STLoadCheckpoint; stLoadRootSubs; stLRResultNOLRQ; stMakeVerificationPoint; STMapIntoLoop; STMapSeries;
-stMmaExprToPython; STNIntegrate; stNIntegratePySecDec; stNormalizeSubstitutions; stopAt; STOptionValues; STParseHyperLogProceduresOutput; stPickKinPointOpts;
-STPreAnalysis; stPrintGreeting; STPuiseux; stPySecDecEvaluate; stPySecDecFromPropagators; strategy; STReadResults; stReadSubstitutions;
-stream; STResetConfig; STResetKernelCaches; stResolveEulerSubstitutions; stResolveGraphSubstitutions; stResolveHyperFlintDataPath; stResultToTeX; STReview;
-string; stRunDependencyTests; stSanitizeNickel; STSaveCheckpoint; STSaveResult; STSetContributor; STsetupDirectoryExpansion; STSetupKernel;
-stSetupKernelImpl; stSharedMassLegs; STStop; STSubmitResult; STSubtractionFormula; STSymanzik; STSymanzikGraph; stSymbolicEval;
-STSyncLibrary; stTestOneDependency; stTeXSemicolon; STtoCoeffMonPols; STToFibrationBasis; STToGinsh; STToHyper; STToIterInt;
-STtoMyGraph; STToPySecDec; STTropicalAnalysis; STTropicalizeIntegrand; stTruncateTeX; STVerify; stVerifyEulerQuadruple; stVerifyEvalSymbolicGeneric;
-STwrapError; stWrapRootSubs; style; Subtopologies; SubTropicaID; SymbolicEvaluator; t; TopSectorOnly;
-w; X; z; zeta; zz; $AMFlowLoaded; $AMFlowPath; $anResult;
-$cacheDir; $chordEdges; $ComputationFailed; $diagramImage; $DiffExpPath; $edgeList; $edgeMomenta; $efl;
-$extm; $extMomLabels; $FermatPath; $FeyntropPath; $FIESTALoaded; $FIESTAPath; $FiniteFlowPath; $FIREPath;
-$FormPath; $GinshCommand; $HyperFLINTAvailable; $integrationConfig; $integrationPending; $integrationResult; $intm; $KernelSetupQ;
-$KiraPath; $LibraPath; $LiteIBPPath; $LiteRedPath; $loopMomenta; $MapleCommand; $massSubstitutions; $memoFactorList;
-$n0r; $ne; $NeatIBPPath; $nl; $nloops; $PolyLogToolsPath; $PolymakeCommand; $PolymakeConcurrencyFraction;
-$PolynomialQuotientFFFile; $ppqMemo; $ppqMemoDefinition; $ppqMemoLR; $ppqMemoLRDefinition; $propExponents; $PythonCommand; $serverObj;
-$ShowBenchmarkNudge; $SingularPath; $STAbortControl; $STActiveKernelCount; $STAutocompletionData; $stBenchmarkCasesSource; $stBenchmarkColWidths; $STBenchmarkDataFile;
-$stBenchmarkIntegrator; $stBenchmarkLRBackend; $STCachedLRGauge; $stCheckDivergencesManaged; $STCoefficients; $stCommandPrinted; $STCompletedJobsLog; $STConfigFile;
-$stContributor; $stContributorFile; $STCurrentFace; $STCurrentIntegrand; $STCurrentOrder; $STDependencies; $STDispatchHFCount; $STDispatchHFTime;
-$STDispatchHICount; $STDispatchHITime; $STDispatchProfile; $STDispatchProfileLog; $STEagerKernelPool; $STEagerLaunchTask; $STEdges; $STEffortlessPath;
-$stEuclideanPoint; $STFasterFubini2DebugLog; $stFIESTACallCounter; $stFIESTASDEval; $stFIESTAUF; $STFindRootsJobStride; $STFindRootsParallelSafe; $STGraph;
-$STHeuristicInfo; $stHFExecEnsured; $STHFFallbackCount; $STHFFallbackWarned; $STHFLastStrategy; $STHFLibClearState; $STHFLibFindLROrders; $STHFLibFindLROrdersScan;
-$STHFLibHyperFlintSym; $STHFLibVersion; $STHFSchemaVersionExpected; $stHFSchemaWarnOnce; $STHFStrategyCounters; $stHFVersionWarnOnce; $STHyperFlintCallCount; $STHyperFlintDataPath;
-$STHyperFlintLibraryPath; $STHyperFlintPath; $STHyperFlintSearchPaths; $STHyperFlintThreads; $STHyperFlintTotalTime; $STHyperFlintUseLibraryLink; $SThyperIntPath; $STHyperIntSearchPaths;
-$STHyperLogProceduresKnownSymbols; $STHyperLogProceduresParserSizeBudget; $STHyperLogProceduresPath; $STHyperLogProceduresSearchPaths; $stInsideDiagramPipeline; $STIntegrand; $STIterIntPath; $STIterIntSearchPaths;
-$STJobTrackingDir; $stKinPtDeprecationShown; $STLastBenchmarkResults; $STLastVacuumPeriod; $STLROrderBackend; $STManifestURL; $STMaxTermsPerKernel; $stMessageNoiseTagPrefixes;
-$STNodes; $stNormMassRules; $stNotebook; $STOptionValues; $STOverwritePreviousDirectories; $STPolymakeProcess; $stPostStageInstrumentation; $STPrefactor;
-$stPrintCells; $STPropagators; $STQuadruple; $STRawBaseURL; $STRequestedKernelCount; $stRootSubstitutions; $stServerPort; $stServerURL;
-$STSetupDirCallCount; $STSetupDirPutTime; $stSOFIALoaded; $STSOFIAPath; $STSubmitURL; $stSubsNotSet; $STSuppressStaleWarn; $STSymbolicEvaluator;
-$STTropicalDataCache; $stUIComms; $STUseFastProportionalDedup; $STVariables; $stVerbose; $STViewerVersion; $SubTropicaDir; $SubTropicaHFVersionExpected;
-$SubTropicaInstallDir; $SubTropicaVersion; $uiResult; $viewerProcess; $STHFLibFactorTable; $STHyperFlintAllowCLI; $stEuclideanManagedByGraph; IntegrationOrder;
-STFindSingularities; STForgetCoefficients; STNewton; STVersionInfo; stSolverBoundTrip;
-];
 
 
 (* ::Section::Closed:: *)
 (*Private*)
 
 
-Begin["`Private`"];
 
 
 (* ::Section::Closed:: *)
@@ -3251,7 +3431,7 @@ If[masslessQ,kin=kin/. (X[a_,b_]/;Abs[a-b]===1)|X[1,n]->0];If[symbolsQ,kin/. X[a
 
 
 (*Given loop variables xx, and propagators yy^2, compute Laplacian, Current and Constant*)
-Clear[STmatrixData];STmatrixData[xx_, yy_] := Module[{A,B,coef,pol,const,lin,symU},
+Clear[STmatrixData];STmatrixData[xx_, yy_] := Module[{A,B,coef,pol,const,lin,symU}, 
 pol=Table[\[Alpha][i],{i,1,yy//Length}] . yy;
 A=Table[
 coef=Coefficient[pol, v1 v2];
@@ -3371,7 +3551,7 @@ symU,symF,symN,
 	];
 	{symU,symF,symN,eU,eF,eN}={symU,symF,symN,eU,eF,eN}//Expand;
 	(*{symU,symF,symN,eU,eF,eN}//Return;*)
-
+	
 	eU=(\[Nu]-(L+1)dim/2)-2 Length[numerators]//Collect[#,eps,Factor]&;
 	eF=-(\[Nu]-(L)dim/2)//Collect[#,eps,Factor]&;
 	(* gA is the argument of the leading Gamma function.
@@ -3380,7 +3560,7 @@ symU,symF,symN,
 	   = Gamma[-eF - NN].  The previous sign of eF was flipped (eF - NN instead of -eF - NN),
 	   causing an incorrect Gamma prefactor for all cases. *)
 	gA=-eF-Length[numerators]//Collect[#,eps,Factor]&;
-
+	
 	{symU,symF,symN,eU,eF,eN}={symU,symF,symN,eU,eF,eN}//Expand;
 	(* Feynman branch: (-F)^eF, see normalization.tex Eq. 6 *)
 	integrand=(Times@@(xvars^exponents[[nonpinched]]))symU^eU (-symF)^eF symN;
@@ -3430,6 +3610,12 @@ Options[STSymanzik] = {
 };
 
 (* SyntaxInformation removed \[LongDash] triggers SetFunctionInformation FE error *)
+
+(* stPropagatorSignPhase[n]: the factor relating the integral of prod_e D_e^(-nu_e),
+   D_e = q_e^2 - m_e^2 + i0, to its Euclidean-sign counterpart prod_e (-D_e)^(-nu_e),
+   for n = Sum nu_e (numerators negative): (-1)^n when n is integer-valued (an inexact
+   2. included, so the prefactor stays real), else the i0 phase E^(-I Pi n). *)
+stPropagatorSignPhase[n_] := If[NumericQ[n] && n == Round[n], (-1)^Round[n], Exp[-I Pi n]];
 
 (*- Main function- *)
 STSymanzik[
@@ -3498,7 +3684,9 @@ If[useCenterDot,
 		originalSubstitutions /. dotCanon;
 ,
 	processedPropagators = propagators;
-	processedSubstitutions = OptionValue["Substitutions"];
+	(* the polynomials contain q[1]^2 and q[1] q[2] here, so a rule for q[1].q[1] is
+	   rewritten in the same way; before, it matched nothing (side finding 44) *)
+	processedSubstitutions = OptionValue["Substitutions"] /. dotCanon;
 ];
 
 
@@ -3906,7 +4094,14 @@ Module[{Uphys, Fphys},
 	aU = Expand[DD/2 - dd - Total[numeratorExponents]];
 	aF = dd - Total[numeratorExponents];
 
-	pref = Gamma[dd] Product[
+	(* The propagators are D_e = q_e^2 - m_e^2 + i0, and the Schwinger formula for
+	   prod_e D_e^(-nu_e) carries (-1)^(N_nu), N_nu = Sum nu_e over propagators AND
+	   numerators (negative nu_e): without it the integrand computes the integral of
+	   prod_e (-D_e)^(-nu_e).  STGenerateIntegrand applies the same factor to the
+	   graph form, and pySecDec's result contains it.  For a non-integer N_nu the
+	   factor is the phase e^(-i Pi N_nu) of (D_e + i0)^(-nu_e) = e^(-i Pi nu_e) (-D_e - i0)^(-nu_e)
+	   (stPropagatorSignPhase). *)
+	pref = stPropagatorSignPhase[Total[combinedExponents]] Gamma[dd] Product[
 		1 / Gamma[propagatorExponents[[e]]]
 	, {e, EE}] /. \[Alpha][i_] :> Symbol["x" <> ToString[i]];
 
@@ -4021,7 +4216,7 @@ STGetFeynmanIntegrandG[graph_ , kinematics_, dim_,(*for debugging:*)sendToOnePos
 	(* STGetPropagators returns -(q^2) + m^2 convention; negate to get
 	   q^2 - m^2 convention expected by STSymanzik / STGetIntegrandData *)
 	props=-props-mm/@Range[props//Length];
-	{{dummyDim,\[Nu],L,eF,eU,dummyXvars},{prefactor,integrand}}=STGetIntegrandData[dim,loops,props,Table[1,{p,props}],kinematics];
+	{{dummyDim,\[Nu],L,eF,eU,dummyXvars},{prefactor,integrand}}=STGetIntegrandData[dim,loops,props,Table[1,{pIt,props}],kinematics];
 	dummyCoeffs=kinematics[[;;,2]]//Variables;
 	integrand=integrand/.dummyXvars[[(*-1*)sendToOnePos]]->1;
 	{prefactor,integrand,(* dummyXvars[[;;-2]]*)#[[DeleteCases[Range[Length[#1]],(*sendToOnePos*)If[SameQ[-1,sendToOnePos],Length[#1],sendToOnePos]]]]&[dummyXvars], dummyCoeffs}
@@ -4036,7 +4231,7 @@ STGetFeynmanIntegrandGFULL[graph_ , kinematics_, dim_]:=Module[
 	expansions, result, combined, xvars, coeffs, integrand, L, eF, eU, prefactor,polePref
 	}
 	,
-
+	
 	(* Assembling Parametric Integrand *)
 	Quiet[{loops,props}=graph//STtoMyGraph//STGetPropagators];
 	props=props+mm/@Range[props//Length];
@@ -4105,13 +4300,13 @@ stringQnts
 	       Quiet[Symbol["Global`mzv"], {General::shdw}]->zeta};
 	(* Preparing Files *)
 	ginshInFile="tempGinshIn";
-
+	
 	curlyTocurvy={ "{"->  "(" , "}" -> ")"};
 	(*curlyToSquare={ "{"\[Rule]  "[" , "}" \[Rule] "]"};*)
 	(*squareToCurly={ "["\[Rule]  "{" , "]" \[Rule] "}"};*)
 	squareToCurvy={ "["->  "(" , "]" -> ")"};
 	If[FileExistsQ[ginshInFile],DeleteFile[ginshInFile]];
-
+	
 	(* Gathering Hlogs, Logs, and zetas for ginsh evaluation.
 	   - Hlogs become G({indices}, z) for ginsh.
 	   - Plain Log[a] is sent as log(a) to ginsh \[LongDash] NOT as G({0},a), which
@@ -4176,7 +4371,13 @@ stringQnts
 		{qnt,Join[Gs,logStrs,zetas]}
 	];
 	stringQnts=stringQnts<>"exit;";
+	(* WriteString with a file NAME opens an output stream and leaves it open.
+	   Without the Close every call leaked one file descriptor (the file is
+	   deleted and reopened by the next call), and a kernel that had evaluated
+	   about a thousand expressions died with "The product exited because of a
+	   license error" once a descriptor number passed 1024. *)
 	WriteString[ginshInFile,stringQnts];
+	Close[ginshInFile];
 	ginshOut=ReadString["! "<>$GinshCommand<>" "<>ginshInFile];
 	ginshOut=(ginshOut//StringSplit);
 	(* Sometimes the logo is read as well. This detects it and removes it *)
@@ -4408,6 +4609,12 @@ STToPySecDec[g:{_List, _List}, opts:OptionsPattern[]] :=
 STToPySecDec[props_List, opts:OptionsPattern[]] :=
 	stPySecDecFromPropagators[props, FilterRules[{opts}, Options[STToPySecDec]]];
 
+(* stPythonPowers[powers]: the exponents as a Python list of strings, which pySecDec reads with
+   sympify.  ToString[3/2] writes the fraction over three lines, and Python reads these lines
+   inside a list as 3 - 2, so that every fractional exponent became an integer without a message
+   (review of the side findings, 2026-12-29). *)
+stPythonPowers[powers_List] := "[" <> StringRiffle["'" <> ToString[#, InputForm] <> "'" & /@ powers, ", "] <> "]";
+
 stMmaExprToPython[0] := "0";
 stMmaExprToPython[0.] := "0";
 stMmaExprToPython[n_Integer] := ToString[n];
@@ -4566,7 +4773,7 @@ Module[{nEdges, nExt, nVerts, edgePairs, edgeMasses, nodeVerts, nodeMasses,
 		ilStr = "[" <> StringRiffle[internalLines, ", "] <> "]";
 		elStr = "[" <> StringRiffle[externalLines, ", "] <> "]";
 		dimPy = "'" <> stMmaExprToPython[dim] <> "'";
-		defaultPwStr = "[" <> StringRiffle[ConstantArray["1", nEdges], ", "] <> "]";
+		defaultPwStr = stPythonPowers[ConstantArray[1, nEdges]];
 		pyIntegralBlock =
 "        il_raw = " <> ilStr <> "
         internal_lines = [[d['mass'], d['vertices']] for d in il_raw]
@@ -4624,11 +4831,22 @@ Module[{nEdges, nExt, nVerts, edgePairs, edgeMasses, nodeVerts, nodeMasses,
 	stPySecDecEvaluate[integralData, opts]
 ];
 
+(* The mass squared of external leg i in a substitution list: M<i>sq -> v, or
+   M<i> / M[i] / Subscript[M, i] -> w with v = w^2.  $Failed when absent or
+   not numeric. *)
+stPropagatorLegMassSq[subs_List, i_Integer] := Module[{name = "M" <> ToString[i], v},
+	v = Cases[subs, Rule[l_Symbol, r_] /; SymbolName[l] === name <> "sq" :> r];
+	If[v =!= {} && NumericQ[v[[1]]], Return[v[[1]]]];
+	v = Cases[subs, Rule[l_, r_] /; (MatchQ[l, _Symbol] && SymbolName[l] === name) ||
+		MatchQ[l, M[i] | Subscript[M, i]] :> r];
+	If[v =!= {} && NumericQ[v[[1]]], Expand[v[[1]]^2], $Failed]
+];
+
 stPySecDecFromPropagators[propagators_List, opts:OptionsPattern[STToPySecDec]] :=
 Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 	order, dim, contDef, normalization, propStrs, loopStrs, extStrs,
 	genKin, kinRules, replacementRules, realParamSymbols, realParamNames,
-	allSymbols, integralData, userSubs, massSqExprs, dotCanon},
+	allSymbols, integralData, userSubs, massSqExprs, dotCanon, propFactors},
 
 	(* Canonicalize scalar products: p*q, p CenterDot q, and p.q all become Times.
 	   pySecDec's propagator parser expects Times-form (e.g., "2*l*p").  Warn on
@@ -4751,6 +4969,13 @@ Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 		If[internalMassSubs =!= {},
 			props = props /. internalMassSubs]];
 
+	(* pySecDec 1.6 converts the matrix of the quadratic form to integers and truncates a
+	   fraction: with the numerator l[1].l[2] the entry 1/2 became 0 and the integral 0,
+	   without a message (side finding 45).  A propagator with such an entry is multiplied by
+	   the smallest integer c that removes the fractions, and the integral by c^nu. *)
+	propFactors = stPySecDecPropagatorFactor[#, loops] & /@ props;
+	props = Expand /@ (propFactors props);
+
 	propStrs = stMmaExprToPython /@ (Expand /@ props);
 	loopStrs = stMmaExprToPython /@ loops;
 	extStrs = stMmaExprToPython /@ extMom;
@@ -4773,10 +4998,16 @@ Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 		genKin = GenerateKinematics[nExt];
 		genKinConcrete = genKin /. pToExtRule;
 		kinRules = {};
+		(* A leg's mass comes from p[i]^2 -> v, or from STIntegrate's own
+		   convention M[i] -> Sqrt[v], which reaches here normalized as M<i> -> Sqrt[v]
+		   and M<i>sq -> v.  Reading only p[i]^2 left M_i symbolic for an integral
+		   written the STIntegrate way, and FORM rejected the undeclared M1. *)
 		Do[
-			Module[{msub = Cases[userSubs, Rule[extMom[[i]]^2, v_] :> v]},
-				If[Length[msub] > 0,
-					AppendTo[kinRules, Subscript[M, i] -> Sqrt[msub[[1]]]]]
+			Module[{msub = Cases[userSubs, Rule[extMom[[i]]^2, v_] :> v],
+					msq = stPropagatorLegMassSq[userSubs, i]},
+				Which[
+					Length[msub] > 0, AppendTo[kinRules, Subscript[M, i] -> Sqrt[msub[[1]]]],
+					NumericQ[msq], AppendTo[kinRules, Subscript[M, i] -> Sqrt[msq]]]
 			],
 		{i, Length[extMom]}];
 
@@ -4788,10 +5019,12 @@ Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 		   only internal masses and no external invariants, in which case
 		   this integral is not fully determined and pySecDec will fail
 		   with a clearer "missing realParam" error downstream). *)
-		Module[{synSq},
-			synSq = Expand[Total[extMom]^2] /. userSubs;
-			If[NumericQ[synSq],
-				AppendTo[kinRules, Subscript[M, nExt] -> Sqrt[synSq]]]];
+		Module[{synSq, msqN = stPropagatorLegMassSq[userSubs, nExt]},
+			synSq = Expand[Total[extMom]^2] /. userSubs /.
+				Table[extMom[[i]]^2 -> (Subscript[M, i]^2 /. kinRules), {i, Length[extMom]}];
+			Which[
+				NumericQ[synSq], AppendTo[kinRules, Subscript[M, nExt] -> Sqrt[synSq]],
+				NumericQ[msqN], AppendTo[kinRules, Subscript[M, nExt] -> Sqrt[msqN]]]];
 
 		(* v1.0.446: bind Mandelstam invariants s_{i,j,...} that appear in
 		   genKin's RHS (output of GenerateKinematics[nExt]).  GenerateKinematics
@@ -4854,7 +5087,7 @@ Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 		lmStr = "[" <> StringRiffle["'" <> # <> "'" & /@ loopStrs, ", "] <> "]";
 		emStr = "[" <> StringRiffle["'" <> # <> "'" & /@ extStrs, ", "] <> "]";
 		dimPy = "'" <> stMmaExprToPython[dim] <> "'";
-		defaultPwStr = "[" <> StringRiffle[ConstantArray["1", Length[props]], ", "] <> "]";
+		defaultPwStr = stPythonPowers[ConstantArray[1, Length[props]]];
 		pyIntegralBlock =
 "        li = LoopIntegralFromPropagators(
             propagators=" <> prStr <> ",
@@ -4876,6 +5109,7 @@ Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 			"order" -> order,
 			"contourDeformation" -> contDef,
 			"normalization" -> normalization,
+			"scaleFactor" -> Times @@ (propFactors^powers),
 			"nEdges" -> Length[props],
 			"dimension" -> dim,
 			(* v1.0.449: include replacementRules in the topology hash key.
@@ -4886,13 +5120,32 @@ Module[{props, loops, extMom, nExt, nLoops, exponents, powers, nNu,
 			   with baked-in replacement_rules.  All non-first runs returned
 			   stale numerical answers.  Folding replacementRules into the
 			   hash forces a rebuild whenever kinematic values change. *)
-			"topology" -> {Sort[propStrs], loopStrs, extStrs, powers,
+			(* each propagator goes into the key with its own power: with the propagators
+			   sorted and the powers in the order of the call, {A, B} and {B, A} with the
+			   exponents {2, 1} had one key and the second call the value of the first
+			   (side finding 46).  The factor of the scaling is in the key as well, since
+			   l[1]^2/2 and l[1]^2 are the same string after it. *)
+			"topology" -> {Sort[Transpose[{propStrs, powers}]], Times @@ (propFactors^powers), loopStrs, extStrs,
 			               normalization, order, contDef, replacementRules}
 		|>;
 	];
 
 	stPySecDecEvaluate[integralData, opts]
 ];
+
+(* stPySecDecPropagatorFactor[prop, loops]: the smallest positive integer c for which the
+   coefficients of l_i^2 and half the coefficients of l_i l_j in c prop are integers.  A
+   coefficient that is not a number does not count. *)
+stPySecDecPropagatorFactor[prop_, loops_List] := Module[{ex = Expand[prop], entries},
+	entries = Flatten[Table[Coefficient[ex, loops[[i]] loops[[j]]]/If[i === j, 1, 2],
+		{i, Length[loops]}, {j, i, Length[loops]}]];
+	LCM @@ Append[Denominator /@ Select[Rationalize[entries, 0], MatchQ[#, _Integer | _Rational] &], 1]
+];
+
+(* The script contains the kinematic point.  Its name has the process number while it runs,
+   because two sessions that evaluate one integral at two points share the directory of the
+   compiled package; afterwards it is eval.py. *)
+stEvalScriptName[] := "eval_" <> ToString[$ProcessID] <> ".py";
 
 stBuildPySecDecScript[integralData_Association, soPath_String, pkgDir_String, pkgName_String,
 	kinValues_List, epsrel_, maxeval_, verbose_, integrator_String:"Qmc",
@@ -4912,13 +5165,16 @@ Module[{script, prefStr, orderStr, rpStr, contStr, rrStr, pwStr, kinDict, evalBl
 	orderStr = ToString[integralData["order"]];
 	rpStr = "[" <> StringRiffle["'" <> # <> "'" & /@ integralData["realParamNames"], ", "] <> "]";
 	contStr = If[integralData["contourDeformation"], "True", "False"];
-	pwStr = "[" <> StringRiffle[ToString /@ integralData["powers"], ", "] <> "]";
+	pwStr = stPythonPowers[integralData["powers"]];
 
 	prefStr = Switch[integralData["normalization"],
 		Automatic, "'exp(" <> ToString[integralData["nLoops"]] <> "*eps*EulerGamma)'",
 		1, "'1'",
 		_, "'" <> stMmaExprToPython[integralData["normalization"]] <> "'"
 	];
+	(* the factor that compensates the scaling of the propagators, see STToPySecDec *)
+	If[Lookup[integralData, "scaleFactor", 1] =!= 1,
+		prefStr = "'(" <> stMmaExprToPython[integralData["scaleFactor"]] <> ")*(" <> StringTake[prefStr, {2, -2}] <> ")'"];
 
 	rrStr = "[" <> StringRiffle[integralData["replacementRules"], ", "] <> "]";
 
@@ -5165,7 +5421,10 @@ Module[{cacheDir, hash, pkgDir, pkgName, soPath, kinPoint, kinValues,
 	Module[{metaPath, metaFile, currentMeta, cachedMeta, hashOfTopology},
 		metaPath = FileNameJoin[{pkgDir, "subtropica_meta.json"}];
 		hashOfTopology = IntegerString[
-			Hash[{integralData["topology"], integralData["powers"],
+			(* fractional exponents enter as the script writes them: a package built for them
+			   before stPythonPowers has other exponents and must be built again *)
+			Hash[{integralData["topology"],
+			      If[AllTrue[integralData["powers"], IntegerQ], integralData["powers"], stPythonPowers[integralData["powers"]]],
 			      integralData["normalization"], integralData["order"],
 			      integralData["dimension"]},
 			     "SHA256"], 16];
@@ -5192,13 +5451,14 @@ Module[{cacheDir, hash, pkgDir, pkgName, soPath, kinPoint, kinValues,
 		kinValues, epsrel, maxeval, verbose, integrator, maxTime];
 	];
 
-	scriptPath = FileNameJoin[{pkgDir, "eval.py"}];
+	scriptPath = FileNameJoin[{pkgDir, stEvalScriptName[]}];
 	Quiet[CreateDirectory[pkgDir, CreateIntermediateDirectories -> True]];
 	Export[scriptPath, script, "Text"];
 
 	If[verbose, Print["[STToPySecDec] Running pySecDec (cache: ", hash, ")..."]];
 
 	proc = RunProcess[{$PythonCommand, scriptPath}];
+	Quiet[RenameFile[scriptPath, FileNameJoin[{pkgDir, "eval.py"}], OverwriteTarget -> True]];
 
 	stderr = proc["StandardError"];
 	stdout = proc["StandardOutput"];
@@ -5337,15 +5597,20 @@ stLoadRootSubs[resultData_Association] := Module[{al},
    For the graph form, `subRules` comes from stBuildSymbolicSubRules to handle
    the mm/MM/sij aliasing; for propagator/quadruple forms it's just the user's
    kinematic point applied directly. *)
-stVerifyEvalSymbolicGeneric[result_, subRules_List, verbose_] := Module[
+stVerifyEvalSymbolicGeneric[result_, subRules_List, verbose_, letterRules_:Automatic] := Module[
 	{substituted, hasHlogs, hasMZV, evaluated},
 
 	substituted = result;
 	If[MatchQ[substituted, _Hold], substituted = ReleaseHold[substituted]];
 	substituted = substituted /. {mzv -> zeta, HyperInt`mzv -> zeta};
 
-	If[ValueQ[$stRootSubstitutions] && $stRootSubstitutions =!= {},
-		substituted = substituted /. $stRootSubstitutions];
+	(* the letters of this result, which need not be those of the last integration (side
+	   finding 23); a caller inside an integration passes the rules of that integration *)
+	If[!FreeQ[substituted, Wm | Wp],
+		substituted = substituted /. If[ListQ[letterRules], letterRules,
+			GetAlgebraicBackSubRules[result, If[ListQ[$stRootSubstitutions], $stRootSubstitutions, {}]]]];
+	(* the signs of the contour symbols, which a stored result keeps beside its letters *)
+	If[ListQ[$stRootSubstitutions], substituted = substituted /. Cases[$stRootSubstitutions, HoldPattern[delta[_] -> _]]];
 
 	substituted = substituted /. subRules;
 
@@ -5510,6 +5775,7 @@ STVerify[cni_String, opts:OptionsPattern[]] := Module[
 	   an empty rule list and STVerify will fail the W-atom substitution,
 	   flagging the entry for re-save. *)
 	$stRootSubstitutions = stLoadRootSubs[resultData];
+	stRememberLetters[result];
 
 	If[verbose,
 		Print["[STVerify] ", cni, " (L=", nLoops, ", E=", nEdges, ", legs=", Length[nodes], ")"];
@@ -5642,6 +5908,7 @@ STVerify[cni_String, opts:OptionsPattern[]] := Module[
 	];
 
 	(* 6. Compare Laurent coefficients *)
+	stWarnEuclideanComplex[symbolicEval, cni, kinPoint];
 	comparison = stCompareLaurent[psdResult, symbolicEval, order, tolerance, verbose];
 
 	Join[comparison, <|"cni" -> cni, "loops" -> nLoops, "kinPoint" -> kinPoint|>]
@@ -5800,45 +6067,31 @@ STVerify[{edges_List, nodes_List}, result_, opts:OptionsPattern[STVerify]] := Mo
 			"cni" -> cni, "loops" -> nLoops, "psd" -> psdResult|>]
 	];
 
-	(* Euclidean sanity check: if the symbolic result has large imaginary parts
-	   at a Euclidean point, the analytic continuation representation (Log[x] with
-	   x < 0) produces complex Laurent coefficients that don't match the backend's
-	   real coefficients.  Fall back to a non-Euclidean evaluation. *)
-	If[TrueQ[$stEuclideanPoint] && Head[symbolicEval] === SeriesData,
-		Module[{coeffs, maxImRatio},
-			coeffs = N[symbolicEval[[3]]];
-			maxImRatio = Max[Table[
-				If[Abs[Re[c]] > 10^-10, Abs[Im[c]/Re[c]], Abs[Im[c]]],
-				{c, coeffs}]];
-			If[maxImRatio > 0.01,
-				If[verbose, Print["[STVerify] Euclidean eval has complex coefficients (Im/Re=",
-					maxImRatio, "), retrying with non-Euclidean point"]];
-				$stEuclideanPoint = False;
-				(* Block the Euclidean detection to force non-Euclidean fallback path *)
-				Block[{stFindEuclideanRegion = (None &)},
-					kinPoint = stMakeVerificationPoint[edgesC, nodesC, seed + 1]];
-				If[kinPoint === $Failed,
-					Return[<|"pass" -> False,
-						"reason" -> "no Euclidean kinematic point found",
-						"cni" -> cni, "loops" -> nLoops, "psd" -> psdResult|>]];
-				If[verbose, Print["[STVerify] New KinematicPoint: ", kinPoint]];
-				psdResult = stVerifyRunBackend[{edgesC, nodesC}, kinPoint, normalization,
-					order, maxeval, {opts}];
-				If[psdResult === $Failed,
-					Return[<|"pass" -> False, "reason" -> "numeric backend failed (non-Euclidean retry)",
-						"cni" -> cni, "loops" -> nLoops|>]
-				];
-				symbolicEval = stEvalSymbolicAtPoint[result, edgesC, nodesC, kinPoint, verbose];
-				If[symbolicEval === $Failed,
-					Return[<|"pass" -> False, "reason" -> "ginsh/eval failed (non-Euclidean retry)",
-						"cni" -> cni, "loops" -> nLoops, "psd" -> psdResult|>]
-				];
-			]
-		]
-	];
+	stWarnEuclideanComplex[symbolicEval, cni, kinPoint];
 
 	comparison = stCompareLaurent[psdResult, symbolicEval, order, tolerance, verbose];
 	Join[comparison, <|"cni" -> cni, "loops" -> nLoops, "kinPoint" -> kinPoint|>]
+];
+
+(* Euclidean sanity check, shared by the graph and cni forms.  The integral
+   is real at a Euclidean point, so a symbolic evaluation with a sizeable
+   imaginary part there means either a branch cut on the Euclidean region
+   whose side stBuildSymbolicSubRules does not reproduce, or a wrong result.  Until
+   v1.2.16.1 the graph form retried at a non-Euclidean point here; since the
+   refusal in stMakeVerificationPoint (v1.0.416) that retry could only fail,
+   with a noEuclidean message about region finding.  The
+   comparison now goes ahead and reports the mismatch.  Coefficients that are
+   not numeric (an unresolved delta[_], say) are left to stCompareLaurent. *)
+STVerify::euclideanComplex = "`1`: the symbolic result is complex at the Euclidean point `2` (largest |Im/Re| of a Laurent coefficient: `3`), although the integral is real there.  Either the result has a branch cut on the Euclidean region whose side the evaluation does not reproduce, or the result is wrong; the comparison with the numerical value follows.";
+stWarnEuclideanComplex[symbolicEval_, cni_, kinPoint_] := Module[{coeffs, maxImRatio},
+	If[!TrueQ[$stEuclideanPoint] || Head[symbolicEval] =!= SeriesData, Return[Null]];
+	coeffs = N[symbolicEval[[3]]];
+	If[!VectorQ[coeffs, NumericQ], Return[Null]];
+	maxImRatio = Max[Table[
+		If[Abs[Re[c]] > 10^-10, Abs[Im[c]/Re[c]], Abs[Im[c]]],
+		{c, coeffs}]];
+	If[maxImRatio > 0.01,
+		Message[STVerify::euclideanComplex, cni, ToString[kinPoint, InputForm], maxImRatio]];
 ];
 
 
@@ -5854,7 +6107,7 @@ STVerify[props_List, result_, opts:OptionsPattern[STVerify]] /;
 	!MatchQ[props, {_, _, _List, _, _String}] := Module[
 	{verbose, order, tolerance, maxeval, normalization, freeSyms,
 	 subsRaw, subsCanonical, subsExpanded, symbolicEval, psdResult,
-	 comparison, cni, nLoops},
+	 comparison, cni, nLoops, lit, backendSubs, symRules},
 
 	(* Context-binding loud guard (audit 2026-06-11): ABORT, not proceed
 	   -- a verification entry running on a half-bound input can emit a
@@ -5871,37 +6124,59 @@ STVerify[props_List, result_, opts:OptionsPattern[STVerify]] /;
 	nLoops = 0;
 	cni = "props_" <> ToString[Hash[props, "CRC32"]];
 
-	(* Build kinPoint.  If user supplied Substitutions/KinematicPoint, honour it;
-	   otherwise generate a prime-ratio point over all free symbols. *)
+	(* Build kinPoint.  The symbolic Substitutions of the STIntegrate call
+	   (M[1] -> Sqrt[s], ...) define the result's symbols; the numeric ones fix
+	   values.  stResolvePropagatorPoint picks a Euclidean point for the
+	   remaining symbols from the Euler integrand that STSymanzik builds with the
+	   same Substitutions, and returns the kinematics for the numerical side in
+	   the propagators' own language.  The symbolic result then gets the i0 of
+	   the graph form (stEulerSymbolicSubRules).  When the integrand cannot be
+	   built, the earlier prime-ratio point over the propagators' symbols and
+	   the raw substitution are kept. *)
 	subsRaw = stReadSubstitutions[{opts}];
 	If[subsRaw === $Failed,
 		Return[<|"pass" -> False, "reason" -> "bad Substitutions", "cni" -> cni|>]];
-	freeSyms = Union @ Cases[props, _Symbol, {0, Infinity}] //
-		DeleteCases[_?(MemberQ[{eps, Pi, E, I, EulerGamma, Infinity}, #]&)];
-	{subsCanonical, subsExpanded} =
-		stResolveEulerSubstitutions[subsRaw, freeSyms, props];
-	If[subsCanonical === $Failed,
-		Return[<|"pass" -> False, "reason" -> "could not resolve Substitutions",
-			"cni" -> cni|>]];
+	lit = stResolvePropagatorPoint[props, {opts}];
+	If[AssociationQ[lit],
+		subsCanonical = lit["point"];
+		backendSubs = lit["backend"];
+		symRules = stEulerSymbolicSubRules[lit["channels"], subsCanonical, lit["masses"]],
+		freeSyms = Union @ Cases[props, _Symbol, {0, Infinity}] //
+			DeleteCases[_?(MemberQ[{eps, Pi, E, I, EulerGamma, Infinity}, #]&)];
+		{subsCanonical, subsExpanded} =
+			stResolveEulerSubstitutions[subsRaw, freeSyms, props];
+		If[subsCanonical === $Failed,
+			Return[<|"pass" -> False, "reason" -> "could not resolve Substitutions",
+				"cni" -> cni|>]];
+		backendSubs = subsCanonical;
+		symRules = subsCanonical];
 
-	If[verbose, Print["[STVerify/props] KinematicPoint: ", subsCanonical]];
+	If[verbose, Print["[STVerify/props] KinematicPoint: ", subsCanonical,
+		"  (numerical side: ", backendSubs, ")"]];
 
 	maxeval = OptionValue["MaxEval"];
 	If[maxeval === Automatic, maxeval = 10^6];
 
-	psdResult = stVerifyRunBackend[props, subsCanonical, normalization,
+	psdResult = stVerifyRunBackend[props, backendSubs, normalization,
 		order, maxeval, {opts}];
 	If[psdResult === $Failed,
 		Message[STVerify::backend, cni, OptionValue["Method"]];
 		Return[<|"pass" -> False, "reason" -> "numeric backend failed",
 			"cni" -> cni, "loops" -> nLoops|>]];
 
-	(* Direct symbolic substitution \[LongDash] no graph-symbol aliasing. *)
-	symbolicEval = stVerifyEvalSymbolicGeneric[result, subsCanonical, verbose];
+	symbolicEval = stVerifyEvalSymbolicGeneric[result, symRules, verbose];
 	If[symbolicEval === $Failed,
 		Return[<|"pass" -> False, "reason" -> "ginsh/eval failed",
 			"cni" -> cni, "loops" -> nLoops, "psd" -> psdResult|>]];
 
+	(* At a Euclidean point the integral is stPropagatorSignPhase[N] times a real
+	   number, N the exponent sum (a phase for non-integer or symbolic N, +-1
+	   otherwise); test the real factor. *)
+	Module[{nTot = Total[Flatten[{Replace[OptionValue["Exponents"],
+			Automatic -> ConstantArray[1, Length[props]]]}]]},
+		Block[{$stEuclideanPoint = AssociationQ[lit] && lit["euclidean"]},
+			stWarnEuclideanComplex[symbolicEval / stPropagatorSignPhase[nTot],
+				cni, subsCanonical]]];
 	comparison = stCompareLaurent[psdResult, symbolicEval, order, tolerance, verbose];
 	Join[comparison, <|"cni" -> cni, "loops" -> nLoops,
 		"kinPoint" -> subsCanonical|>]
@@ -5928,7 +6203,7 @@ stVerifyEulerQuadruple[quadOrFive_List, result_, optsList_List] := Module[
 	{verbose, order, tolerance, maxeval, normalization,
 	 pref, integrand, xvars, coeffs, checkpointId = None,
 	 subsRaw, subsCanonical, subsExpanded, symbolicEval, psdResult,
-	 comparison, cni, nLoops, numericInput},
+	 comparison, cni, nLoops, numericInput, lit, symRules},
 
 	(* Context-binding loud guard (audit 2026-06-11): shared sink of the
 	   public STVerify Euler forms (4-tuple and checkpointed 5-tuple);
@@ -5953,14 +6228,25 @@ stVerifyEulerQuadruple[quadOrFive_List, result_, optsList_List] := Module[
 
 	cni = "euler_" <> ToString[Hash[{pref, integrand, xvars, coeffs}, "CRC32"]];
 
-	subsRaw = stReadSubstitutions[optsList];
-	If[subsRaw === $Failed,
-		Return[<|"pass" -> False, "reason" -> "bad Substitutions", "cni" -> cni|>]];
-	{subsCanonical, subsExpanded} =
-		stResolveEulerSubstitutions[subsRaw, coeffs, {integrand, pref}];
-	If[subsCanonical === $Failed,
-		Return[<|"pass" -> False, "reason" -> "could not resolve Substitutions",
-			"cni" -> cni|>]];
+	(* The point on the coefficient symbols themselves; Automatic is Euclidean
+	   when the kinematic bases admit it (stResolveEulerCoefficientPoint).  The
+	   symbolic result is then evaluated with the i0 of the graph form, read off
+	   the same bases (stEulerSymbolicSubRules), not at the raw real values, where
+	   an argument such as Log[-mm2] sits on its cut.  A user list in other names
+	   keeps the normalized path and the raw substitution. *)
+	lit = stResolveEulerCoefficientPoint[optsList, pref, integrand, xvars, coeffs];
+	If[AssociationQ[lit],
+		subsCanonical = lit["point"];
+		symRules = stEulerSymbolicSubRules[lit["channels"], subsCanonical],
+		subsRaw = stReadSubstitutions[optsList];
+		If[subsRaw === $Failed,
+			Return[<|"pass" -> False, "reason" -> "bad Substitutions", "cni" -> cni|>]];
+		{subsCanonical, subsExpanded} =
+			stResolveEulerSubstitutions[subsRaw, coeffs, {integrand, pref}];
+		If[subsCanonical === $Failed,
+			Return[<|"pass" -> False, "reason" -> "could not resolve Substitutions",
+				"cni" -> cni|>]];
+		symRules = subsCanonical];
 
 	If[verbose, Print["[STVerify/Euler] KinematicPoint: ", subsCanonical]];
 
@@ -5978,11 +6264,13 @@ stVerifyEulerQuadruple[quadOrFive_List, result_, optsList_List] := Module[
 		Return[<|"pass" -> False, "reason" -> "numeric backend failed",
 			"cni" -> cni, "loops" -> nLoops|>]];
 
-	symbolicEval = stVerifyEvalSymbolicGeneric[result, subsCanonical, verbose];
+	symbolicEval = stVerifyEvalSymbolicGeneric[result, symRules, verbose];
 	If[symbolicEval === $Failed,
 		Return[<|"pass" -> False, "reason" -> "ginsh/eval failed",
 			"cni" -> cni, "loops" -> nLoops, "psd" -> psdResult|>]];
 
+	Block[{$stEuclideanPoint = AssociationQ[lit] && lit["euclidean"]},
+		stWarnEuclideanComplex[symbolicEval, cni, subsCanonical]];
 	comparison = stCompareLaurent[psdResult, symbolicEval, order, tolerance, verbose];
 	Join[comparison, <|"cni" -> cni, "loops" -> nLoops,
 		"kinPoint" -> subsCanonical|>]
@@ -6010,7 +6298,7 @@ stFindEuclideanRegion[edges_, nodes_] := Module[
 	   report "no Euclidean region". *)
 	raw = Check[
 		Flatten[Quiet[
-			SOFIASymanzik[{edges, nodes}, dimension -> 4 - 2 eps],
+			stWithoutSessionValues[SOFIASymanzik[{edges, nodes}, dimension -> 4 - 2 eps]],
 			{First::nofirst, First::argt, General::stop}]][[1]],
 		$Failed];
 	If[raw === $Failed, Return[None]];
@@ -6234,7 +6522,35 @@ stMakeVerificationPoint::sharedMassNoEuclidean =
 stMakeVerificationPoint::noEuclidean =
 	"No Euclidean region found for this graph's F polynomial.  STVerify refuses to generate a non-Euclidean point because the i\[CurlyEpsilon] prescription for the symbolic evaluation is graph-specific and no universal choice has been implemented yet.  Entries of this type are excluded from the library until the branch-resolution issue is fixed.";
 
-stMakeVerificationPoint[edges_, nodes_, seed_Integer, resultVars_List:{}] := Catch[Module[
+(* stGenericInvariantsQ[values]: no sum of the values with coefficients 0, 1, -1 vanishes, apart
+   from the empty one.  Such a sum is often a boundary of the kinematics, for example
+   u = M1^2 + M2^2 - s - t.  All sums for up to seven values, sums of up to four terms beyond. *)
+stGenericInvariantsQ[values_List] := Module[{n = Length[values], sets},
+	sets = Subsets[Range[n], {1, If[n <= 7, n, 4]}];
+	NoneTrue[sets, Function[set, AnyTrue[Tuples[{1, -1}, Length[set] - 1],
+		Function[signs, values[[set]] . Prepend[signs, 1] == 0]]]]];
+
+(* stShiftToGenericPoint[rules, ineqs, masses, seed, force]
+   A point that FindInstance returns can lie on a boundary of the kinematics, and the seed
+   changes only its scale (side finding 33: s12 + s23 = M^2 at every seed for
+   1123_e_e4_e4_e_/0000_1_00_00_1_).  Such a point, or any point under force, is shifted: each
+   value is multiplied by 1 + t p/q, with primes p, q chosen by the seed, for the largest
+   t = 1/4, 1/16, ... at which the inequalities hold and stGenericInvariantsQ is True.  A point
+   that is generic already stays as it is, so the points of all other graphs are unchanged. *)
+stShiftToGenericPoint[rules_List, ineqs_, masses_List, seed_Integer, force_] := Module[
+	{squares, generic, primeAt, shifts, shifted},
+	squares[rs_] := If[MemberQ[masses, First[#]], Last[#]^2, Last[#]] & /@ rs;
+	generic[rs_] := stGenericInvariantsQ[squares[rs]];
+	If[!TrueQ[force] && generic[rules], Return[rules, Module]];
+	primeAt[k_] := Prime[Mod[BitXor[seed, Hash[{k, "shift"}, "CRC32"]], 25] + 1];
+	shifts = Table[primeAt[2 k]/primeAt[2 k + 1], {k, Length[rules]}];
+	shifts = shifts/Max[shifts];
+	shifted = SelectFirst[
+		Table[MapThread[First[#1] -> Last[#1] (1 + step #2) &, {rules, shifts}], {step, 4^-Range[8]}],
+		TrueQ[ineqs /. #] && generic[#] &, None];
+	If[shifted === None, rules, shifted]];
+
+stMakeVerificationPoint[edges_, nodes_, seed_Integer, resultVars_List:{}, reroll_:False] := Catch[Module[
 	{edgeMasses, nodeMasses, nExt, rules, intMassSyms, extInvariants,
 	 genKin, mandelstams, flattenSym, primes, pickPrime, euclidean,
 	 edgesF, nodesF, stb, hasSharedMass, cniForMsg, applySharedMassOnShell},
@@ -6245,6 +6561,8 @@ stMakeVerificationPoint[edges_, nodes_, seed_Integer, resultVars_List:{}] := Cat
 	   only the inner m / M, collapsing distinct indexed masses to one rule.
 	   STNIntegrate already flattens upstream; doing it here too is idempotent
 	   and also fixes STVerify's direct calls. *)
+	(* The flag is set True only where a Euclidean point is returned below. *)
+	$stEuclideanPoint = False;
 	stb = {
 		Subscript[x_, args__Integer] :> Symbol["Global`" <> ToString[x] <> StringJoin[ToString /@ {args}]],
 		Subscript[x_, i_] :> x[i]};
@@ -6443,7 +6761,8 @@ stMakeVerificationPoint[edges_, nodes_, seed_Integer, resultVars_List:{}] := Cat
 						testPoint = ineqs /. rules;
 						If[TrueQ[testPoint],
 							$stEuclideanPoint = True;
-							Throw[applySharedMassOnShell[rules], "euclidean"]]
+							Throw[applySharedMassOnShell[
+								stShiftToGenericPoint[DeleteDuplicatesBy[rules, First], ineqs, intMassSyms, seed, reroll]], "euclidean"]]
 					]
 				]
 			];
@@ -6568,6 +6887,17 @@ stMakeVerificationPoint[edges_, nodes_, seed_Integer, resultVars_List:{}] := Cat
    downstream STToGinsh/ginsh failure path then surfaces a "ginsh/eval
    failed" outcome with a clean trace. *)
 
+(* A condition that holds at every kinematic point, such as 1+Wm+Wp = 0 for the roots of
+   w^2 + w + c, says nothing about the point and is not reported (side finding 32: the test
+   used to reject every seed for e12_e3_e3_e_/000_00_11_1_). *)
+stLetterConditions[wm_, wp_] := {
+	"Wm=0" -> wm, "Wp=0" -> wp, "Wm=1" -> wm - 1, "Wp=1" -> wp - 1, "Wm=-1" -> wm + 1, "Wp=-1" -> wp + 1,
+	"Wp=Wm (disc=0)" -> wp - wm, "1+Wm+Wp=0" -> 1 + wm + wp};
+stIdenticalLetterConditions[wm_, wp_, tol_] := Module[{vars, at},
+	vars = DeleteDuplicates[Cases[{wm, wp}, x : (_Symbol[_Integer] | _Symbol) /; !NumericQ[x], {0, Infinity}]];
+	at[k_] := stLetterConditions @@ (Quiet[N[{wm, wp} /. MapIndexed[#1 -> Prime[7 k + First[#2]]/Prime[11 k + 2 First[#2] + 3] &, vars], 30]]);
+	Intersection @@ Table[First /@ Select[at[k], NumericQ[Last[#]] && Abs[Last[#]] < tol &], {k, 3}]];
+
 stLetterDegeneraciesAtPoint[kinPoint_List, rootSubs_List, edges_, nodes_] := Module[
 	{indices, ksubs, tol = 10^-10},
 	If[rootSubs === {}, Return[{}]];
@@ -6582,16 +6912,9 @@ stLetterDegeneraciesAtPoint[kinPoint_List, rootSubs_List, edges_, nodes_] := Mod
 				wp = Quiet[N[Wp[i] /. rootSubs /. ksubs]];
 				If[!NumericQ[wm] || !NumericQ[wp],
 					Nothing,
-					Which[
-						Abs[wm] < tol,            {i, "Wm=0"},
-						Abs[wp] < tol,            {i, "Wp=0"},
-						Abs[wm - 1] < tol,        {i, "Wm=1"},
-						Abs[wp - 1] < tol,        {i, "Wp=1"},
-						Abs[wm + 1] < tol,        {i, "Wm=-1"},
-						Abs[wp + 1] < tol,        {i, "Wp=-1"},
-						Abs[wp - wm] < tol,       {i, "Wp=Wm (disc=0)"},
-						Abs[1 + wm + wp] < tol,   {i, "1+Wm+Wp=0"},
-						True,                     Nothing]]],
+					Module[{hit = First /@ Select[stLetterConditions[wm, wp], Abs[Last[#]] < tol &]},
+						If[hit =!= {}, hit = Complement[hit, stIdenticalLetterConditions[Wm[i] /. rootSubs, Wp[i] /. rootSubs, tol]]];
+						If[hit === {}, Nothing, {i, First[hit]}]]]],
 			{i, indices}],
 		_List]
 ];
@@ -6604,7 +6927,8 @@ stMakeNonDegenerateVerificationPoint[edges_, nodes_, seed_Integer,
 	{try = 0, currSeed = seed, kinPoint, degens,
 	 firstKinPoint = Null, firstSeed = seed},
 	While[try < maxAttempts,
-		kinPoint = stMakeVerificationPoint[edges, nodes, currSeed, resultVars];
+		(* a later seed gives other ratios of the invariants, not only another scale *)
+		kinPoint = stMakeVerificationPoint[edges, nodes, currSeed, resultVars, try > 0];
 		If[kinPoint === $Failed, Return[{$Failed, currSeed}]];
 		If[try == 0, firstKinPoint = kinPoint; firstSeed = currSeed];
 		degens = stLetterDegeneraciesAtPoint[kinPoint,
@@ -6665,7 +6989,7 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 	   Reference-independent replacement for the multiplicative i\[CurlyEpsilon] prescription
 	   below.  Extract the -F Symanzik polynomial, read its x-monomial coefficients
 	   (the physical channels, each linear in the EXTERNAL invariants; internal masses
-	   held real), and solve for the external-invariant imaginary displacements that
+	   held real while solving), and solve for the external-invariant imaginary displacements that
 	   give EVERY channel an equal -i\[CurlyEpsilon].  Rationale: the Feynman prescription is
 	   F -> F - i0 on the Symanzik polynomial; since F is linear in the invariants,
 	   displacing each channel coefficient by an equal -i\[CurlyEpsilon] realises it exactly, with
@@ -6678,7 +7002,7 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 	Module[{cbEta = 10^-6, cbRaw, cbXvars = Null, cbFF, cbNegF, cbMons,
 	        cbCoeffs, cbExtVars, cbMat, cbDelta},
 		cbNegF = Quiet @ Check[
-			(cbRaw = Flatten[Quiet[SOFIASymanzik[{edgesF, nodesF}, dimension -> 4 - 2 eps],
+			(cbRaw = Flatten[Quiet[stWithoutSessionValues[SOFIASymanzik[{edgesF, nodesF}, dimension -> 4 - 2 eps]],
 				{First::nofirst, First::argt, General::stop}]][[1]];
 			 cbXvars = Union @ Cases[cbRaw, sx_Symbol /; StringStartsQ[SymbolName[sx], "x"], Infinity];
 			 cbFF = Cases[cbRaw, a_^b_ /; ! FreeQ[b, eps] && ! FreeQ[a, Alternatives @@ cbXvars] &&
@@ -6692,8 +7016,15 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 			cbCoeffs = Select[cbCoeffs, ! FreeQ[#, Alternatives @@ cbExtVars] &];
 			If[cbExtVars =!= {} && cbCoeffs =!= {},
 				cbMat = Outer[Coefficient[#1, #2] &, cbCoeffs, cbExtVars];
+				(* Exact solve: cbMat holds the exact coefficients of F, and an exact
+				   displacement keeps every substituted value exact.  With the earlier
+				   machine-precision solve the substituted result was a float, and the
+				   imaginary parts that the shifts give to the letters, many orders
+				   below the letters themselves, were not reliably resolved: a two-loop
+				   triangle with a massive bubble failed STVerify at points with
+				   mm2 > 4 mm1 with a float MM and passes with the same MM made exact. *)
 				cbDelta = Quiet @ Check[
-					LeastSquares[N[cbMat], N[ConstantArray[-cbEta, Length[cbCoeffs]]]], $Failed];
+					LeastSquares[cbMat, ConstantArray[-cbEta, Length[cbCoeffs]]], $Failed];
 				(* GUARD (physics + adversarial review 2026-06-17): only trust the
 				   solve when EVERY channel reaches -cbEta to high relative accuracy,
 				   i.e. M.delta == -cbEta*1 (residual ~ machine eps).  This holds for
@@ -6712,7 +7043,7 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 	(* Feynman i\[CurlyEpsilon] prescription for the symbolic result evaluation.
 	   Applied to kinematic substitutions before ginsh/N evaluation.
 	   pySecDec and FIESTA handle their own i\[CurlyEpsilon] internally.
-	     mm  \[RightArrow] mm_val  * (1 - i*\[CurlyEpsilon])    internal mass squared
+	     mm  \[RightArrow] mm_val  * (1 + i*\[Eta])    internal mass squared, \[Eta] = 10^-12
 	     MM  \[RightArrow] MM_val  * (1 + i*\[CurlyEpsilon])    external invariant (p^2)
 	     sij \[RightArrow] sij_val * (1 + i*\[CurlyEpsilon])    Mandelstam invariants
 	   \[CurlyEpsilon] = 10^-5.
@@ -6720,8 +7051,20 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 	   approaching the branch cut from below for x < 0.  This matches
 	   the analytic continuation convention used by HyperIntica/HyperInt,
 	   where Log[x] for x < 0 picks the branch Log|x| \[Minus] i\[Pi] (below the
-	   cut), consistent with the (-F)^omega representation. *)
-	Module[{iep = 10^-5, trailingIndex, mmSym, MMSym},
+	   cut), consistent with the (-F)^omega representation.
+	   The internal masses carry +i\[Eta], far below the external shifts
+	   (\[CurlyEpsilon] here, 10^-6 absolute in the channel basis below; the
+	   generator's masses squared stay below 10^2).  For a dimensionless argument
+	   the mass shift amounts to s -> s + i\[Eta]|s| on every negative invariant,
+	   the direction of the channel basis at a Euclidean point; for an argument
+	   with a mass dimension the external shift decides whenever it is present.
+	   So the masses decide only arguments built from the masses alone, which
+	   sit on their cut at every point with real masses.  A two-loop triangle
+	   with a massive bubble on one side carries L (2 Pi I + 2 Log[-mm2]) at
+	   eps^0, real only for Log[-mm2] = Log[mm2] - I Pi; real masses gave it an
+	   imaginary part of -2.13 at a Euclidean point, and the old
+	   mm(1 - i\[CurlyEpsilon]) chose the same wrong side. *)
+	Module[{iep = 10^-5, massEta = 10^-12, trailingIndex, mmSym, MMSym},
 	(* Digit suffix of a flat symbol name (None if no trailing digits). *)
 	trailingIndex[sym_Symbol] := Module[{n, d},
 		n = SymbolName[sym];
@@ -6736,11 +7079,12 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 
 	(* Displacement helpers.  When the channel-basis solve succeeded (cbOK), an
 	   external invariant `sym` is displaced by its solved channel-basis imaginary
-	   part (negF -> negF - i0); an internal mass is left REAL.  When it did not,
-	   fall back to the legacy multiplicative prescription per symbol. *)
+	   part (negF -> negF - i0).  When it did not, fall back to the legacy
+	   multiplicative prescription per symbol.  An internal mass gets the small
+	   +i\[Eta] in both cases (see the comment above). *)
 	cbExt[sym_, v_] := With[{im = If[TrueQ[cbOK], Lookup[cbImag, sym, None], None]},
 		If[NumericQ[im], v + I im, v (1 + I iep)]];
-	cbMass[vsq_] := If[TrueQ[cbOK], vsq, vsq (1 - I iep)];
+	cbMass[vsq_] := vsq (1 + I massEta);
 
 	(* Append a rule with the flat LHS.  Also append an indexed-form
 	   alias mm[idx] -> val (resp. MM[idx] -> val) so the same subRules
@@ -6766,7 +7110,7 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
 				AppendTo[subRules, MM[idx] -> rhs];
 				AppendTo[subRules, MM[N[idx]] -> rhs]]]);
 
-	(* Internal masses: mm<idx> = m<idx>^2 * (1 - i*\[CurlyEpsilon]). *)
+	(* Internal masses: mm<idx> = m<idx>^2 * (1 + i*\[Eta]). *)
 	Do[
 		Which[
 			mass === 0, Null,
@@ -6846,14 +7190,198 @@ stBuildSymbolicSubRules[edges_, nodes_, kinPoint_List] := Module[
    Delegates the substitution/Hlog/ginsh pipeline to stVerifyEvalSymbolicGeneric
    once the graph-specific mm/MM/sij aliases have been built.
 
-   The symbolic result from SubTropica uses the Feynman branch (-F)^omega in the
-   integrand (see normalization.tex Eq. 6), which implicitly includes the
-   (-1)^{nu_tot} sign.  No additional sign correction is needed \[LongDash] the result
-   can be compared directly to pySecDec/FIESTA output. *)
+   The symbolic result carries the (-1)^{nu_tot} of the propagators q^2 - m^2 in
+   its prefactor (STGenerateIntegrand, STSymanzik) and the Feynman branch
+   (-F)^omega in its integrand (see normalization.tex Eq. 6), as pySecDec's result
+   and the FIESTA wrapper's do, so it is compared with them directly. *)
 stEvalSymbolicAtPoint[result_, edges_, nodes_, kinPoint_, verbose_] :=
 	stVerifyEvalSymbolicGeneric[result,
 		stBuildSymbolicSubRules[edges, nodes, kinPoint],
 		verbose];
+
+
+(* ---- Euler-integrand point and i0 (propagator and Euler forms) ----
+   The graph form takes its Euclidean point and its i0 from the -F polynomial of
+   the graph.  The propagator and Euler forms read the same data off the Euler
+   integrand: its kinematic bases are the factors that carry coefficient symbols
+   and a non-integer exponent (-F for a Feynman integrand, and an x-free factor
+   such as (-MM)^(-2 eps)), and its channels are the coefficients of the
+   monomials of the bases in the integration variables (an x-free base is its
+   own channel).  A point where every channel is positive is Euclidean: every
+   base is then positive on the integration domain, the integral is real, and
+   pySecDec needs no contour deformation. *)
+stEulerKinematicBases[pref_, integrand_, coeffs_List] := DeleteDuplicates @ Cases[
+	{pref, integrand}, Power[b_, e_] /; !IntegerQ[e] && !FreeQ[b, Alternatives @@ coeffs] :> b,
+	{0, Infinity}];
+stEulerChannels[bases_List, xvars_List] := DeleteDuplicates @ Flatten @ Map[
+	If[FreeQ[#, Alternatives @@ xvars], {#},
+		MonomialList[Expand[#], xvars] /. Thread[xvars -> 1]] &, bases];
+
+(* SubTropica's naming: m, m[i], m<i> (masses) and mm, mm[i], mm<i>, msq, m<i>sq
+   (masses squared) are internal masses; MM, MM[i], MM<i>, M<i>sq and s<ij> are
+   external invariants. *)
+stInternalMassSymbolQ[s_] := MatchQ[s, m | m[_] | mm | mm[_]] ||
+	(MatchQ[s, _Symbol] && StringMatchQ[SymbolName[s],
+		("m" ~~ DigitCharacter ... ~~ ("" | "sq")) | ("mm" ~~ DigitCharacter ..)]);
+stExternalInvariantSymbolQ[s_] := MatchQ[s, MM | MM[_]] ||
+	(MatchQ[s, _Symbol] && StringMatchQ[SymbolName[s],
+		("MM" ~~ DigitCharacter ..) | ("M" ~~ DigitCharacter ... ~~ "sq") | ("s" ~~ DigitCharacter ..)]);
+
+(* A Euclidean point over the coefficient symbols.  FindInstance on the channel
+   signs, with pairwise distinct values when that is feasible (coincident values
+   put ComplexInfinity into results through denominators like mm2 - mm3, as in
+   stMakeVerificationPoint), then made generic: first the sign-preserving
+   prime-ratio reroll of stFindEuclideanRegion, else one common prime-ratio
+   rescaling (which keeps every channel of a homogeneous -F positive), else the
+   instance as found.  A symbol that enters the channels only through even powers
+   (a mass m entering as m^2) takes a positive value.  Returns a rule list, or
+   $Failed. *)
+stEulerEuclideanPoint[channels_List, coeffs_List, seed_Integer] := Module[
+	{ineqs, vars, distinct, fi, primes, idx = 0, pickRatio, rest, reroll, scale, scaled, evenQ, pos, ii, jj, cc, rr},
+	ineqs = And @@ (# > 0 & /@ channels);
+	vars = Select[coeffs, !FreeQ[channels, #] &];
+	If[vars === {}, Return[If[TrueQ[ineqs], stEulerPrimeRatioPoint[coeffs, seed], $Failed]]];
+	distinct = If[Length[vars] >= 2,
+		And @@ Flatten[Table[vars[[ii]] != vars[[jj]], {ii, Length[vars] - 1}, {jj, ii + 1, Length[vars]}]], True];
+	fi = Quiet @ TimeConstrained[Check[FindInstance[
+		ineqs && And @@ (# != 0 & /@ vars) && distinct, vars, Rationals, 1], {}], 60, {}];
+	If[!MatchQ[fi, {{__Rule}}], fi = Quiet @ TimeConstrained[Check[FindInstance[
+		ineqs && And @@ (# != 0 & /@ vars), vars, Rationals, 1], {}], 60, {}]];
+	If[!MatchQ[fi, {{__Rule}}], Return[$Failed]];
+	primes = Prime /@ Range[PrimePi[100]];
+	pickRatio[] := Module[{k1, k2, p1, p2},
+		k1 = Mod[BitXor[seed, Hash[{idx, "n"}, "CRC32"]], Length[primes]] + 1; idx++;
+		k2 = Mod[BitXor[seed, Hash[{idx, "d"}, "CRC32"]], Length[primes]] + 1; idx++;
+		p1 = primes[[k1]]; p2 = primes[[k2]];
+		If[p1 === p2, p2 = primes[[Mod[k2, Length[primes]] + 1]]];
+		p1/p2];
+	evenQ[x_] := Expand[channels /. x -> -x] === Expand[channels];
+	pos[pt_] := Map[If[evenQ[#[[1]]], #[[1]] -> Abs[#[[2]]], #] &, pt];
+	rest = Table[cc -> pickRatio[], {cc, Complement[coeffs, vars]}];
+	reroll = Table[rr[[1]] -> If[Sign[rr[[2]]] === 0, 1, Sign[rr[[2]]]] pickRatio[], {rr, fi[[1]]}];
+	scale = pickRatio[];
+	scaled = (#[[1]] -> #[[2]] scale) & /@ fi[[1]];
+	Join[pos @ Which[
+		TrueQ[ineqs /. reroll] && DuplicateFreeQ[reroll[[All, 2]]], reroll,
+		TrueQ[ineqs /. scaled], scaled,
+		True, fi[[1]]], rest]
+];
+
+(* The coefficient point of an Euler-form call, as rules on the coefficient
+   symbols themselves.  Automatic: a Euclidean point when the channels admit one,
+   otherwise positive prime ratios (the earlier default).  A user list whose
+   left-hand sides are all coefficient symbols is taken as given.  Returns
+   <|"point", "channels", "euclidean"|>, or Missing[] for any other user list,
+   which keeps the normalized-name path of stResolveEulerSubstitutions. *)
+stResolveEulerCoefficientPoint[optsList_List, pref_, integrand_, xvars_List, coeffs_List] := Module[
+	{raw, channels, seed, point, euclidean},
+	raw = "Substitutions" /. optsList /. "Substitutions" -> Automatic;
+	If[raw === Automatic,
+		raw = "KinematicPoint" /. optsList /. "KinematicPoint" -> {};
+		If[raw === {} || raw === Automatic, raw = Automatic]];
+	channels = stEulerChannels[stEulerKinematicBases[pref, integrand, coeffs], xvars];
+	Which[
+		raw === Automatic,
+			seed = Hash[{coeffs, {integrand, pref}}, "CRC32"];
+			point = If[channels === {}, $Failed, stEulerEuclideanPoint[channels, coeffs, seed]];
+			euclidean = channels === {} || point =!= $Failed;
+			If[point === $Failed, point = stEulerPrimeRatioPoint[coeffs, seed]],
+		MatchQ[raw, {(_Rule | _RuleDelayed) ..}] && AllTrue[raw[[All, 1]], MemberQ[coeffs, #] &] &&
+				AllTrue[raw[[All, 2]], NumericQ],
+			point = Rule @@@ raw;
+			euclidean = TrueQ[AllTrue[channels /. point, Positive]],
+		True, Return[Missing[]]];
+	<|"point" -> point, "channels" -> channels,
+	  "euclidean" -> TrueQ[euclidean] && TrueQ[AllTrue[channels /. point, Positive]]|>
+];
+
+(* Positive prime ratios over the coefficient symbols, the generator of
+   stResolveEulerSubstitutions on the symbols themselves (no name normalization). *)
+stEulerPrimeRatioPoint[coeffs_List, seed_Integer] := Module[{primes, primeIdx = 0, pickPrime, cc},
+	primes = Prime /@ Range[PrimePi[100]];
+	pickPrime[] := Module[{i},
+		i = Mod[BitXor[seed, Hash[primeIdx, "CRC32"]], Length[primes]] + 1;
+		primeIdx++; primes[[i]]];
+	Table[Module[{p1 = pickPrime[], p2 = pickPrime[]},
+		While[p1 === p2, p2 = pickPrime[]];
+		cc -> p1/p2], {cc, coeffs}]
+];
+
+(* Substitution rules for the symbolic result at `point`, the analogue of
+   stBuildSymbolicSubRules: an internal mass gets v (1 + i 10^-12), whatever its
+   sign; an external invariant gets the imaginary displacement that gives every
+   channel it enters the same -i 10^-6 (F -> F - i0), solved exactly, or
+   v (1 + i 10^-5) when the solve does not reach every channel.  The masses are
+   the symbols in `masses` (the propagator form passes the propagators' own
+   symbols) and those named as masses; the external invariants are those named so;
+   any other symbol is a mass when positive at the point and an external
+   invariant when negative.  A mass never enters the solve: a negative m sent to
+   it would push s to the -i0 side. *)
+stEulerSymbolicSubRules[channels_List, point_List, masses_List : {}] := Module[
+	{cbEta = 10^-6, iep = 10^-5, massEta = 10^-12, syms, kind, ext, used, jac, delta, imag = <||>, sym},
+	syms = point[[All, 1]];
+	kind[x_] := Which[MemberQ[masses, x] || stInternalMassSymbolQ[x], "mass",
+		stExternalInvariantSymbolQ[x], "ext", TrueQ[(x /. point) < 0], "ext", True, "mass"];
+	ext = Select[syms, kind[#] === "ext" &];
+	used = Select[channels, !FreeQ[#, Alternatives @@ ext] &];
+	If[ext =!= {} && used =!= {},
+		jac = Outer[D[#1, #2] &, used, ext] /. point;
+		If[MatrixQ[jac, NumericQ],
+			delta = Quiet @ Check[LeastSquares[jac, ConstantArray[-cbEta, Length[used]]], $Failed];
+			If[VectorQ[delta, NumericQ] && Max[Abs[N[jac] . delta + cbEta]] < cbEta 10^-3,
+				imag = AssociationThread[ext, delta]]]];
+	(* The iterator is a Module local: a Table over a bare s would Block the user's own
+	   Mandelstam s while the point rules are read. *)
+	Table[With[{v = sym /. point, im = Lookup[imag, sym, None]},
+		sym -> Which[kind[sym] === "mass", v (1 + I massEta), NumericQ[im], v + I im, True, v (1 + I iep)]],
+		{sym, syms}]
+];
+
+(* The point of a propagator-form call.  Rules other than a numeric value for a
+   plain symbol (M[1] -> Sqrt[s], M[2] -> 0, p[1]^2 -> -1, ...) are the ones the
+   result was computed with: STSymanzik builds the Euler integrand with them, as
+   STIntegrate does, so its coefficient symbols are the result's.  Numeric values
+   for those symbols are kept, and the others get a Euclidean point from the
+   integrand's channels (positive prime ratios when none exists).  The numerical
+   side gets the same kinematics in the propagators' own language: those rules with
+   the point substituted (M[1] -> Sqrt[-3/7]), the point's values of the symbols
+   that occur in the propagators (the masses) and of leg masses M<i>, M<i>sq, and
+   the remaining numeric rules.  The masses for the i0 are the symbols that occur
+   in the propagators.  Returns <|"point", "backend", "channels", "euclidean",
+   "masses"|>, or Missing[] when the integrand cannot be built. *)
+stResolvePropagatorPoint[props_List, optsList_List] := Module[
+	{raw, plainNumQ, legMassQ, kinRules, num, quad, pref, integ, xv, coeffs, fixed, free, channels,
+	 live, seed, freePt, point, backend},
+	raw = "Substitutions" /. optsList /. "Substitutions" -> Automatic;
+	If[raw === Automatic, raw = "KinematicPoint" /. optsList /. "KinematicPoint" -> {}];
+	If[raw === Automatic, raw = {}];
+	If[!MatchQ[raw, {___Rule}], Return[Missing[]]];
+	plainNumQ[r_] := MatchQ[r[[1]], _Symbol] && NumericQ[r[[2]]];
+	legMassQ[x_] := MatchQ[x, _Symbol] && StringMatchQ[SymbolName[x], "M" ~~ DigitCharacter .. ~~ ("" | "sq")];
+	kinRules = Select[raw, !plainNumQ[#] &];
+	num = Select[raw, plainNumQ];
+	quad = Quiet @ Check[STSymanzik[props, "Substitutions" -> kinRules,
+		Sequence @@ FilterRules[DeleteCases[optsList, ("Substitutions" | "KinematicPoint") -> _],
+			Options[STSymanzik]]], $Failed];
+	If[!MatchQ[quad, {_, _, {__Symbol}, _List}], Return[Missing[]]];
+	{pref, integ, xv, coeffs} = quad;
+	fixed = Select[num, MemberQ[coeffs, #[[1]]] &];
+	free = Complement[coeffs, fixed[[All, 1]]];
+	channels = stEulerChannels[stEulerKinematicBases[pref, integ, coeffs], xv];
+	live = Select[channels /. fixed, !NumericQ[#] &];
+	seed = Hash[{props, kinRules}, "CRC32"];
+	freePt = Which[free === {}, {}, live === {}, stEulerPrimeRatioPoint[free, seed],
+		True, stEulerEuclideanPoint[live, free, seed]];
+	If[freePt === $Failed, freePt = stEulerPrimeRatioPoint[free, seed]];
+	point = Join[fixed, freePt];
+	backend = Join[
+		(#[[1]] -> Expand[#[[2]] //. point]) & /@ kinRules,
+		Select[point, !FreeQ[props, #[[1]]] || legMassQ[#[[1]]] &],
+		Select[num, !MemberQ[coeffs, #[[1]]] &]];
+	<|"point" -> point, "backend" -> backend, "channels" -> channels,
+	  "euclidean" -> TrueQ[AllTrue[channels /. point, Positive]],
+	  "masses" -> Select[point[[All, 1]], !FreeQ[props, #] &]|>
+];
 
 
 (* ---- Helper: compare Laurent coefficients ---- *)
@@ -7173,6 +7701,10 @@ STComputeAndVerify[cni_String, opts:OptionsPattern[]] := Module[
 	   rootSubstitutions string dual-write was removed in v1.0.455. *)
 	If[AssociationQ[record],
 		record["verificationStatus"] = verif["status"];
+		(* the fields of a submitted record; the interface shows its badge for "verified" *)
+		If[StringQ[verif["status"]] && StringStartsQ[verif["status"], "pass"],
+			record["verified"] = True;
+			record["verifiedMethod"] = StringRiffle[Select[Keys[verif], AssociationQ[verif[#]] && verif[#]["pass"] === True &], ", "]];
 		If[KeyExistsQ[record, "algebraicLetters"] &&
 		   ListQ[record["algebraicLetters"]] && $stRootSubstitutions =!= {},
 			Module[{deltaRules, updated},
@@ -7929,7 +8461,7 @@ Module[{argList = {args}, limSpecs = {}, opts = {}, xvars, coeffs,
 stNIntegrateEuler[quadrupleOrFive_List, opts___] := Module[
     {method, t0 = AbsoluteTime[], result,
      pref, integrand, xvars, coeffs, checkpointId = None,
-     subsRaw, subsCanonical, subsExpanded, optsResolved, limits},
+     subsRaw, subsCanonical, subsExpanded, optsResolved, limits, lit},
     (* Context-binding loud guard (audit 2026-06-11): shared sink of the
        STNIntegrate Euler forms (4-tuple :7331, 5-tuple :7336, and the
        limits/bare-symbol form).  Message + PROCEED. *)
@@ -7959,12 +8491,21 @@ stNIntegrateEuler[quadrupleOrFive_List, opts___] := Module[
     limits = "IntegrationLimits" /. {opts} /.
         "IntegrationLimits" -> ({#, 0, Infinity} & /@ xvars);
 
-    (* Resolve Substitutions: Automatic -> prime-ratio point over `coeffs`. *)
-    subsRaw = stReadSubstitutions[{opts}];
-    If[subsRaw === $Failed, Return[$Failed]];
-    {subsCanonical, subsExpanded} =
-        stResolveEulerSubstitutions[subsRaw, coeffs, {integrand, pref}];
-    If[subsCanonical === $Failed, Return[$Failed]];
+    (* Resolve Substitutions on the coefficient symbols themselves (Automatic: a
+       Euclidean point when the integrand admits one, see
+       stResolveEulerCoefficientPoint).  The backend looks each real parameter
+       up by its Python name, so the point is passed keyed by those names:
+       through stNormalizeSubstitutions, mm and MM became m and Msq and the
+       lookup of mm failed.  Any other user list keeps the normalized-name path. *)
+    lit = stResolveEulerCoefficientPoint[{opts}, pref, integrand, xvars, coeffs];
+    If[AssociationQ[lit],
+        subsCanonical = lit["point"];
+        subsExpanded = (stMmaExprToPython[#[[1]]] -> #[[2]]) & /@ lit["point"],
+        subsRaw = stReadSubstitutions[{opts}];
+        If[subsRaw === $Failed, Return[$Failed]];
+        {subsCanonical, subsExpanded} =
+            stResolveEulerSubstitutions[subsRaw, coeffs, {integrand, pref}];
+        If[subsCanonical === $Failed, Return[$Failed]]];
 
     optsResolved = Join[
         {"KinematicPoint" -> subsExpanded, "Substitutions" -> {}},
@@ -8673,7 +9214,7 @@ stPySecDecFromQuadruple[{pref_, integrand_, xvars_List, coeffs_},
             kinValues, order, N[accuracy], maxeval, verbose, integrator,
             decompositionMethod, maxTime]];
 
-    scriptPath = FileNameJoin[{pkgDir, "eval.py"}];
+    scriptPath = FileNameJoin[{pkgDir, stEvalScriptName[]}];
     Export[scriptPath, script, "Text"];
 
     If[verbose,
@@ -8685,6 +9226,7 @@ stPySecDecFromQuadruple[{pref_, integrand_, xvars_List, coeffs_},
         Print["[STNIntegrate/Quad] real_parameters: ", realParamStrs, " = ", kinValues]];
 
     proc = RunProcess[{$PythonCommand, scriptPath}];
+    Quiet[RenameFile[scriptPath, FileNameJoin[{pkgDir, "eval.py"}], OverwriteTarget -> True]];
     stderr = proc["StandardError"];
     stdout = proc["StandardOutput"];
 
@@ -9111,16 +9653,18 @@ stNIntegrateFIESTA[{edges_List, nodes_List}, opts___] := Module[
 	   where pmN are error symbols.  Extract value and error parts.
 
 	   Convention match:
-	   - FIESTA already includes (-1)^N_nu and exp(L*eps*gamma_E)
-	   - With Normalization -> Automatic, this matches pySecDec (Norm=Auto)
-	   - With Normalization -> 1, we need to divide out exp(L*eps*gamma_E)
+	   - FIESTA includes exp(L*eps*gamma_E); with Normalization -> Automatic this
+	     matches pySecDec (Norm=Auto), with Normalization -> 1 it is divided out
 	   - The ep variable in FIESTA output maps to our eps
-	   - FIESTA includes (-1)^N_nu; the negated propagators from stGraphToFIESTAProps
-	     introduce an additional (-1)^N_nu, giving (-1)^{2*N_nu} total. For odd N_nu
-	     this means the result has an extra (-1). Correct by multiplying by (-1)^nEdges. *)
+	   - FIESTA's prefactor has no (-1)^N_nu, and UF takes the propagators as
+	     m^2 - q^2 (stGraphToFIESTAProps negates ours), so FIESTA returns the
+	     integral of prod (m^2 - q^2)^(-nu).  The integral of prod (q^2 - m^2)^(-nu)
+	     that SubTropica and pySecDec compute is (-1)^N_nu times it,
+	     N_nu = Total[indices] (numerators negative): stPropagatorSignPhase,
+	     as in STSymanzik. *)
 	Module[{parsed, signFix},
 		parsed = stParseFIESTAResult[fiestaResult, order, nLoops, normalization];
-		signFix = (-1)^nEdges;
+		signFix = stPropagatorSignPhase[Total[indices]];
 		If[MatchQ[parsed, {_, _}],
 			{signFix * parsed[[1]], Abs[signFix] * parsed[[2]]},
 			parsed
@@ -9978,21 +10522,19 @@ Table[rays[[cn]],{cn,cones}]
 (*Ask Polymake to compute STtropicalData*)
 
 
-(* The wire format is a braced list of quoted, newline-delimited payloads,
-   NOT a Wolfram program. Only older refinement scripts insert additional
-   vertex matrices before the cones. The affine hull may be empty. *)
 Clear[stValidTropicalDataQ];
 stValidTropicalDataQ[data_, width_:Automatic] := Module[{n, facets, vertices, cones, hull, matrixQ},
-    If[!MatchQ[data, {_List, _List, _List, _List}], Return[False]];
+    If[!ListQ[data] || Length[data] =!= 4, Return[False]];
     {facets, vertices, cones, hull} = data;
-    If[!MatrixQ[facets, IntegerQ] || facets === {}, Return[False]];
-    n = Length[First[facets]];
-    matrixQ[m_] := MatrixQ[m, IntegerQ] && m =!= {} && Length[First[m]] === n;
-    n >= 2 && (width === Automatic || n === width) && matrixQ[vertices] &&
-        AllTrue[vertices, First[#] === 1 &] && (hull === {} || matrixQ[hull]) &&
-        Length[cones] === Length[vertices] &&
+    matrixQ[m_, allowEmpty_:False] := If[allowEmpty && m === {}, True,
+        MatrixQ[m, IntegerQ] && m =!= {} &&
+        If[width === Automatic, Length[First[m]] >= 2, Length[First[m]] === width]];
+    If[!matrixQ[facets] || !matrixQ[vertices] || !matrixQ[hull, True], Return[False]];
+    n = Length[First[vertices]];
+    If[Length[First[facets]] =!= n || (hull =!= {} && Length[First[hull]] =!= n), Return[False]];
+    ListQ[cones] && cones =!= {} &&
         AllTrue[cones, ListQ[#] && # =!= {} && DuplicateFreeQ[#] &&
-            VectorQ[#, Function[idx, IntegerQ[idx] && 0 <= idx < Length[facets]]] &]
+            AllTrue[#, IntegerQ[#] && 0 <= # < Length[facets] &] &]
 ];
 
 parseTropicalOutput[text_String, width_Integer, legacy_:False] := Module[{raw, fields, matrices, data},
@@ -10018,7 +10560,17 @@ readTropicalOutput[path_String, exit_, width_Integer, legacy_:False] := Module[{
 tropicalAssociation[data_List] := <|"equations" -> data[[4]], "rays" -> -data[[1, All, 2 ;;]],
     "facets" -> data[[1]], "vertices" -> data[[2]]|>;
 
+
 Clear[STNewton];STNewton[polyOriginalNames_,varsOriginalNames_,timeConstraint_:3, QuietQ_:True]:=
+(* Front-door guard (GitHub issue #51): must fire on the ORIGINAL input, before
+   the STforgetCoeffs below collapses a non-polynomial to the constant 1 (which
+   would make the message misleading); the one-variable branch would otherwise
+   return a well-formed-looking association for garbage input via the
+   CoefficientRules opaque-coefficient mechanism. *)
+If[FreeQ[polyOriginalNames,Alternatives@@varsOriginalNames]||Not[PolynomialQ[polyOriginalNames,varsOriginalNames]],
+	Message[General::stconstpoly,polyOriginalNames,varsOriginalNames];
+	$Failed
+,
 If[Length[varsOriginalNames]>1,
 	STtropicalDataOLD[polyOriginalNames//STforgetCoeffs[#,varsOriginalNames]&,varsOriginalNames,timeConstraint,QuietQ]
 ,
@@ -10030,13 +10582,24 @@ If[Length[varsOriginalNames]>1,
 			"vertices" -> Map[Join[{1},#]&, CoefficientRules[poly,varsOriginalNames][[;;,1]]]
 		|>
 	]
-];
+]];
 
 
 Clear[STForgetCoefficients];STForgetCoefficients[poly_,xvars_]:=STforgetCoeffs[poly,xvars];
 
 
+(* Attached to General (same convention as General::stnsleak): STtropicalData is
+   a ledger-privatized symbol, so a message attached to it would display with the
+   full Private context path. *)
+General::stconstpoly="Tropical data was requested for `1`, which is not a non-constant polynomial in the integration variables `2`. A constant here usually means the integrand has no polynomial dependence on the integration variables (a scaleless Euler integrand); anything else means the input is not in the supported monomial-times-product-of-polynomial-powers form. Either way its tropical data is not defined.";
 Clear[STtropicalData];STtropicalData[polyOriginalNames_,varsOriginalNames_,timeConstraint_:3, QuietQ_:True]:=
+(* Front-door guard (GitHub issue #51): a constant or non-polynomial input used to
+   reach the polymake bridge and die there with unevaluated-Part garbage in the
+   generated script (polymake exit status 256). Fail closed with a message instead. *)
+If[FreeQ[polyOriginalNames,Alternatives@@varsOriginalNames]||Not[PolynomialQ[polyOriginalNames,varsOriginalNames]],
+	Message[General::stconstpoly,polyOriginalNames,varsOriginalNames];
+	$Failed
+,
 If[Length[varsOriginalNames]>1,
 	STtropicalDataOLD[polyOriginalNames,varsOriginalNames,timeConstraint,QuietQ]
 ,
@@ -10048,42 +10611,74 @@ If[Length[varsOriginalNames]>1,
 			"vertices" -> Map[Join[{1},#]&, CoefficientRules[poly,varsOriginalNames][[;;,1]]]
 		|>
 	]
-];
+]];
 
 
-(* Single and batched computations share the writer, parser and exit gate. *)
 Clear[STtropicalDataOLD];
-STtropicalDataOLD[poly_, vars_, timeConstraint_:3, quietQ_:True] := Module[
-    {files, exit, data},
+STtropicalDataOLD[polyOriginalNames_, varsOriginalNames_, timeConstraint_:3, QuietQ_:True] := Module[
+    {files, exit, data, tag},
+    (* Same front-door guard as STtropicalData (GitHub issue #51), repeated here
+       because STNewton calls STtropicalDataOLD directly: a constant or
+       non-polynomial input would produce unevaluated-Part garbage in the
+       generated polymake script below. *)
+    If[FreeQ[polyOriginalNames, Alternatives @@ varsOriginalNames] ||
+       !PolynomialQ[polyOriginalNames, varsOriginalNames],
+        Message[General::stconstpoly, polyOriginalNames, varsOriginalNames];
+        Return[$Failed]
+    ];
     If[stRequireTool["polymake"] === $Failed, Return[$Failed]];
-    files = STtropicalDataBuildScript[poly, vars, "newton"];
-    If[!MatchQ[files, {_String, _String}], Return[$Failed]];
+    tag = ToString[$ProcessID] <> "_" <> ToString[Unique["trop"]];
+    files = STtropicalDataBuildScript[polyOriginalNames, varsOriginalNames, tag];
     WithCleanup[
-        exit = Quiet[Check[TimeConstrained[
-            RunProcess[{stResolvePolymakeCommand[], "--script", First[files]}, "ExitCode"],
-            timeConstraint, $TimedOut], $Failed]];
-        If[!quietQ, Print["polymake exit status: ", exit]];
-        data = readTropicalOutput[Last[files], exit, Length[vars] + 1];
+        If[!QuietQ, Print["Poly launched, I will wait for at most ", timeConstraint, " seconds"]];
+        exit = Quiet[Check[
+            TimeConstrained[
+                RunProcess[{$PolymakeCommand, "--script", First[files]}, "ExitCode"],
+                If[NumericQ[timeConstraint] && timeConstraint > 0, Max[30, timeConstraint], Infinity],
+                $TimedOut],
+            $Failed]];
+        If[!QuietQ, Print["polymake exit status:", exit]];
+        data = readTropicalOutput[Last[files], exit, Length[varsOriginalNames] + 1];
         If[ListQ[data], tropicalAssociation[data], $Failed],
-        Scan[If[FileExistsQ[#], Quiet[DeleteFile[#]]] &, files]
+        Quiet[DeleteFile[First[files]]];
+        Quiet[DeleteFile[Last[files]]]
     ]
 ];
+
+
+(* stFreshProblemID[]: the name of a run directory, SubTropicaID$<n>p<process>.
+   INV-NAMES-PER-PROCESS (side finding 47, 2026-12-29): the files of a run lie in the working
+   directory, which two sessions can share (two notebooks start in the same one).  The
+   number n alone is the same in two fresh kernels that make the same calls, and the polymake
+   scripts were named trop1, trop2, ...: one session deleted or read the files of the other,
+   and a call failed.  Every name of a scratch file or a run directory has the process
+   number. *)
+stFreshProblemID[] := ToString[Unique[SubTropicaID]] <> "p" <> ToString[$ProcessID];
+
+(*  Concurrent tropical data pre-computation.
+   Each gauge gets a fully self-contained polymake script (absolute output path
+   baked in).  All scripts are launched as shell background jobs in a single
+   RunProcess[bash] call, which blocks until every polymake process has finished.
+   WaitForProcess is NOT (!!) used; it does not block reliably in wolframscript mode. *)
 
 (* Build a self-contained polymake script for one polynomial; write it to disk.
    Returns {scriptFile, outputFile}; both absolute paths. *)
 Clear[STtropicalDataBuildScript];
 STtropicalDataBuildScript[polyOriginalNames_, varsOriginalNames_, tag_String] := Module[
     {vars, varsString, projString, dummyDepString, preambleString,
-     polyString, fanString, poly, polyInd, factors, fullString,
-     scriptFile, outputFile, workDir, uid = CreateUUID[tag <> "_"]},
+     polyString, fanString, poly, polyInd, factors, fullString, file,
+     scriptFile, outputFile, workDir},
 
-    (* Unique across kernels, simultaneous batches and previous sessions. *)
-    workDir = FileNameJoin[{Directory[], "mathPolycoms"}];
-    If[!DirectoryQ[workDir], Quiet[CreateDirectory[workDir]]];
-    If[!DirectoryQ[workDir], Return[$Failed]];
-    scriptFile = FileNameJoin[{workDir, "tropScript_" <> uid <> ".pl"}];
-    outputFile = FileNameJoin[{workDir, "output_" <> uid <> ".pl"}];
-    If[FileExistsQ[scriptFile] || FileExistsQ[outputFile], Return[$Failed]];
+    workDir    = Directory[];
+    (* Ensure the scratch dir exists.  On a fresh CWD this function is the
+       first polymake-script writer (called from STTropicalDataPrecompute
+       before any of the older STtropicalData* functions that create it),
+       so without this guard the three OpenWrite/WriteString/Close calls
+       below emit noopen / strml / Close::stream for the first 3 scripts. *)
+    Quiet @ CreateDirectory[FileNameJoin[{workDir, "mathPolycoms"}],
+                            CreateIntermediateDirectories -> True];
+    scriptFile = FileNameJoin[{workDir, "mathPolycoms", "tropScript_" <> tag <> ".pl"}];
+    outputFile = FileNameJoin[{workDir, "mathPolycoms", "output_"    <> tag <> ".pl"}];
 
     vars = Table["x_" <> ToString[i-1], {i, 1, Length[varsOriginalNames]}];
 
@@ -10092,7 +10687,7 @@ STtropicalDataBuildScript[polyOriginalNames_, varsOriginalNames_, tag_String] :=
     If[Length[vars] === 1,
         varsString     = "local_var_names<Polynomial>(qw(x_0 x_1));\n";
         projString     = "declare $projectQ=1;\n";
-        dummyDepString = "+0*x_1";
+        dummyDepString = "+0*x1";
     ,
         varsString = vars // ToString // StringReplace[#,
             {"{"-> "local_var_names<Polynomial>(qw(", "}"-> "))", "\n"-> "", ","-> " "}]&;
@@ -10103,7 +10698,7 @@ STtropicalDataBuildScript[polyOriginalNames_, varsOriginalNames_, tag_String] :=
 
     factors = (polyOriginalNames /. Table[varsOriginalNames[[i]] -> vars[[i]],
                    {i, 1, Length[vars]}]) // Factor;
-    factors = If[Head[factors] === Times, List @@ factors, {factors}];
+    If[Head[factors] === Plus, factors = {factors}, factors = List @@ factors];
     factors = (# // InputForm // ToString // StringReplace[#, "\"" -> ""]&) & /@ factors;
     factors = (# <> dummyDepString) & /@ factors;
 
@@ -10146,184 +10741,40 @@ STtropicalDataBuildScript[polyOriginalNames_, varsOriginalNames_, tag_String] :=
 
     fullString = preambleString <> varsString <> projString <> polyString <> fanString;
 
-    If[!StringQ[Quiet[Check[Export[scriptFile, fullString, "Text", CharacterEncoding -> "UTF-8"], $Failed]]],
-        If[FileExistsQ[scriptFile], Quiet[DeleteFile[scriptFile]]];
-        Return[$Failed]];
+    If[FileExistsQ[scriptFile], DeleteFile[scriptFile]];
+    If[FileExistsQ[outputFile], DeleteFile[outputFile]];
+    file = OpenWrite[scriptFile];
+    WriteString[file, fullString];
+    Close[file];
+
     {scriptFile, outputFile}
 ];
 
-(* FeynALL Phase 2 (S4): Resolve polymake executable, honoring FeynALL's
-   persistent warm polymake daemon client shim if configured via
-   $STPolymakeDaemonCmd or FEYNALL_POLYMAKE_CLIENT env var. *)
-If[!ValueQ[$STPolymakeDaemonCmd], $STPolymakeDaemonCmd = ""];
-stResolvePolymakeCommand[] := Module[{envCmd, resolved},
-    If[StringQ[$STPolymakeDaemonCmd] && $STPolymakeDaemonCmd =!= "" &&
-       FileExistsQ[$STPolymakeDaemonCmd],
-        Return[$STPolymakeDaemonCmd]];
-    envCmd = Environment["FEYNALL_POLYMAKE_CLIENT"];
-    If[StringQ[envCmd] && envCmd =!= "" && FileExistsQ[envCmd],
-        Return[envCmd]];
-    resolved = stResolvePath[$PolymakeCommand];
-    If[StringQ[resolved], resolved, $PolymakeCommand]
-];
-
-(* FeynALL Phase 2 (S4): Projective Newton polytope affine-isomorphism.
-   For homogeneous Symanzik products P(x_1, ..., x_E) of total degree D,
-   setting gauge x_g -> 1 is a unimodular coordinate projection onto the
-   hyperplane sum_e m_e = D. Given tropical data for one base gauge g0,
-   all remaining gauges g are derived exactly in < 1 ms via:
-     facets/equations: (b, a) -> (b + a_g * D, -a_g at g0, a_e - a_g at e != g0,g)
-     vertices:         (1, m) -> (1, D - Sum[m] at g0, m_e at e != g0,g)
-   Returns True and populates $STTropicalDataCache for all gauges iff verified
-   homogeneous with identical dehomogenized factor sets; else returns False
-   so the normal polymake path runs unchanged. *)
-Clear[stTryProjectiveGaugeReuse];
-stTryProjectiveGaugeReuse[toCompute_List, vb_:False] := Module[
-    {nItems, allVars, gVars, Dtot, basePoly, baseVars, baseG, baseRules,
-     baseMonoms, ok = True, polyCheck, varsI, gI, restoredBase, restoredI,
-     degList, minDeg, maxDeg, baseData, projData, transformRow, transformVert,
-     baseIdxMap, targetPos},
-    nItems = Length[toCompute];
-    If[nItems < 2, Return[False]];
-    allVars = Union @@ toCompute[[All, 2]];
-    If[Length[allVars] < 2, Return[False]];
-
-    (* Verify every item drops exactly one distinct variable from allVars. *)
-    gVars = Table[Complement[allVars, toCompute[[k, 2]]], {k, nItems}];
-    If[!AllTrue[gVars, Length[#] === 1 &], Return[False]];
-    gVars = Flatten[gVars];
-    If[Length[DeleteDuplicates[gVars]] =!= nItems, Return[False]];
-
-    (* Compute total degree D from the first item's polynomial in its variables. *)
-    basePoly = Expand[toCompute[[1, 1]]];
-    baseVars = toCompute[[1, 2]];
-    baseG    = gVars[[1]];
-    If[!PolynomialQ[basePoly, baseVars], Return[False]];
-    baseRules = CoefficientRules[basePoly, baseVars];
-    If[baseRules === {}, Return[False]];
-    Dtot = Max[Total /@ baseRules[[All, 1]]];
-    If[!IntegerQ[Dtot] || Dtot <= 0, Return[False]];
-
-    (* Reconstruct homogeneous support from item 1 and verify exact match on all items. *)
-    restoredBase = Sort[
-        Map[Function[exps,
-            Module[{mSum = Total[exps], assoc},
-                assoc = AssociationThread[baseVars -> exps];
-                assoc[baseG] = Dtot - mSum;
-                Table[assoc[v], {v, allVars}]
-            ]], baseRules[[All, 1]]]
-    ];
-    If[Min[Flatten[restoredBase]] < 0, Return[False]];
-
-    Do[
-        polyCheck = Expand[toCompute[[k, 1]]];
-        varsI     = toCompute[[k, 2]];
-        gI        = gVars[[k]];
-        If[!PolynomialQ[polyCheck, varsI], ok = False; Break[]];
-        Module[{rulesI = CoefficientRules[polyCheck, varsI]},
-            If[Length[rulesI] =!= Length[baseRules], ok = False; Break[]];
-            degList = Total /@ rulesI[[All, 1]];
-            If[Max[degList] > Dtot, ok = False; Break[]];
-            restoredI = Sort[
-                Map[Function[exps,
-                    Module[{mSum = Total[exps], assoc},
-                        assoc = AssociationThread[varsI -> exps];
-                        assoc[gI] = Dtot - mSum;
-                        Table[assoc[v], {v, allVars}]
-                    ]], rulesI[[All, 1]]]
-            ];
-            If[restoredI =!= restoredBase, ok = False; Break[]];
-        ];
-    , {k, 2, nItems}];
-    If[!ok, Return[False]];
-
-    (* Compute ONLY gauge 1 via polymake (or cache), then project to gauges 2..nItems! *)
-    baseData = $STTropicalDataCache[toCompute[[1, 3]]];
-    If[MissingQ[baseData],
-        baseData = STtropicalDataOLD[toCompute[[1, 1]], baseVars, STtropicalDataMaxTime, !vb];
-        If[baseData === $Failed || !AssociationQ[baseData], Return[False]];
-        $STTropicalDataCache[toCompute[[1, 3]]] = baseData;
-    ];
-
-    baseIdxMap = AssociationThread[baseVars -> Range[Length[baseVars]]];
-    Do[
-        varsI = toCompute[[k, 2]];
-        gI    = gVars[[k]];
-        Module[{posGI = baseIdxMap[gI], facetsBase, vertsBase, eqsBase,
-                facetsProj, vertsProj, eqsProj, raysProj},
-            facetsBase = baseData["facets"];
-            vertsBase  = baseData["vertices"];
-            eqsBase    = baseData["equations"];
-            transformRow[row_List] := Module[{b = row[[1]], a = row[[2 ;;]], ag},
-                ag = a[[posGI]];
-                Prepend[
-                    Table[
-                        If[v === baseG, -ag, a[[baseIdxMap[v]]] - ag],
-                        {v, varsI}
-                    ],
-                    b + ag * Dtot
-                ]
-            ];
-            transformVert[row_List] := Module[{m = row[[2 ;;]], m0},
-                m0 = Dtot - Total[m];
-                Prepend[
-                    Table[
-                        If[v === baseG, m0, m[[baseIdxMap[v]]]],
-                        {v, varsI}
-                    ],
-                    row[[1]]
-                ]
-            ];
-            facetsProj = transformRow /@ facetsBase;
-            vertsProj  = transformVert /@ vertsBase;
-            eqsProj    = If[ListQ[eqsBase] && Length[eqsBase] > 0 && ListQ[eqsBase[[1]]],
-                            transformRow /@ eqsBase, eqsBase];
-            raysProj   = -facetsProj[[All, 2 ;;]];
-            $STTropicalDataCache[toCompute[[k, 3]]] = <|
-                "equations" -> eqsProj,
-                "rays"      -> raysProj,
-                "facets"    -> facetsProj,
-                "vertices"  -> vertsProj
-            |>;
-        ];
-    , {k, 2, nItems}];
-    If[vb, Print["  [OPT] Projective gauge isomorphism: 1 polymake call -> ",
-                 nItems, " gauges (D=", Dtot, ", saved ", nItems - 1, " spawns)."]];
-    True
-];
-
-(* Keep the status of EACH child, not the exit code of a bare bash wait.
-   Pass all paths as argv; only the shell's wait results go to stdout. *)
-polymakeBatchOK[cmd_String, paths_List] := Module[{pr, codes},
-    If[$OperatingSystem === "Windows",
-        Return[Map[Function[path,
-            Quiet[Check[RunProcess[{cmd, "--script", path}, "ExitCode"], $Failed]] === 0], paths]]];
-    pr = Quiet[Check[RunProcess[Join[{
-        "/bin/bash", "-c",
-        "pids=()\n" <>
-        "for script in \"$@\"; do \"$0\" --script \"$script\" >&2 & pids+=(\"$!\"); done\n" <>
-        "for pid in \"${pids[@]}\"; do wait \"$pid\"; printf '%s\\n' \"$?\"; done\n",
-        cmd}, paths]], $Failed]];
-    codes = If[AssociationQ[pr] && pr["ExitCode"] === 0, StringSplit[pr["StandardOutput"]], {}];
-    If[Length[codes] === Length[paths], (# === "0" &) /@ codes, ConstantArray[False, Length[paths]]]
-];
-
+(*  Pre-compute tropical data for all integrands concurrently.
+   Builds one polymake script per cache-miss integrand, then runs them all as
+   shell background jobs in one RunProcess[bash] call (true concurrency, reliable
+   blocking; WaitForProcess does not block in wolframscript mode). *)
 Clear[STTropicalDataPrecompute];
 STTropicalDataPrecompute[allIntegrands_, vb_:False] := Module[
-    {i, pref, integrand, xvars, coeffs, mons, pols, polsNoCoeffs,
-     cacheKey, toCompute, scripts, files, data, polyCmd, maxJobs, ok},
+    {i, pref, integrand, xvars, coeffs, mons, pols, monpols, polsNoCoeffs,
+     cacheKey, toCompute, scripts, shellCmd, workDir, data, pmAborted, rcFile, rcText, exitCode},
+
+    workDir = Directory[];
 
     (* step 1: identify cache misses *)
     toCompute = {};
     Do[
         {pref, integrand, xvars, coeffs} = allIntegrands[[i]];
         If[xvars === {}, Continue[]];  (* trivial: no Feynman parameters to polymake *)
-        {mons, pols} = STtoMonPols[integrand, xvars];
+        monpols = Quiet[STtoMonPols[integrand, xvars]];
+        If[monpols === $Failed, Continue[]];  (* invalid integrand: the per-integrand path reports it *)
+        {mons, pols} = monpols;
         polsNoCoeffs = STforgetCoeffs[#, xvars]& /@ pols[[1]];
         polsNoCoeffs = DeleteCases[polsNoCoeffs, 1];
+        If[polsNoCoeffs === {}, Continue[]];  (* no polynomial factors: nothing to precompute *)
         cacheKey     = {Times @@ polsNoCoeffs, xvars};
         If[!KeyExistsQ[$STTropicalDataCache, cacheKey],
-            AppendTo[toCompute, {Times @@ polsNoCoeffs, xvars, cacheKey, "trop" <> ToString[i]}]
+            AppendTo[toCompute, {Times @@ polsNoCoeffs, xvars, cacheKey, "trop" <> ToString[$ProcessID] <> "_" <> ToString[i]}]
         ];
     , {i, Length[allIntegrands]}];
 
@@ -10333,42 +10784,78 @@ STTropicalDataPrecompute[allIntegrands_, vb_:False] := Module[
         Return[];
     ];
 
-    If[stRequireTool["polymake"] === $Failed, Return[$Failed]];
-    polyCmd = stResolvePolymakeCommand[];
-    (* FeynALL Phase 2 (S4): Try exact projective affine-isomorphism first
-       (1 polymake call projected unimodularly to all E gauges in <1 ms). *)
-    If[Length[toCompute] >= 2 &&
-       Environment["ST_DISABLE_PROJECTIVE_GAUGE"] =!= "1" &&
-       TrueQ[Quiet @ Check[stTryProjectiveGaugeReuse[toCompute, vb], False]],
-        Return[];
-    ];
-
     If[vb, Print["  [OPT] Tropical data: building ", Length[toCompute],
                  " polymake script(s) and launching concurrently..."]];
 
-    (* Create only one batch at a time. No output survives a failed job or abort. *)
-    maxJobs = Max[1, Floor[$PolymakeConcurrencyFraction * $ProcessorCount]];
+    (* step 2: write all scripts, collect {cacheKey, scriptFile, outputFile} *)
+    scripts = Table[
+        With[{poly = toCompute[[i, 1]], vars = toCompute[[i, 2]],
+              ck   = toCompute[[i, 3]], tag  = toCompute[[i, 4]]},
+            {sf, of} = STtropicalDataBuildScript[poly, vars, tag];
+            {ck, sf, of, Length[vars] + 1}
+        ]
+    , {i, Length[toCompute]}];
+
+    (* step 3: launch polymake jobs in batches capped by PolymakeConcurrencyFraction.
+       maxJobs = floor(fraction * $ProcessorCount), minimum 1.
+        use StartProcess instead of RunProcess so that on Mathematica
+       Abort[] we can kill the bash process and all its polymake children cleanly. *)
+    With[{maxJobs = Max[1, Floor[$PolymakeConcurrencyFraction * $ProcessorCount]],
+          nScripts = Length[scripts]},
+        If[vb, Print["  [OPT] Tropical data: launching ", nScripts,
+                     " polymake job(s) in batches of ", maxJobs,
+                     " (", $PolymakeConcurrencyFraction * 100, "% of ", $ProcessorCount, " cores)."]];
+        Do[
+            With[{batch = scripts[[bStart ;; Min[bStart + maxJobs - 1, nScripts]]]},
+                shellCmd = StringJoin[
+                    Table[
+                        Module[{pmEsc, sfEsc, rcEsc},
+                            pmEsc = StringReplace[$PolymakeCommand, {"\\" -> "\\\\", "\"" -> "\\\"", "$" -> "\\$", "`" -> "\\`"}];
+                            sfEsc = StringReplace[batch[[j, 2]], {"\\" -> "\\\\", "\"" -> "\\\"", "$" -> "\\$", "`" -> "\\`"}];
+                            rcEsc = StringReplace[batch[[j, 3]] <> ".rc", {"\\" -> "\\\\", "\"" -> "\\\"", "$" -> "\\$", "`" -> "\\`"}];
+                            "( \"" <> pmEsc <> "\" --script \"" <> sfEsc <> "\"; printf '%s' \"$?\" > \"" <> rcEsc <> "\" ) &\n"
+                        ],
+                        {j, Length[batch]}]
+                ] <> "wait\n";
+                $STPolymakeProcess = StartProcess[{"/bin/bash", "-c", shellCmd},
+                                                  ProcessDirectory -> workDir];
+                pmAborted = False;
+                CheckAbort[
+                    (* Poll until the batch finishes ; reliable in notebook and wolframscript *)
+                    While[ProcessStatus[$STPolymakeProcess] === "Running", Pause[0.2]];
+                    ,
+                    (* Abort handler: kill all polymake children, then the bash wrapper *)
+                    With[{pid = ToString[ProcessInformation[$STPolymakeProcess, "ProcessID"]]},
+                        RunProcess[{"/bin/bash", "-c",
+                            "pkill -TERM -P " <> pid <> "; kill -TERM " <> pid}];
+                        Pause[0.5];
+                    ];
+                    KillProcess[$STPolymakeProcess];
+                    $STPolymakeProcess = None;
+                    pmAborted = True
+                ];
+                If[pmAborted, Abort[]];   (* INV-ABORT-AFTER-CHECK *)
+                KillProcess[$STPolymakeProcess];  (* reap the finished bash process *)
+                $STPolymakeProcess = None;
+            ];
+        , {bStart, 1, nScripts, maxJobs}];
+    ];
+
+    (* step 4: parse outputs and populate cache only on zero exit + valid geometry *)
     Do[
-        scripts = {};
-        WithCleanup[
-            Do[
-                files = STtropicalDataBuildScript[item[[1]], item[[2]], item[[4]]];
-                If[MatchQ[files, {_String, _String}], AppendTo[scripts, Prepend[files, item[[3]]]]],
-                {item, batch}];
-            If[scripts =!= {},
-                ok = polymakeBatchOK[polyCmd, scripts[[All, 2]]];
-                Do[
-                    cacheKey = scripts[[i, 1]];
-                    data = readTropicalOutput[scripts[[i, 3]], If[TrueQ[ok[[i]]], 0, $Failed],
-                        Length[Last[cacheKey]] + 1];
-                    If[ListQ[data],
-                        $STTropicalDataCache[cacheKey] = tropicalAssociation[data],
-                        If[vb, Print["  [OPT] polymake failed for script ", scripts[[i, 2]]]]],
-                    {i, Length[scripts]}]
-            ],
-            Scan[If[FileExistsQ[#], Quiet[DeleteFile[#]]] &, Flatten[Rest /@ scripts]]
-        ],
-        {batch, Partition[toCompute, UpTo[maxJobs]]}];
+        {cacheKey, sf, of} = scripts[[i, {1, 2, 3}]];
+        rcFile = of <> ".rc";
+        rcText = If[FileType[rcFile] === File, Quiet[Check[StringTrim[ReadString[rcFile]], ""]], ""];
+        exitCode = If[StringMatchQ[rcText, RegularExpression["[0-9]+"]], FromDigits[rcText], $Failed];
+        data = readTropicalOutput[of, exitCode, scripts[[i, 4]]];
+        Quiet[DeleteFile[sf]];
+        Quiet[DeleteFile[of]];
+        Quiet[DeleteFile[rcFile]];
+        If[ListQ[data],
+            $STTropicalDataCache[cacheKey] = tropicalAssociation[data],
+            If[vb, Print["  [OPT] polymake failed or returned invalid geometry for script ", sf]];
+        ];
+    , {i, Length[scripts]}];
 
     If[vb, Print["  [OPT] Tropical data: all polymake calls complete."]];
 ];
@@ -10416,10 +10903,13 @@ If[FileExistsQ["mathPolycoms/poly.pl"],DeleteFile["mathPolycoms/poly.pl"]];
 file=OpenWrite["mathPolycoms/poly.pl"];
 
 WriteString[file,string];
-Close[file];
-If[FileExistsQ["mathPolycoms/output.pl"], DeleteFile["mathPolycoms/output.pl"]];
-If[FileExistsQ["mathPolycoms/output.pl"], Return[$Failed]];
-mac2ExitStatus = Quiet[Check[RunProcess[{stResolvePolymakeCommand[], "--script", Polyscript}, "ExitCode"], $Failed]];
+
+(*Launch Poly and wait a max of time maxTime*)
+If[FileExistsQ["mathPolycoms/output.pl"],DeleteFile["mathPolycoms/output.pl"]];
+
+messageFunction["Poly launched, I will wait for at most ", maxTime, " seconds"];
+startTime= AbsoluteTime[];
+mac2ExitStatus = Quiet[Check[RunProcess[{$PolymakeCommand, "--script", Polyscript}, "ExitCode"], $Failed]];
 data = readTropicalOutput["mathPolycoms/output.pl", mac2ExitStatus, Length[varsOriginalNames] + 1, True];
 If[!ListQ[data], Return[$Failed]];
 cones=data[[-2]]+1;cones=cones//Sort//DeleteDuplicates;(*added twice one-dim cones in polymake*)
@@ -10468,13 +10958,16 @@ If[FileExistsQ["mathPolycoms/poly.pl"],DeleteFile["mathPolycoms/poly.pl"]];
 file=OpenWrite["mathPolycoms/poly.pl"];
 
 WriteString[file,string];
-Close[file];
-If[FileExistsQ["mathPolycoms/output.pl"], DeleteFile["mathPolycoms/output.pl"]];
-If[FileExistsQ["mathPolycoms/output.pl"], Return[$Failed]];
-mac2ExitStatus = Quiet[Check[RunProcess[{stResolvePolymakeCommand[], "--script", Polyscript}, "ExitCode"], $Failed]];
+
+(*Launch Poly and wait a max of time maxTime*)
+If[FileExistsQ["mathPolycoms/output.pl"],DeleteFile["mathPolycoms/output.pl"]];
+
+messageFunction["Poly launched, I will wait for at most ", maxTime, " seconds"];
+startTime= AbsoluteTime[];
+mac2ExitStatus = Quiet[Check[RunProcess[{$PolymakeCommand, "--script", Polyscript}, "ExitCode"], $Failed]];
 data = readTropicalOutput["mathPolycoms/output.pl", mac2ExitStatus, Length[varsOriginalNames] + 1, True];
 If[!ListQ[data], Return[$Failed]];
-cones=data[[-2]]+1;
+cones=data[[-2,;;,1,;;]]/.v_/;IntegerQ[v]:> v+1;
 rays=-data[[1,;;,2;;]];
 (*vertices are given as a list with no wrapper, so if  add output  have to update the -3 index*)
 refinement=STnrmlzTriangulate[#,timeConstraint]&/@Table[rays[[cn]],{cn,cones}];
@@ -10521,10 +11014,13 @@ If[FileExistsQ["mathPolycoms/poly.pl"],DeleteFile["mathPolycoms/poly.pl"]];
 file=OpenWrite["mathPolycoms/poly.pl"];
 
 WriteString[file,string];
-Close[file];
-If[FileExistsQ["mathPolycoms/output.pl"], DeleteFile["mathPolycoms/output.pl"]];
-If[FileExistsQ["mathPolycoms/output.pl"], Return[$Failed]];
-mac2ExitStatus = Quiet[Check[RunProcess[{stResolvePolymakeCommand[], "--script", Polyscript}, "ExitCode"], $Failed]];
+
+(*Launch Poly and wait a max of time maxTime*)
+If[FileExistsQ["mathPolycoms/output.pl"],DeleteFile["mathPolycoms/output.pl"]];
+
+messageFunction["Poly launched, I will wait for at most ", maxTime, " seconds"];
+startTime= AbsoluteTime[];
+mac2ExitStatus = Quiet[Check[RunProcess[{$PolymakeCommand, "--script", Polyscript}, "ExitCode"], $Failed]];
 data = readTropicalOutput["mathPolycoms/output.pl", mac2ExitStatus, Length[varsOriginalNames] + 1, True];
 If[!ListQ[data], Return[$Failed]];
 cones=data[[-2,;;,;;]]/.v_/;IntegerQ[v]:> v+1;
@@ -10571,12 +11067,88 @@ STGetFaces[trData_,rays_:"All"]:=Module[{vertexInFacet,vertices,posRays,sps,poss
 (*Manipulating Euler Integrands*)
 
 
-(* Convert an Euler Integrand into a standard form *)
-Clear[STtoMonPols];STtoMonPols[integrand_,vars_]:=Module[{factorized,mons,pols,exps,duplicatesPos,allVars,newExp},
-factorized=integrand//Factor//STFactor//STpowerExpand;
+(* Convert an Euler Integrand into a standard form *) 
+(* Attached to General (same convention as General::stnsleak): STtoMonPols is a
+   ledger-privatized symbol, so a message attached to it would display with the
+   full Private context path. NB no literal backticks in the prose (StringForm
+   reads them as slot references). *)
+General::stdidyoumean="The integrand is a sum whose variable-free part is `1`. This is the typical shape of a product-power expression whose superscript exponent was lost in copy-paste from a paper or a PDF. Did you mean: `2`";
+(* Lost-superscript reconstruction (GitHub issue #51): a PDF paste flattens
+   mono*P^(c) with a leading-minus exponent into the sum mono*P + c.  When a
+   rejected sum has exactly one addend depending on the integration variables,
+   that addend parses as a valid Euler product with a unique exponent-1
+   polynomial factor P, and the remaining addends total a nonzero var-free c,
+   reattach c as the exponent of P and suggest the result.  Fires
+   General::stdidyoumean and returns the candidate (Null when no confident
+   reconstruction exists); called only on the already-failing branch of
+   STtoMonPols, so it can never affect a valid parse. *)
+stLostSuperscriptHint[original_,vars_]:=Module[{addends,varFree,varDep,expo,inner,imons,ipols,iexps,pos,base,candidate},
+	If[Head[original]=!=Plus,Return[Null]];
+	addends=List@@original;
+	varFree=Cases[addends,a_/;FreeQ[a,Alternatives@@vars]];
+	varDep=Complement[addends,varFree];
+	If[Length[varDep]=!=1||varFree==={},Return[Null]];
+	expo=Total[varFree];
+	If[expo===0,Return[Null]];
+	inner=Quiet[STtoMonPols[First[varDep],vars]];
+	If[inner===$Failed||Head[inner]=!=List,Return[Null]];
+	{imons,{ipols,iexps}}=inner;
+	pos=Position[iexps,1,{1},Heads->False];
+	If[ipols==={}||Length[pos]=!=1,Return[Null]];
+	base=ipols[[pos[[1,1]]]];
+	(* a variable-free base (a bare constant or coefficient symbol) makes the
+	   suggestion semantically odd -- stay silent *)
+	If[FreeQ[base,Alternatives@@vars],Return[Null]];
+	candidate=Cancel[First[varDep]/base] base^expo;
+	Message[General::stdidyoumean,expo,candidate];
+	candidate
+];
+General::stbadintegrand="The integrand must be a monomial times a product of powers of polynomials in the integration variables `1` (an Euler integrand), possibly times overall factors free of these variables. This input cannot be brought to that form; the offending part is `2`. If the integrand was copied from a paper or a PDF, check that no superscript exponent was lost along the way, e.g. \"(1+x1+x2) - 3 eps\" pasted in place of \"(1+x1+x2)^(-3 eps)\".";
+Clear[STtoMonPols];STtoMonPols[integrand_,vars_]:=Module[{factorized,mons,pols,exps,duplicatesPos,allVars,newExp,badParts},
+factorized=STFactor[Factor[integrand], vars];
 If[MatchQ[factorized],Power[Alternatives@@vars,_],{{factorized[[2]]},{{},{}}}//Return];
 If[MatchQ[factorized],Alternatives@@vars,{{1},{{},{}}}//Return];
-If[MatchQ[factorized,(__)^_],Return[{Table[0,{v,vars}],{List@@factorized}//Transpose}]];
+If[MatchQ[factorized,(__)^_],
+	(* single top-level power: validate base and exponent like any other factor
+	   (this branch returns before the badParts check below, so it needs its own
+	   guard -- Sin[x1]^eps and (1+x1)^x1 used to slip through here) *)
+	If[PolynomialQ[First[factorized],vars]&&FreeQ[Last[factorized],Alternatives@@vars],
+		Return[{Table[0,{v,vars}],{List@@factorized}//Transpose}]
+	,
+		Message[General::stbadintegrand,vars,factorized];
+		Return[$Failed]
+	]
+];
+(* Input validation (GitHub issue #51): only a monomial times a product of powers
+   of polynomials in vars is a meaningful Euler integrand. Anything else used to
+   fall through -- a top-level sum was silently taken apart addend-by-addend as if
+   the addends were multiplicative factors -- and died much later with cryptic
+   StringJoin/polymake errors. A top-level Plus that IS a polynomial in vars is a
+   legitimate single polynomial factor (previously mis-parsed as the monomial
+   Times@@vars); every other non-multiplicative shape is rejected here. *)
+If[Head[factorized]===Plus,
+	If[PolynomialQ[factorized,vars],
+		Return[{Table[0,{v,vars}],{{factorized},{1}}}]
+	,
+		Message[General::stbadintegrand,vars,factorized];
+		(* the hint runs on the ORIGINAL integrand: Factor has already expanded
+		   factorized, destroying the mono*P + c paste shape the hint detects *)
+		stLostSuperscriptHint[integrand,vars];
+		Return[$Failed]
+	]
+];
+If[Head[factorized]=!=Times,
+	(* a single remaining factor: a bare variable, a var-free coefficient, or junk *)
+	Which[
+		MemberQ[vars,factorized],
+			Return[{Table[If[v===factorized,1,0],{v,vars}],{{},{}}}],
+		FreeQ[factorized,Alternatives@@vars],
+			Return[{Table[0,{v,vars}],{{},{}}}],
+		True,
+			Message[General::stbadintegrand,vars,factorized];
+			Return[$Failed]
+	]
+];
 mons=Table[
 ((List@@factorized)//Cases[#,v^_|v]&)/.v^a_:> a/.v-> 1//Total
 ,{v,vars}]//Flatten;
@@ -10585,7 +11157,28 @@ pols=DeleteCases[List@@factorized,(Alternatives@@vars)^_|Alternatives@@vars,1];
 pols=Table[
 If[MatchQ[po,Power[a_,b_]],List@@po,{po,1}]
 ,{po,pols}];
+(* pure monomial (possibly times var-free factors): no polynomial factors at all.
+   Validate the monomial exponents here too -- this early return would otherwise
+   bypass the badParts check below (e.g. x1^eps x2^x1). *)
+If[pols==={},
+	If[FreeQ[mons,Alternatives@@vars],
+		Return[{mons,{{},{}}}]
+	,
+		Message[General::stbadintegrand,vars,Cases[mons,m_/;Not[FreeQ[m,Alternatives@@vars]]]];
+		Return[$Failed]
+	]
+];
 pols=Transpose[pols];
+(* validate factor bases, factor exponents, and monomial exponents before use *)
+badParts=Join[
+	Cases[pols[[1]],b_/;Not[PolynomialQ[b,vars]]],
+	Cases[pols[[2]],e_/;Not[FreeQ[e,Alternatives@@vars]]],
+	Cases[mons,m_/;Not[FreeQ[m,Alternatives@@vars]]]
+];
+If[badParts=!={},
+	Message[General::stbadintegrand,vars,badParts];
+	Return[$Failed]
+];
 (*flip the signs of all polys to standard*)
 newExp=0;
 
@@ -10600,6 +11193,7 @@ pols=Table[{pols[[1,dpl//First  ]],pols[[2,dpl]]//Total},{dpl,duplicatesPos}]//T
 (* Same but explicitly pull out overall prefactor *)
 Clear[STtoCoeffMonPols];STtoCoeffMonPols[integrand_,vars_]:=Module[{monpol,cfs,noncfs},
 monpol=STtoMonPols[integrand,vars];
+If[monpol===$Failed,Return[$Failed]];
 cfs=monpol[[2,1]]//Position[#,v_/;Count[{v},Alternatives@@vars,\[Infinity]]===0,{1},Heads->False]&//Flatten;
 noncfs=DeleteCases[Range[Length[monpol[[2,1]] ]], Alternatives@@cfs];
 cfs=monpol[[2,1]][[cfs]]^monpol[[2,2]][[cfs]];
@@ -10609,13 +11203,14 @@ cfs=monpol[[2,1]][[cfs]]^monpol[[2,2]][[cfs]];
 
 STextractCoefficient[integrand_,xvars_]:=Module[{cfmonpol},
 cfmonpol=STtoCoeffMonPols[integrand,xvars];
+If[cfmonpol===$Failed,Return[$Failed]];
 {cfmonpol[[1]],(Times@@(xvars^cfmonpol[[2]])) (Times@@(cfmonpol[[3,1]]^cfmonpol[[3,2]]))}
 ]
 
 STforgetCoeffs[poly_,vars_]:=CoefficientRules[poly,vars]/.Rule->tRule/.tRule[a_,b_]:> tRule[a,1]/.tRule->Rule//FromCoefficientRules[#,vars]&;
 
 Clear[STkeepLeading];
-STkeepLeading[v_]:=v/.(SeriesData[a_,b_,{c_,___},d_,___]:> a^d c)
+STkeepLeading[v_]:=v/.(SeriesData[a_,b_,{c_,___},d_,___]:> a^d c) 
 
 
 (* factor (x y)^eps if at least one among x and y is positive, assuming the positivity of a globally defined set of variables *)
@@ -10628,6 +11223,38 @@ v//.rules/.rules2
 
 
 STFactor[v_]:= v/. Power[a_,b_]/;Count[{b},eps,\[Infinity]]>0 :> Power[a//Factor,b]//PowerExpand//STpowerExpand
+
+(* STFactor[v, vars]: the same factorization with the power expansion restricted
+   to the integration variables vars (positive on the domain).  PowerExpand with
+   no variable list treats every symbol as positive and splits (-MM x1 x2 x3)^b
+   into (-1)^b MM^b x1^b x2^b x3^b, and (-1)^b = E^(I Pi b) is the MM - i0 side of
+   (-MM)^b: a result built on that prefactor is the complex conjugate of the
+   F - i0 one in the physical region (the massless sunrise gave
+   MM (-13 + 4 I Pi + 4 Log[MM])/8 at eps^0, the conjugate of the Feynman value).
+   Expanding in vars only keeps every x-free factor inside its power, and a factor
+   that is positive on the domain (a monomial in vars, a polynomial in vars with
+   positive numeric coefficients, or a real power of one) is then split off:
+   (c p)^b = c^b p^b holds on the principal branch for p > 0 whatever the sign of c.
+   STpowerExpand is not applied: its splitting rules consult the session-global
+   STPositiveVariables, and once a kinematic variable has been declared positive
+   (STDeclarePositiveVariables, STGetFeynmanIntegrandG, ...) it would split
+   (-MM)^b into MM^b (-1)^b again. *)
+stPositiveOnDomainQ[p_, vars_List] := If[Head[p] === Power, stPositiveOnDomainQ[p[[1]], vars],
+	!FreeQ[p, Alternatives @@ vars] && PolynomialQ[p, vars] &&
+		AllTrue[Last /@ CoefficientRules[Expand[p], vars], NumericQ[#] && Positive[#] &]];
+(* A product of powers of symbols with a positive numeric coefficient (mm, 4 mm^2,
+   mm[1] mm[2]); its Log may be PowerExpanded without choosing a branch. *)
+stPositiveMonomialQ[b_] := With[{fb = Factor[b]},
+	AllTrue[If[Head[fb] === Times, List @@ fb, {fb}],
+		(NumericQ[#] && Positive[#]) || MatchQ[#, _Symbol | _Symbol[_Integer] | Power[_Symbol | _Symbol[_Integer], _]] &]];
+stPowerExpandInVars[v_, vars_List] := PowerExpand[v, vars] //.
+	Power[base_Times, b_] /; AnyTrue[List @@ base, stPositiveOnDomainQ[#, vars] &] :>
+		(Times @@ Select[List @@ base, !stPositiveOnDomainQ[#, vars] &])^b *
+		Times @@ (Power[#, b] & /@ Select[List @@ base, stPositiveOnDomainQ[#, vars] &]);
+STFactor[v_, vars_List] := stPowerExpandInVars[
+	v /. Power[a_, b_] /; Count[{b}, eps, \[Infinity]] > 0 :> Power[Factor[a], b], vars] //.
+	Power[Power[p_, k_], c_] /; stPositiveOnDomainQ[p, vars] :> Power[p, k c] /.
+	Power[a_, b_] :> Power[a, Factor[b]];
 
 
 STSimplify[v_]:=v//STFactor//STpowerExpand;
@@ -10691,10 +11318,12 @@ part//Return;
 (**)
 
 
-Clear[STIntegrandTropicalData];STIntegrandTropicalData[integrand_,vars_,coeffs_:{}]:=Module[{trData,trop,newInt,mons,pols},
+Clear[STIntegrandTropicalData];STIntegrandTropicalData[integrand_,vars_,coeffs_:{}]:=Module[{trData,trop,newInt,mons,pols,monpols},
 (*newInt=integrand/.Alternatives@@coeffs\[Rule]1;*)
 newInt=integrand ;
-{mons,pols}=newInt//STtoMonPols[#,vars]&;
+monpols=newInt//STtoMonPols[#,vars]&;
+If[monpols===$Failed,Return[$Failed]];
+{mons,pols}=monpols;
 monPolsTropicalData[mons,pols,vars,coeffs]
 ]
 
@@ -10711,7 +11340,8 @@ If[KeyExistsQ[$STTropicalDataCache, cacheKey],
     $STTropicalDataCache[cacheKey]
 ,
     trData = (Times@@polsNoCoeffs)//STtropicalData[#,vars,STtropicalDataMaxTime]&;
-    If[AssociationQ[trData], $STTropicalDataCache[cacheKey] = trData];
+    If[trData===$Failed,Return[$Failed]];(* do not cache failures *)
+    $STTropicalDataCache[cacheKey] = trData;
     trData
 ]
 ]
@@ -10866,7 +11496,7 @@ STIntegrate::badcontourdeltares = "Unknown \"ContourDeltaResolution\" value `1`;
 $stContourDeltaProbeTime = 300;
 
 stContourDeltaNumeric[c_] := Module[{v},
-    v = TimeConstrained[Quiet @ stVerifyEvalSymbolicGeneric[c, {}, False],
+    v = TimeConstrained[Quiet @ stVerifyEvalSymbolicGeneric[c, {}, False, If[ListQ[$stRootSubstitutions], $stRootSubstitutions, {}]],
             $stContourDeltaProbeTime, $Failed];
     (* The value is returned at whatever precision the backend produced;
        the reality test is relative at 1e-8, eight orders above machine
@@ -11019,7 +11649,7 @@ stContourDeltaVanishingQ[res_, ds_List] :=
     base = Map[stContourDeltaNumeric[# /. Thread[ds -> 0]] &, coefs];
     If[!FreeQ[base, $Failed], Return["Undecided"]];
     signs = Tuples[{1, -1}, n];
-    probes = Table[stContourDeltaNumeric[c /. Thread[ds -> s]], {c, coefs}, {s, signs}];
+    probes = Table[stContourDeltaNumeric[c /. Thread[ds -> sIt]], {c, coefs}, {sIt, signs}];
     If[!FreeQ[probes, $Failed], Return["Undecided"]];
     scale = Max[Abs[Flatten[{base, probes}]]];
     If[!TrueQ[scale > 0], scale = 1];
@@ -11113,17 +11743,22 @@ $STNonUnimodularFindings = {};
 
 
 (* Compute divergent rays *)
-STTropicalAnalysis[integrand_,vars_,coeffs_:{},refineQ_:False]:=Module[{trData,trop,newInt,mons,pols},
+STTropicalAnalysis[integrand_,vars_,coeffs_:{},refineQ_:False]:=Module[{trData,trop,newInt,mons,pols,monpols},
 newInt=integrand;
 newInt=newInt ;
-{mons,pols}=newInt//STtoMonPols[#,vars]&;
-STtropicalAnalysisMonsPols2[mons,pols,vars,coeffs,refineQ]//First//Simplify//MatrixForm
+monpols=newInt//STtoMonPols[#,vars]&;
+If[monpols===$Failed,Return[$Failed]];
+{mons,pols}=monpols;
+trData=STtropicalAnalysisMonsPols2[mons,pols,vars,coeffs,refineQ];
+If[trData===$Failed,Return[$Failed]];
+trData//First//Simplify//MatrixForm
 ]
 
 
 
 STtropicalAnalysisMonsPols[\[Nu]_,{pols_,exps_},vars_,coeffs_,refineQ_:False]:=Module[{trData,trop,integrand,rays,cones,conesVals},
-trData=(Times@@pols)//STforgetCoeffs[#,vars]&//STtropicalData[#,60]&;
+trData=(Times@@pols)//STforgetCoeffs[#,vars]&//STtropicalData[#,vars,60]&;
+If[trData===$Failed,Return[$Failed]];
 trop=\[Nu] . vars+exps . (STtropicalize/@(STforgetCoeffs[#,vars]&/@(pols)));
 (*{\[Nu],exps,pols,(STforgetCoeffs[#,vars]&/@(pols)),(STtropicalize/@(STforgetCoeffs[#,vars]&)/@(pols)),trop}//Print;*)
 rays=Table[{r,STEvalRay[trop,r,vars]},{r,trData["rays"]}];
@@ -11138,6 +11773,7 @@ trData["cones"][[j]]->conesVals
 ]
 STtropicalAnalysisMonsPols2[\[Nu]_,{pols_,exps_},vars_,coeffs_:{},refineQ_:True]:=Module[{trData,trop,integrand,rays,cones,conesVals},
 trData=(Times@@pols)//STforgetCoeffs[#,vars]&//STtropicalData[#,vars,STtropicalDataMaxTime]&;
+If[trData===$Failed,Return[$Failed]];
 trop=\[Nu] . vars+exps . (STtropicalize/@(STforgetCoeffs[#,vars]&/@(pols)));
 rays=Table[{r,STEvalRay[trop,r,vars]},{r,trData["rays"]}];
 (*cones=Table[cn\[Rule]Abs[Total[Max[0,rays[[cn,2]] /.eps\[Rule]0]]],{cn,trData["cones"]}]//Simplify;*)
@@ -11151,7 +11787,10 @@ trData["cones"][[j]]->conesVals
 ]
 
 
-STTropicalizeIntegrand[integrand_,vars_,coeffs_:{}]:=Module[{trData,trop,newInt,mons,pols},newInt=integrand;{mons,pols}=(STtoMonPols[#1,vars]&)[newInt];
+STTropicalizeIntegrand[integrand_,vars_,coeffs_:{}]:=Module[{trData,trop,newInt,mons,pols,monpols},newInt=integrand;
+monpols=(STtoMonPols[#1,vars]&)[newInt];
+If[monpols===$Failed,Return[$Failed]];
+{mons,pols}=monpols;
 trop=mons . vars+pols[[2]] . (STtropicalize/@(STforgetCoeffs[#,vars]&/@pols[[1]]))
 ]
 
@@ -11160,8 +11799,10 @@ trop=mons . vars+pols[[2]] . (STtropicalize/@(STforgetCoeffs[#,vars]&/@pols[[1]]
 
 STPuiseux[integrand_,vars_, ray_, order_:0]:=Module[
 {rescaled, prefactor, monomials, polynomials, series},
-	rescaled=integrand/.Table[vars[[i]]-> vars[[i]]\[Lambda]^(-ray[[i]]),{i,1,vars//Length}]//STFactor;
-	{prefactor, monomials, polynomials} =STtoCoeffMonPols[rescaled,vars];
+	rescaled=STFactor[integrand/.Table[vars[[i]]-> vars[[i]]\[Lambda]^(-ray[[i]]),{i,1,vars//Length}], Append[vars, \[Lambda]]];
+	prefactor=STtoCoeffMonPols[rescaled,vars];
+	If[prefactor===$Failed,Return[$Failed]];
+	{prefactor, monomials, polynomials} =prefactor;
 	monomials=Times@@(vars^monomials);
 	series=(Times@@(polynomials[[1]]^polynomials[[2]]))//Series[#,{\[Lambda],0,order}]&;
 	series=series//STMapSeries[If[Head[#]===Plus,List@@#,{#}]&,#]& ;
@@ -11192,7 +11833,7 @@ STrestrict[pol_,ray_,vars_,depth_:0]:=Module[{denValue},
 	denValue=((pol//Denominator//STrestrictPoly[#,ray,vars,depth]&));
 	((pol//Numerator//STrestrictPoly[#,ray,vars,depth]&))/denValue
  ];
-
+ 
 STrestrict[pol_,rays_/;Head[rays[[1]]]===List,vars_,depth_:0]:=Module[{temp},
 	temp=STrestrict[pol,rays[[1]],vars,depth];
 	Do[temp=STrestrict[temp,rays[[i]],vars,depth];,{i,2,Length[rays]}];
@@ -11202,8 +11843,10 @@ STrestrict[pol_,rays_/;Head[rays[[1]]]===List,vars_,depth_:0]:=Module[{temp},
 
 Clear[STrestrictIntegrand];
 STrestrictIntegrand[integrand_,vars_,{}]:=(integrand)
-STrestrictIntegrand[integrand_,vars_,ray_]:=STrestrictIntegrand[integrand,vars,ray]=Module[{mon,pols},
-{mon,pols}=integrand//STtoMonPols[#,vars]&;
+STrestrictIntegrand[integrand_,vars_,ray_]:=STrestrictIntegrand[integrand,vars,ray]=Module[{mon,pols,monpols},
+monpols=integrand//STtoMonPols[#,vars]&;
+If[monpols===$Failed,Return[$Failed]];
+{mon,pols}=monpols;
  Times@@(vars^mon)Times@@((STrestrictPoly[#,ray,vars]&/@pols[[1,;;]])^pols[[2,;;]])
 ];
 STrestrictIntegrand[integrand_,vars_,face_/;MatchQ[face,{List[___]...}]]:=Module[{},STrestrictIntegrand[STrestrictIntegrand[integrand,vars,face[[2;;]]],vars,face[[1]]]]
@@ -11217,7 +11860,9 @@ STrestrictIntegrand[integrand_,vars_,face_/;MatchQ[face,{List[___]...}]]:=Module
 
 Clear[STcontinueRay];
 STcontinueRay[integrand_,xvars_,ray_]:=Module[{smallParam,coeff,mons,pols,exps,newExps,trop,newPref,newPol,continued},
-{coeff,mons,{pols,exps}}=STtoCoeffMonPols[integrand/.Table[xvars[[i]]-> xvars[[i]] smallParam^(-ray[[i]]),{i,1,xvars//Length}]//STFactor,Join[{smallParam},xvars]];
+coeff=STtoCoeffMonPols[STFactor[integrand/.Table[xvars[[i]]-> xvars[[i]] smallParam^(-ray[[i]]),{i,1,xvars//Length}],Join[{smallParam},xvars]],Join[{smallParam},xvars]];
+If[coeff===$Failed,Return[$Failed]];
+{coeff,mons,{pols,exps}}=coeff;
 (*{coeff,mons,{pols,exps}}//Return;*)
 newPref=-1/mons[[1]];
 continued=Table[
@@ -11363,13 +12008,16 @@ Clear[STPreAnalysis];
 STPreAnalysis[integrand_,vars_,coeffs_,facesQ_:True,regulators_:{eps}]:=Module[
 	{trData,regularizeFace,monspols,polsInt,divFacets,faces,
 	divFaces,us,omus,vvWvects,Js,extraMons,jacFace,volume,compFaces,newIntegrand,result,A,B,trint,trValues,Wvects,
-	wherePowerDiv,ordersOfDivergences
+	wherePowerDiv,ordersOfDivergences	
 	}
 	,
-
+		
 	(* Computing Tropical Data *)
 	Print["Computing tropical data"];
 	trData=integrand//STIntegrandTropicalData[#,vars,coeffs]&;
+	(* invalid integrand or undefined tropical data: the message was already
+	   emitted upstream (General::stbadintegrand / General::stconstpoly) *)
+	If[Not[AssociationQ[trData]],Return[$Failed]];
 	trint=integrand//STTropicalizeIntegrand[#,vars,coeffs]&;
 	trValues=Table[STEvalRay[trint,ray,vars],{ray,trData["rays"]}]//Factor;
 	(* issue #52 round 3: same projective-input warning as STExpandIntegral
@@ -11383,12 +12031,12 @@ STPreAnalysis[integrand_,vars_,coeffs_,facesQ_:True,regulators_:{eps}]:=Module[
 	If[facesQ,faces=trData//STGetFaces[#,divFacets]&,faces="NotComputed"];
 	divFaces=Cases[faces,v_/;SubsetQ[divFacets,v]];
 	ordersOfDivergences=Association@@Table[facet-> (trValues[[facet]]/.eps->0),{facet,divFacets}];
-
+	
 	If[MemberQ[Values[ordersOfDivergences],v_/;v>0],
 		wherePowerDiv=divFacets[[ Position[Values[ordersOfDivergences],v_/;v>0]//Flatten ]];
 		Print["Power divergences on rays "<>ToString[wherePowerDiv]];
 	];
-
+	
 	(*u-variables*)
 	us=Table[{},{f,trData["rays"]}];
 	us[[divFacets]]=STProduceUs[vars,trData["rays"],divFaces]//Factor;
@@ -11405,7 +12053,7 @@ STPreAnalysis[integrand_,vars_,coeffs_,facesQ_:True,regulators_:{eps}]:=Module[
 		"trops"-> trValues[[divFacets]],
 		"rays" -> divFacets,
 		"faces" -> divFaces,
-		"us" -> us[[divFacets]],
+		"us" -> us[[divFacets]], 
 	"trData"-> trData
 	}
 ];
@@ -11434,6 +12082,7 @@ newIntegrand,result,A,B,trint,trValues,Wvects,mMults},
 
 Print["Computing tropical data"];
 trData=If[trDataGiven==={},integrand//STIntegrandTropicalData[#,vars,coeffs]&,trDataGiven];
+If[Not[AssociationQ[trData]],Return[$Failed]];
 trint=integrand//STTropicalizeIntegrand[#,vars,coeffs]&;
 trValues=Table[STEvalRay[trint,ray,vars],{ray,trData["rays"]}]//Factor;
 If[Count[trValues/.Alternatives@@regulators->0,v_/;v> 0]>0,
@@ -11441,7 +12090,8 @@ If[Count[trValues/.Alternatives@@regulators->0,v_/;v> 0]>0,
 ];
 
 monspols=STtoMonPols[integrand,vars];
-polsInt=Times@@(STtoMonPols[integrand,vars][[2,1]]);
+If[monspols===$Failed,Return[$Failed]];
+polsInt=Times@@(monspols[[2,1]]);
 
 divFacets=Position[trValues/.Alternatives@@regulators->0,v_/;v>= 0]//Flatten;
 (* If no divergences, return integrand in subtraction formula format.
@@ -11614,17 +12264,31 @@ STTropicalSubtraction = STSubtractionFormula;
 
 
 (* Find the simplest NP continuation *)
+(* stDampedReadyUs[vars, trData, facets]
+   The u-variables that the damped subtraction formula would use for the divergent facets
+   `facets` (indices of rays), and whether they are admissible: none missing, no variable
+   to a power above one, no denominator with more than multiDegreeNP variables.  This is
+   the test of STfindFirstNPContinuation at each step; with all divergent facets it is the
+   k = 0 test that decides whether an integrand needs a Nilsson-Passare continuation.  The
+   classifier of the v2 route calls the same function (v2 plan, "Routing").
+   Returns {admissible, us}. *)
+stDampedReadyUs[vars_,trData_,facets_]:=Module[{hypus},
+	hypus= STProduceUs[vars,trData["rays"],STGetFaces[trData,facets],True,True];
+	{Not[Count[hypus,"NotFound"|(Alternatives@@vars)^(undN_/;undN>1),\[Infinity]]>0 || Count[Denominator/@hypus,undDen_/;Count[undDen,Alternatives@@vars,\[Infinity]]>(multiDegreeNP)]>0],
+	 hypus}
+];
+
 Clear[STfindFirstNPContinuation];
 STfindFirstNPContinuation[vars_,trData_,divFacets_,startFrom_:0,forcedUs_:{}]:=Module[
 	{
-	foundQ,hypus,howManyRaysContinue,continuedRays,result,counter,subs
+	foundQ,hypus,howManyRaysContinue,continuedRays,result,counter,subs,usOK
 	},
-
+	
 	foundQ=False;
 	(* If imposed to use some u's, no NP supposed to be done *)
 	foundQ=Not[forcedUs==={}];
 	If[foundQ,Return[{{},forcedUs}]];
-
+	
 	howManyRaysContinue=startFrom;
 
 	While[Not[foundQ],
@@ -11635,10 +12299,10 @@ STfindFirstNPContinuation[vars_,trData_,divFacets_,startFrom_:0,forcedUs_:{}]:=M
 			(* Assuming these rays are no longer there... *)
 			continuedRays=subs[[counter]];
 			(* ... we would find these hypotetical u's: *)
-			hypus= STProduceUs[vars,trData["rays"],STGetFaces[trData,Complement[divFacets,continuedRays]],True,True];
-			(* Check if we found satisfactory u's *)
+			{usOK,hypus}= stDampedReadyUs[vars,trData,Complement[divFacets,continuedRays]];
+			(* Check if we found satisfactory u's *) 
 			If[
-				Count[hypus,"NotFound"|(Alternatives@@vars)^(n_/;n>1),\[Infinity]]>0 || Count[Denominator/@hypus,den_/;Count[den,Alternatives@@vars,\[Infinity]]>(multiDegreeNP)]>0,
+				Not[usOK],
 				foundQ=False,
 				Print["... found!"];
 				foundQ=True;
@@ -11648,7 +12312,7 @@ STfindFirstNPContinuation[vars_,trData_,divFacets_,startFrom_:0,forcedUs_:{}]:=M
 		];
 		howManyRaysContinue++;
 		If[howManyRaysContinue>Length[divFacets],
-		foundQ=False;
+		foundQ=False; 
 		Break[]
 		];
 	];
@@ -11664,7 +12328,7 @@ STfindFirstNPContinuation[vars_,trData_,divFacets_,startFrom_:0,forcedUs_:{}]:=M
 (*Main Method: Subtraction+NP*)
 
 
-(*(* Computes tropical subtraction formula + NP continuation *)
+(*(* Computes tropical subtraction formula + NP continuation *) 
 (* It looks for the simplest NP continuation reducing to integrands with the geometric property and applies the subtraction formula to it *)
 (* It is possible to pass tropical data and u-variables if these have already been found *)
 Clear[STExpandIntegral];
@@ -11695,18 +12359,22 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 	];
 
 	(* Extract prefactor, monomials and polynomials *)
-	{pref,mons,pols}=STtoCoeffMonPols[integrand,vars];
+	pref=STtoCoeffMonPols[integrand,vars];
+	If[pref===$Failed,Return[$Failed]];
+	{pref,mons,pols}=pref;
 	intnopref=(Times@@(vars^mons))(Times@@(pols[[1]]^pols[[2]]));
 	Print[pref, " ", intnopref ];
-
+		
 	(* Computing Tropical Data *)
 	Print["Loading or Computing tropical data"];
 	If[trDataGiven==={},
 		trData=integrand//STIntegrandTropicalData[#,vars,coeffs]&,
 		trData=trDataGiven;
 	];
-
+	If[Not[AssociationQ[trData]],Return[$Failed]];
+	
 	trint=integrand//STTropicalizeIntegrand[#,vars,coeffs]&;
+	If[trint===$Failed,Return[$Failed]];
 	trValues=Table[STEvalRay[trint,ray,vars],{ray,trData["rays"]}]//Factor;
 
 	(* issue #52 round 3: warn on an exactly projective input (the scaling
@@ -11731,32 +12399,32 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 		Message[STExpandIntegral::notwelldef];
 		Abort[];
 	];
-
-
+	
+	
 	divFacets=Position[trValues/.Alternatives@@regulators->0,v_/;v>= 0]//Flatten;
 	faces=trData//STGetFaces[#,divFacets]&;
 	divFaces=Cases[faces,v_/;SubsetQ[divFacets,v]];
 	ordersOfDivergences=Association@@Table[facet-> (trValues[[facet]]/.eps->0),{facet,divFacets}];
-
+	
 	(* If already locally finite nothing to do *)
 	If[divFacets==={},
 		Print["Locally finite integrand, no need for subtractions!"];
 		Return[{{pref,{{{intnopref/(Times@@vars)}, vars}}}}]
-	];
-
+	];		
+	
 	If[MemberQ[Values[ordersOfDivergences],v_/;v>0],
 		wherePowerDiv=divFacets[[ Position[Values[ordersOfDivergences],v_/;v>0]//Flatten ]];
 		Print["Power divergences on rays "<>ToString[wherePowerDiv]];
 		Print["We will later apply Nillson-Passare continuation along these rays!"],
 		wherePowerDiv={}
 	];
-	(* Determining minimal Nillson-Passare continuation *)
+	(* Determining minimal Nillson-Passare continuation *) 
 	Print["Determining minimal Nillson-Passare continuation!"];
 	{raysToContinue,hypus}=STfindFirstNPContinuation[vars,trData,divFacets,0,forceUs];
 	Print["To apply formula, Nillson-Passare continue along rays: "<>ToString[raysToContinue]];
-
-
-	(* Computing minimal Nillson-Passare continuation *)
+	
+	
+	(* Computing minimal Nillson-Passare continuation *) 
 	Print["Computing minimal Nillson-Passare continuation!"];
 	(* How many times each ray? *)
 	NPcontinuationSub=Join@@Table[
@@ -11772,7 +12440,7 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 		{ray,Complement[wherePowerDiv,raysToContinue]}
 	];
 	NPcontinuation=Join[NPcontinuationSub,NPcontinuationPow];
-
+	
 	(* Compute continuations *)
 	If[NPcontinuation==={},
 		subtractableInts={{pref,intnopref}};
@@ -11786,7 +12454,7 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 	Print["The reduction produced "<>(subtractableInts//Length//ToString)<>" integrands with the geometrical property!"];
 	Print["They have prefactors of orders: "<>(eps^ordersPref//ToString[#,InputForm]&)];
 	Print["----------"];
-
+	
 	(* Computing Subtraction Formulae *)
 	Print["Computing Subtractions for each integrand with the geometrical property"];
 	Print["----------"];
@@ -11799,7 +12467,7 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 ];*)
 
 
-(* Computes tropical subtraction formula + NP continuation *)
+(* Computes tropical subtraction formula + NP continuation *) 
 (* It looks for the simplest NP continuation reducing to integrands with the geometric property and applies the subtraction formula to it *)
 (* It is possible to pass tropical data and u-variables if these have already been found *)
 Clear[STExpandIntegral];
@@ -11830,18 +12498,22 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 	];
 
 	(* Extract prefactor, monomials and polynomials *)
-	{pref,mons,pols}=STtoCoeffMonPols[integrand,vars];
+	pref=STtoCoeffMonPols[integrand,vars];
+	If[pref===$Failed,Return[$Failed]];
+	{pref,mons,pols}=pref;
 	intnopref=(Times@@(vars^mons))(Times@@(pols[[1]]^pols[[2]]));
 	Print[pref, " ", intnopref ];
-
+		
 	(* Computing Tropical Data *)
 	Print["Loading or Computing tropical data"];
 	If[trDataGiven==={},
 		trData=integrand//STIntegrandTropicalData[#,vars,coeffs]&,
 		trData=trDataGiven;
 	];
-
+	If[Not[AssociationQ[trData]],Return[$Failed]];
+	
 	trint=integrand//STTropicalizeIntegrand[#,vars,coeffs]&;
+	If[trint===$Failed,Return[$Failed]];
 	trValues=Table[STEvalRay[trint,ray,vars],{ray,trData["rays"]}]//Factor;
 
 	(* issue #52 round 3: warn on an exactly projective input (the scaling
@@ -11866,32 +12538,32 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 		Message[STExpandIntegral::notwelldef];
 		Abort[];
 	];
-
-
+	
+	
 	divFacets=Position[trValues/.Alternatives@@regulators->0,v_/;v>= 0]//Flatten;
 	faces=trData//STGetFaces[#,divFacets]&;
 	divFaces=Cases[faces,v_/;SubsetQ[divFacets,v]];
 	ordersOfDivergences=Association@@Table[facet-> (trValues[[facet]]/.eps->0),{facet,divFacets}];
-
+	
 	(* If already locally finite nothing to do *)
 	If[divFacets==={},
 		Print["Locally finite integrand, no need for subtractions!"];
 		Return[{{pref,{{{intnopref/(Times@@vars)}, vars}}}}]
-	];
-
+	];		
+	
 	If[MemberQ[Values[ordersOfDivergences],v_/;v>0],
 		wherePowerDiv=divFacets[[ Position[Values[ordersOfDivergences],v_/;v>0]//Flatten ]];
 		Print["Power divergences on rays "<>ToString[wherePowerDiv]];
 		Print["We will later apply Nillson-Passare continuation along these rays!"],
 		wherePowerDiv={}
 	];
-	(* Determining minimal Nillson-Passare continuation *)
+	(* Determining minimal Nillson-Passare continuation *) 
 	Print["Determining minimal Nillson-Passare continuation!"];
 	{raysToContinue,hypus}=STfindFirstNPContinuation[vars,trData,divFacets,0,forceUs];
 	Print["To apply formula, Nillson-Passare continue along rays: "<>ToString[raysToContinue]];
-
-
-	(* Computing minimal Nillson-Passare continuation *)
+	
+	
+	(* Computing minimal Nillson-Passare continuation *) 
 	Print["Computing minimal Nillson-Passare continuation!"];
 	(* How many times each ray? *)
 	NPcontinuationSub=Join@@Table[
@@ -11907,7 +12579,7 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 		{ray,Complement[wherePowerDiv,raysToContinue]}
 	];
 	NPcontinuation=Join[NPcontinuationSub,NPcontinuationPow];
-
+	
 	(* Compute continuations *)
 	If[NPcontinuation==={},
 		subtractableInts={{pref,intnopref}};
@@ -11921,7 +12593,7 @@ STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{},forc
 	Print["The reduction produced "<>(subtractableInts//Length//ToString)<>" integrands with the geometrical property!"];
 	Print["They have prefactors of orders: "<>(eps^ordersPref//ToString[#,InputForm]&)];
 	Print["----------"];
-
+	
 	(* Computing Subtraction Formulae *)
 	Print["Computing Subtractions for each integrand with the geometrical property"];
 	Print["----------"];
@@ -11972,13 +12644,13 @@ Table[
 STIntegrateSingleSubtraction[expansion_, order_, integrationFunction_:Integrate, options_:{} ]:=Module[
 {},
 	Table[
-		integrationFunction[
-			integrand[[1]]//SeriesCoefficient[#,{eps,0,order}]&//Total ,
+		integrationFunction[ 
+			integrand[[1]]//SeriesCoefficient[#,{eps,0,order}]&//Total , 
 			integrand[[2]] , Sequence@@options
 		]
 		,
 		{integrand, expansion}
-	]//Total
+	]//Total	
 ]
 
 
@@ -12046,19 +12718,19 @@ MaxTimeLimit,timeLimitStep,currentTimeLimit,newPartialIntegrand,pPrint
 	timeLimitStep=5;
 	MaxTimeLimit=30;
 	currentTimeLimit=timeLimit;
-
+	
 	Print["Current time limit is: "<>stFormatTime[currentTimeLimit]];
-
+	
 	tryIntegration[int_,var_]:=TimeConstrained[Assuming[STPositiveVariables,Integrate[int, {var,0,\[Infinity]},GenerateConditions->False]],currentTimeLimit,$Failed];
-
+	
 	remainingVars=xvars;
 	partialIntegrand=integrand;
-
+	
 	While[(currentTimeLimit<=MaxTimeLimit)&&Not[success],
 		Print["Trying time limit: "<>stFormatTime[currentTimeLimit]];
 		Print["Remaining variables: "<>ToString[remainingVars]];
 		Print["Current Integrand: "<>ToString[partialIntegrand,InputForm]];
-
+		
 		remainingVars=remainingVars//RandomSample;
 		If[Length[remainingVars]===1,currentTimeLimit=MaxTimeLimit];
 		Do[
@@ -12072,7 +12744,7 @@ MaxTimeLimit,timeLimitStep,currentTimeLimit,newPartialIntegrand,pPrint
 				Break[];
 			]
 			,
-			{nextVar,remainingVars}
+			{nextVar,remainingVars} 
 		];
 		success=Length[remainingVars]===0;
 		If[newPartialIntegrand===$Failed,currentTimeLimit+=timeLimitStep;];
@@ -12094,27 +12766,27 @@ sortingFunction
 	timeLimitStep=30;
 	MaxTimeLimit=600;
 	currentTimeLimit=timeLimit;
-
+	
 	Print["Integrating ", integrand, " over ", xvars];
 	remainingVars=xvars;
 	partialIntegrand=integrand;
 	sortingFunction[v_]:=ByteCount[v]+ \[Infinity] Count[v,(HypergeometricPFQ|Hypergeometric2F1|Hypergeometric1F1)[___],\[Infinity]];
-
+	
 	While[(currentTimeLimit<MaxTimeLimit)&&(Length[remainingVars]>0),
-
+	
 		If[Length[remainingVars]===1, currentTimeLimit=MaxTimeLimit];
 		Print["Current time limit is: "<>stFormatTime[currentTimeLimit]];
 		Print["Remaining variables: "<>ToString[remainingVars]];
 		Print["Current Integrand: "<>ToString[partialIntegrand,InputForm]];
 		Print[" "];
-
+		
 		newPartialIntegrand=Table[
 			{v,TimeConstrained[Assuming[STPositiveVariables,Integrate[ partialIntegrand , {v,0,\[Infinity]} , GenerateConditions->False ]],currentTimeLimit,"Failed"]}
 			,
 			{v,remainingVars}
 		];
 		newPartialIntegrand=DeleteCases[newPartialIntegrand,{_,"Failed"}];S
-		If[newPartialIntegrand==={},
+		If[newPartialIntegrand==={}, 
 			currentTimeLimit=currentTimeLimit+timeLimitStep;
 			Print["No variable was integrated, increasing allowed time..."];
 			,
@@ -12125,7 +12797,7 @@ sortingFunction
 	];
 	success=Length[remainingVars]===0;
 	(*Print["done!", partialIntegrand, remainingVars];*)
-
+	
 	If[success, Print["Success!"]; partialIntegrand, Print["Failure!"]; $Failed ]
 ]
 
@@ -12167,7 +12839,7 @@ STStripMmaContexts[s_String]:=stStripMmaContexts[s];
    Returns {flattened, unflattenRules}.  Only atoms whose head lives
    outside System` are flattened, so e.g. List[1,2,3] and Power[x,2] stay
    untouched. *)
-
+   
 stFlattenIndexedSymbols[expr_] := Module[
     {indexed, flatName, forward, inverse},
     indexed = Cases[expr,
@@ -12982,7 +13654,7 @@ STHyperFlint::hferror   = "HyperFLINT error: ``";
 STHyperFlint::divergent = "HyperFLINT reports the integral is divergent (``).";
 STHyperFlint::hffailed  = "HyperFLINT integration failed: ``";
 STHyperFlint::budgetexceeded = "HyperFLINT integration aborted by the memory budget: ``  This is an ABORT, not a value: raise \"MemoryBudget\" (or unset HF_MEM_BUDGET_MB) to allow more, lower \"Order\", or serialize with \"KernelsAvailable\" -> 1 so fewer engine processes compete for RAM.";
-STHyperFlint::clidisabled = "HyperFLINT LibraryLink dylib is not loaded and the CLI subprocess transport is disabled ($STHyperFlintAllowCLI = False), so ST -> HF communication has no available transport.  Fix: build a version-matched LibraryLink dylib so the loader sets $STHyperFlintUseLibraryLink = True (cd HyperFLINT && cmake -S . -B build-omp -DHF_VERSION=<paclet version> && cmake --build build-omp --target hyperflint_librarylink, then install/point $STHyperFlintLibraryPath at it), OR set $STHyperFlintAllowCLI = True to allow the slower CLI transport for development.  The version gate is strict equality: the resolved dylib's hf_version must equal $SubTropicaVersion = `1`.  Resolved $STHyperFlintLibraryPath: `2`.";
+STHyperFlint::clidisabled = "HyperFLINT LibraryLink dylib is not loaded and the CLI subprocess transport is disabled ($STHyperFlintAllowCLI = False), so ST -> HF communication has no available transport.  Fix: install the HyperFLINT add-on of version `1` (PacletInstall[\"https://github.com/SubTropica/SubTropica/releases/latest/download/HyperFLINT.paclet\"]) and restart the kernel.  In a source tree: build a version-matched LibraryLink dylib so the loader sets $STHyperFlintUseLibraryLink = True (cd HyperFLINT && cmake -S . -B build-omp -DHF_VERSION=<paclet version> && cmake --build build-omp --target hyperflint_librarylink, then install/point $STHyperFlintLibraryPath at it), OR set $STHyperFlintAllowCLI = True to allow the slower CLI transport for development.  The version gate is strict equality: the resolved dylib's hf_version must equal $SubTropicaVersion = `1`.  Resolved $STHyperFlintLibraryPath: `2`.";
 STHyperFlint::narrowfallback = "HyperFLINT narrow ctx insufficient: ``";
 STHyperFlint::narrowfatal    = "HyperFLINT wide-ctx retry also returned narrow_ctx_insufficient -- MZV table is incomplete for this fixture; report to maintainer.  Vars=``";
 STHyperFlint::narrownobinary = "HyperFLINT narrow ctx insufficient via LibraryLink; CLI binary needed for retry but $STHyperFlintPath is not set or missing -- set ConfigureSubTropica[HyperFlintPath -> ...] or unset HF_NARROW_CTX to force wide ctx (was: ``).";
@@ -13247,10 +13919,13 @@ stHFNextAliasName[] := "stHFa" <> ToString[1 + Max[0,
     Cases[Keys[$stHFAliasInverse],
         n_String /; StringMatchQ[n, "stHFa" ~~ DigitCharacter ..] :>
             ToExpression[StringDrop[n, 5]]]]];
-stHyperFlintAliasRules[exprs_] := Module[{syms},
-    syms = DeleteDuplicates @ Cases[exprs,
+stHyperFlintAliasRules[exprs_] := Module[{syms, prods},
+    (* a scalar product such as q[1].q[1] is one variable for the engine: it gets an alias as
+       a whole, before the symbols (side finding 42, 2026-12-29) *)
+    prods = DeleteDuplicates @ Cases[exprs, _CenterDot | _Dot, {0, Infinity}];
+    syms = Join[prods, DeleteDuplicates @ Cases[exprs /. (_CenterDot | _Dot) -> "",
         s_Symbol /; Context[s] =!= "System`" && !stHFRoundTripsQ[s],
-        {0, Infinity}, Heads -> True];
+        {0, Infinity}, Heads -> True]];
     Function[s,
         If[!KeyExistsQ[$stHFAliasForward, s],
             With[{a = Symbol["SubTropica`HFAlias`" <> stHFNextAliasName[]]},
@@ -13262,7 +13937,7 @@ stHyperFlintUnalias[expr_] := If[Length[$stHFAliasInverse] == 0, expr,
         $stHFAliasInverse[SymbolName[s]]];
 stHFUnaliasName[name_String] :=
     If[KeyExistsQ[$stHFAliasInverse, name],
-        SymbolName[$stHFAliasInverse[name]], name];
+        With[{s = $stHFAliasInverse[name]}, If[Head[s] === Symbol, SymbolName[s], ToString[s, InputForm]]], name];
 
 (* Build the JSON request body for one hyperflint call.
    `algLetters` (Phase 7-vi-b): when True, pass `"algebraic_letters":true`
@@ -13494,6 +14169,37 @@ $STHyperFlintTotalTime = 0.;
    line 13411 in STLaunchHyperInticaAllKernelIntegrator) when
    "Integrator" -> "HyperFLINT" is selected.  Returns whatever
    STHyperFlint returns, with call count and wall time accumulated. *)
+(* v2 (2026-12-15): record of the nonlinear factors that the engine skipped.
+   HyperFLINT's transform step takes poles from linear factors only and skips a
+   factor of degree >= 2 in the integration variable.  The skip is exact along
+   a linearly reducible order and gives a finite wrong value otherwise.  The
+   engine reports the number of skipped factors of a request in
+   "dropped_nonlinear_factors".  A caller that wants the record binds
+   $stHFDroppedFactors to 0 around its calls (Block): stHyperFlintCore then adds
+   the count of every response, and a response without the field (an engine
+   that predates the counter) turns the record into Missing["NotReported"].
+   The default None records nothing.
+
+   A positive count does not mean a wrong value: along an order whose certificate rests on
+   the compatibility graph, the skipped factors of incompatible pairs cancel.  A count of
+   zero means that no factor was skipped.  With the engine's opt-in operator memo
+   (HF_OPERATOR_MEMO=1) a memoized transform of an earlier request in the same process is
+   not counted again, so the count of an in-process (LibraryLink) call is discarded then
+   and the record is Missing; a call of the command-line binary serves one request per
+   process and is recorded.
+
+   $stRecordDroppedFactors switches the record of the launcher on for HyperIntica, which
+   has no per-call count.  HyperIntica keeps the (polynomial, variable) pairs that it
+   discarded or zeroed in $NonlinearFactorsCache, and its memoization caches survive from
+   term to term, so a later term can reuse a zeroed transform without a new entry.  With
+   the switch on, the kernel integrator empties all HyperIntica memoization caches before
+   every term and records the number of entries afterwards.  This costs the reuse of
+   transforms between terms, so the default is False and the record of a HyperIntica term
+   is then Missing["NotReported"].  HyperFLINT terms are recorded in either case.  The
+   undamped route and its tests set the switch. *)
+$stHFDroppedFactors = None;
+$stRecordDroppedFactors = False;
+
 stTimedHyperFlint[args___] := Module[{t, r},
     {t, r} = AbsoluteTiming[STHyperFlint[args]];
     $STHyperFlintCallCount += 1;
@@ -13512,7 +14218,8 @@ stTimedHyperFlint[args___] := Module[{t, r},
    check_divergences verdict (check_divergences_pass / check_bin_map in
    HyperFLINT/src/integrator/integration_step.cpp) read each pole bin's
    terms[i].coef ALONE and ignored the parallel pending[i] list that the
-   Avenue-F deferred-bump optimization (HF_DEFER_BUMP, default ON) fills
+   Avenue-F deferred-bump optimization (HF_DEFER_BUMP; default ON up to
+   HF 1.2.16.1, OFF since the 2026-10 MPL program) fills
    on a key collision; the main integration path drains both, so a
    boundary contribution that cancels across a collision (e.g. the
    +1/-1 Log[x] pieces of 1/((x+1)(x+2)), value Log[2]) was misread as a
@@ -13585,49 +14292,6 @@ stHFFactoredRationalIntegral[integrand_, v_] := Module[
     Sum[(Binomial[p, k]/(q - 1 - k)) b^k pp^(p - k)
             / (e^(p + 1) c^(q - 1 - k)), {k, 0, p}]];
 
-(* FeynALL Phase 2 (S2): Persistent per-kernel `hyperflint serve-ndjson` worker.
-   Eliminates per-counterterm OS process launch and 110 KB mzv_reductions.json
-   re-parsing on subkernels ($KernelID > 0) while preserving warm LR memos and
-   MZV tables. Opt-out via $STHyperFlintUsePersistentServer = False or
-   HF_DISABLE_PERSISTENT_SERVER=1. *)
-If[!ValueQ[$STHyperFlintUsePersistentServer], $STHyperFlintUsePersistentServer = True];
-If[!ValueQ[$stHFPersistentProc], $stHFPersistentProc = None];
-If[!ValueQ[$stHFPersistentKey], $stHFPersistentKey = None];
-
-stHyperFlintStopPersistent[] := (
-    If[$stHFPersistentProc =!= None,
-        Quiet @ Check[WriteLine[$stHFPersistentProc, "{\"op\":\"quit\"}"], Null];
-        Quiet @ KillProcess[$stHFPersistentProc];
-        $stHFPersistentProc = None;
-        $stHFPersistentKey = None;
-    ];
-);
-
-stHyperFlintCallPersistent[requestJSON_String, envAssoc_Association] := Module[
-    {key, lineReq, respLine},
-    key = {$STHyperFlintPath, envAssoc};
-    If[$stHFPersistentProc === None ||
-       $stHFPersistentKey =!= key ||
-       Quiet[ProcessStatus[$stHFPersistentProc]] =!= "Running",
-        stHyperFlintStopPersistent[];
-        $stHFPersistentProc = Quiet @ Check[
-            StartProcess[{$STHyperFlintPath, "serve-ndjson"},
-                         ProcessEnvironment -> envAssoc],
-            $Failed];
-        If[$stHFPersistentProc === $Failed,
-            $stHFPersistentProc = None;
-            Return[$Failed]];
-        $stHFPersistentKey = key;
-    ];
-    lineReq = StringReplace[requestJSON, {"\r\n" -> " ", "\n" -> " ", "\r" -> " "}];
-    Quiet @ Check[WriteLine[$stHFPersistentProc, lineReq], Return[$Failed]];
-    respLine = Quiet @ Check[ReadLine[$stHFPersistentProc], EndOfFile];
-    If[!StringQ[respLine] || respLine === EndOfFile || StringTrim[respLine] === "",
-        stHyperFlintStopPersistent[];
-        Return[$Failed]];
-    respLine
-];
-
 stHyperFlintCore[integrand_, vars_List, opts:OptionsPattern[]] := Module[
     {requestJSON, procResult, stdout, stderr, exitCode, resp, resultList,
      terms, badKey, translatedTerms, mmaExpr, useLibLink, respStr,
@@ -13698,7 +14362,7 @@ stHyperFlintCore[integrand_, vars_List, opts:OptionsPattern[]] := Module[
        available: fail loudly rather than silently using the slow CLI.
        The subkernel path ($KernelID > 0) is exempt -- it intentionally
        uses the CLI for the RSS lever. *)
-    If[!useLibLink && !TrueQ[$STHyperFlintAllowCLI] && !TrueQ[$KernelID > 0],
+    If[!useLibLink && !TrueQ[$KernelID > 0] && !stHFProgramAllowedQ[],
         Message[STHyperFlint::clidisabled, $SubTropicaVersion,
             $STHyperFlintLibraryPath];
         Return[$Failed]];
@@ -13735,17 +14399,30 @@ stHyperFlintCore[integrand_, vars_List, opts:OptionsPattern[]] := Module[
                 IntegerString[$stHFDumpCounter, 10, 5] <> ".json"}], requestJSON, "Text"]]];
 
     If[useLibLink,
-        (* LibraryLink path (Phase \[Gamma].2).  Synchronous, in-process. *)
+        (* LibraryLink path (Phase \[Gamma].2).  Synchronous, in-process.  If
+           the handler throws, we get either a JSON `"error"` field
+           (exception caught inside the C++ wrapper) or LIBRARY_FUNCTION_ERROR
+           (which LibraryFunction surfaces as a failed evaluation). *)
         respStr = Quiet @ Check[$STHFLibHyperFlintSym[requestJSON], $Failed];
         If[respStr === $Failed || !StringQ[respStr],
             Message[STHyperFlint::hffailed,
                 "LibraryLink call returned " <> ToString[respStr]];
             Return[$Failed]];
         resp = Quiet @ Check[ImportString[respStr, "RawJSON"], $Failed],
-        (* CLI path: prefer persistent serve-ndjson worker (S2), falling back
-           cleanly to one-shot eval-json RunProcess if disabled or unavailable. *)
-        Module[{cliEnv, usePersist, persLine},
-            cliEnv = <|
+        (* CLI path. *)
+        (* v1.1.8.10 operational lever: in a Parallelize subkernel,
+           pin OMP to 1 thread so each subkernel's HF call peaks at
+           ~970 MB instead of 2.5 GB. Master kernel keeps full
+           $STHyperFlintThreads. *)
+        procResult = RunProcess[
+            {$STHyperFlintPath, "eval-json"},
+            All,
+            requestJSON,
+            ProcessEnvironment -> <|
+                (* PATH + msolve + euler passthrough: ProcessEnvironment REPLACES
+                   the child env (minimal PATH lacking /opt/homebrew/bin), which
+                   hid msolve from the chi-drop path and broke EulerFilter->True
+                   on the subkernel CLI transport.  See stHFCliBaseEnv[]. *)
                 Sequence @@ stHFCliBaseEnv[],
                 "OMP_NUM_THREADS" -> Which[
                     TrueQ[$KernelID > 0], "1",
@@ -13756,64 +14433,84 @@ stHyperFlintCore[integrand_, vars_List, opts:OptionsPattern[]] := Module[
                     {Except[_String] -> ""}],
                 "HF_NARROW_CTX" -> Replace[Environment["HF_NARROW_CTX"],
                     {Except[_String] -> ""}],
+                (* Forward the basis-ctx (slim MZV ctx) opt-in flag for the
+                   same R26 C2 reason as HF_NARROW_CTX below: ProcessEnvironment
+                   -> <|...|> REPLACES the subprocess env, so without explicit
+                   propagation the parent's HF_USE_BASIS_CTX=1 is stripped and
+                   the slim-ctx path in handlers.cpp / periods.cpp /
+                   mzv_expansion.cpp never fires on the CLI subkernel transport. *)
                 "HF_USE_BASIS_CTX" -> Replace[Environment["HF_USE_BASIS_CTX"],
                     {Except[_String] -> ""}],
+                (* Period-tuples (2026-06-05): forward the representation
+                   flag and the progress heartbeat for the same R26 C2
+                   reason -- ProcessEnvironment REPLACES the subprocess
+                   env, so without explicit propagation HF_PERIOD_TUPLES
+                   would be silently stripped on the CLI transport. *)
                 "HF_PERIOD_TUPLES" -> Replace[Environment["HF_PERIOD_TUPLES"],
                     {Except[_String] -> ""}],
                 "HF_PROGRESS" -> Replace[Environment["HF_PROGRESS"],
                     {Except[_String] -> ""}],
+                (* FactoredRat factor-peel (2026-06-04): forward for the
+                   same ProcessEnvironment-REPLACES reason; without this
+                   the parent's HF_FR_MAT_PEEL=1 is silently stripped on
+                   the CLI transport and the peel lever never engages in
+                   pipeline runs. *)
                 "HF_FR_MAT_PEEL" -> Replace[Environment["HF_FR_MAT_PEEL"],
                     {Except[_String] -> ""}],
-                (* FeynALL Phase 2 (S3): unset lets handlers.cpp auto-enable
-                   HF_LAZY_SUM on R-class multi-addend faces (>=512 B, !check_div);
-                   explicit "1" or "0" always overrides. *)
+                (* Lazy-sum / Lever 1 (2026-06-13): forward for the same
+                   ProcessEnvironment-REPLACES reason -- without this the
+                   parent's HF_LAZY_SUM=1 is silently stripped on the CLI
+                   transport and the R-class parse-fusion cure (integrate
+                   top-level addends separately; ~10^3-10^5x on
+                   denominator-disjoint counterterm faces) never engages.
+                   Default-off (empty string passes through as unset). *)
                 "HF_LAZY_SUM" -> Replace[Environment["HF_LAZY_SUM"],
                     {Except[_String] -> ""}],
+                (* R26 C2 -- ProcessEnvironment -> <|...|> REPLACES the
+                   subprocess env entirely; without this propagation the
+                   parent's HF_PARSE_TOLERANT=1 is stripped and the new
+                   tolerance branches in mzv_reduce.cpp / periods.cpp /
+                   integration_step.cpp's OMP iter-body try/catches are
+                   permanently dead code on the CLI subkernel path
+                   (which is the dominant transport for $KernelID>0
+                   subkernels via STBenchmark / Parallel calls). *)
                 "HF_PARSE_TOLERANT" -> Replace[Environment["HF_PARSE_TOLERANT"],
                     {Except[_String] -> ""}],
                 "HF_MAX_THREADS_PER_CALL" -> Replace[
                     Environment["HF_MAX_THREADS_PER_CALL"],
                     {Except[_String] -> ""}],
+                (* Issue #52 round 4: arm the integration memory fuse in
+                   the CLI child.  The Block-scoped $STMemoryBudget (the
+                   "MemoryBudget" option, pushed to subkernels) wins;
+                   Automatic falls through to the parent env for the
+                   shell-set workflow.  CForm, not ToString: InputForm's
+                   1.5*^4 is read by strtod as 1.5 (the round-3 trap).
+                   ProcessEnvironment REPLACES the child env, so without
+                   this entry the fuse could never arm where the memory
+                   blowups actually run (the subkernel CLI children). *)
                 "HF_MEM_BUDGET_MB" -> Which[
                     NumericQ[$STMemoryBudget],
                         ToString[CForm[N[$STMemoryBudget]]],
                     True, Replace[
                         Environment["HF_MEM_BUDGET_MB"],
-                        {Except[_String] -> ""}]]|>;
+                        {Except[_String] -> ""}]]|>];
 
-            usePersist = TrueQ[$STHyperFlintUsePersistentServer] &&
-                         Environment["HF_DISABLE_PERSISTENT_SERVER"] =!= "1";
-            persLine = If[usePersist,
-                stHyperFlintCallPersistent[requestJSON, cliEnv],
-                $Failed];
+        If[!AssociationQ[procResult],
+            Message[STHyperFlint::hffailed, "RunProcess returned " <> ToString[procResult]];
+            Return[$Failed]];
+        exitCode = Lookup[procResult, "ExitCode", -1];
+        stdout   = Lookup[procResult, "StandardOutput", ""];
+        stderr   = Lookup[procResult, "StandardError", ""];
+        If[exitCode =!= 0,
+            Message[STHyperFlint::hffailed, "exit " <> ToString[exitCode] <>
+                stHFDecodeExitCode[exitCode] <>
+                If[StringLength[stderr] > 0, ": " <> stHFTailTake[stderr, 400], ""]];
+            Return[$Failed]];
 
-            If[StringQ[persLine],
-                stdout = persLine;
-                resp = Quiet @ Check[ImportString[StringTrim[persLine], "RawJSON"], $Failed];
-            ,
-                procResult = RunProcess[
-                    {$STHyperFlintPath, "eval-json"},
-                    All,
-                    requestJSON,
-                    ProcessEnvironment -> cliEnv];
-
-                If[!AssociationQ[procResult],
-                    Message[STHyperFlint::hffailed, "RunProcess returned " <> ToString[procResult]];
-                    Return[$Failed]];
-                exitCode = Lookup[procResult, "ExitCode", -1];
-                stdout   = Lookup[procResult, "StandardOutput", ""];
-                stderr   = Lookup[procResult, "StandardError", ""];
-                If[exitCode =!= 0,
-                    Message[STHyperFlint::hffailed, "exit " <> ToString[exitCode] <>
-                        stHFDecodeExitCode[exitCode] <>
-                        If[StringLength[stderr] > 0, ": " <> stHFTailTake[stderr, 400], ""]];
-                    Return[$Failed]];
-
-                resp = Quiet @ Check[
-                    ImportString[Last[StringSplit[StringTrim[stdout], "\n"]], "RawJSON"],
-                    $Failed];
-            ];
-        ]];
+        (* HF prints one JSON line on stdout; ignore any leading progress. *)
+        resp = Quiet @ Check[
+            ImportString[Last[StringSplit[StringTrim[stdout], "\n"]], "RawJSON"],
+            $Failed]];
 
     If[resp === $Failed || !AssociationQ[resp],
         Message[STHyperFlint::badjson,
@@ -13955,6 +14652,19 @@ stHyperFlintCore[integrand_, vars_List, opts:OptionsPattern[]] := Module[
     If[!ListQ[resultList],
         Message[STHyperFlint::badjson, "missing 'result' field"];
         Return[$Failed]];
+
+    (* v2: add this response's count of skipped nonlinear factors to the
+       caller's record (see $stHFDroppedFactors).  Before the empty-result
+       return: a request whose skipped factors left nothing returns []. *)
+    If[$stHFDroppedFactors =!= None,
+        $stHFDroppedFactors = With[{nd = If[useLibLink && Environment["HF_OPERATOR_MEMO"] === "1",
+                (* the engine's opt-in operator memo outlives a request in this
+                   process: a transform memoized by an earlier call is not
+                   counted again, so the count is not a record *)
+                Missing["NotReported"],
+                Lookup[resp, "dropped_nonlinear_factors", Missing["NotReported"]]]},
+            If[IntegerQ[nd] && IntegerQ[$stHFDroppedFactors],
+                $stHFDroppedFactors + nd, Missing["NotReported"]]]];
 
     (* Empty result list -> integrand integrates to 0. *)
     If[resultList === {}, Return[0]];
@@ -14110,9 +14820,11 @@ $stHFVersionWarnOnce = False;
 $stHFNoCarryWarned   = False;
 
 STFindLROrdersHF::notfound = "HyperFLINT binary not found at ``.  Build with `cd <SubTropica>/HyperFLINT && cmake -S . -B build-release && cmake --build build-release -j`.";
-STFindLROrdersHF::clidisabled = "HyperFLINT LibraryLink dylib is not loaded and the CLI subprocess transport is disabled ($STHyperFlintAllowCLI = False).  Build a version-matched LibraryLink dylib (so $STHyperFlintUseLibraryLink = True; its hf_version must equal $SubTropicaVersion = `1`), or set $STHyperFlintAllowCLI = True to allow the CLI transport.  Resolved $STHyperFlintLibraryPath: `2`.";
+STFindLROrdersHF::clidisabled = "HyperFLINT LibraryLink dylib is not loaded and the CLI subprocess transport is disabled ($STHyperFlintAllowCLI = False).  Install the HyperFLINT add-on of version `1` (PacletInstall[\"https://github.com/SubTropica/SubTropica/releases/latest/download/HyperFLINT.paclet\"]) and restart the kernel, or, in a source tree, build a version-matched LibraryLink dylib (so $STHyperFlintUseLibraryLink = True; its hf_version must equal $SubTropicaVersion = `1`), or set $STHyperFlintAllowCLI = True to allow the CLI transport.  Resolved $STHyperFlintLibraryPath: `2`.";
 STFindLROrdersHF::prunednolr = "No linearly reducible order was found, but the search was INCOMPLETE (\"ScorePruneFactor\" -> `1`; `2` reduction path(s) skipped by the predicted-cost fuse HF_LR_MAX_STEP_COST), so this is not a proof that no reducible order exists.  Remedies: a finite \"ScorePruneFactor\" -> retry with Infinity; skipped paths -> raise the cap or disable it (SetEnvironment[\"HF_LR_MAX_STEP_COST\" -> \"1e12\"] or -> \"0\" before the call; the search may then take much longer); or pin a known order with IntegrationOrder.";
 STFindLROrdersHF::hferror  = "HyperFLINT error: ``";
+STFindLROrdersHF::tablebudget = "HyperFLINT ran out of its time budget while building the reduction table (`1`).  Raise the \"TimeBudget\" option (seconds; 0 disables the deadline and with it the predicted-cost fuse, leaving an in-process call with neither protection).  On the in-process transport the call cannot be interrupted, and the deadline is checked only between reduction steps.";
+STFindLROrdersHF::notable = "HyperFLINT (hf_version `1`) returned no reduction table: the binary predates the find_lr_orders \"table_only\" field (SubTropica 1.2.16.1) and ran a search instead.  Rebuild or restage HyperFLINT.";
 (* issue #52 round 3: the advice is built AT THE EMISSION SITE (second
    template slot) so it can react to the resolved configuration -- Christoph
    hit this message with ScorePruneFactor -> 1 already active and was told to
@@ -14132,8 +14844,8 @@ stHFBudgetAdvice[prune_, hasTimeBudgetOpt_:True] := Module[{tb},
         "Set \"ScorePruneFactor\" -> N (a finite integer) to prune the branch-and-bound search, " <> ToLowerCase[StringTake[tb, 1]] <> StringDrop[tb, 1] <> " (default 180 s), or set HF_LR_MAX_OPERAND_TERMS as a fail-fast fuse (an ABORT, not a verdict)."]];
 STFindLROrdersHF::timedout = "HyperFLINT find_lr_orders timed out after `1` s.  That number is the \"TimeConstraint\" option of STFindLROrdersHF (Automatic = no ceiling on the in-process transport; Max[1800, 4 x the engine budget + 300] s on the CLI transport, following \"TimeBudget\" / HF_LR_TIME_BUDGET_S), NOT the engine's own deadline.  The search is discarded; raise \"TimeBudget\" (the ceiling follows it), or pin a known order with IntegrationOrder.";
 
-(* Apple Silicon 1.2.16 的原生 LR 搜索可能使整个内核崩溃，CheckAbort 无法拦截。
-   自动选择改用 WL 搜索；显式 HF 搜索仍须遵守已有的 CLI 许可。 *)
+(* Retained for backward compatibility: isolate in-process HyperFLINT LR search
+   on Apple Silicon 1.2.16 only, where native crashes were observed. *)
 stIsolateHFLRQ[] := $SystemID === "MacOSX-ARM64" && $SubTropicaVersion === "1.2.16";
 STFindLROrdersHF::isolated = "In-process HyperFLINT LR search is disabled on Apple Silicon 1.2.16. Use HyperIntica for order search or enable the separate CLI transport.";
 
@@ -14270,6 +14982,18 @@ Options[STFindLROrdersHF] = {
                                     the in-process dylib, the CLI child, and
                                     (via the wrappers' ParallelEvaluate push)
                                     the subkernels. *)
+    ,
+    "TableOnly" -> False,        (* 2026-09-30: STCGTable's transport.  True
+                                    sends "table_only":true: HF skips the search
+                                    and returns its subset reduction table, and
+                                    this call returns the raw response
+                                    Association (table_polys / table rows) for
+                                    STCGTable to decode.  The search-only knobs
+                                    (ScorePruneFactor, EulerFilter, Carry,
+                                    FindRoots) do not act on the table. *)
+    "TableComplete" -> False     (* with "TableOnly": "table_complete":true, the
+                                    predicted-cost fuse off for the table (no
+                                    reduction step skipped). *)
 };
 
 (* Convenience single-group dispatch: a flat poly list is wrapped as
@@ -14292,7 +15016,8 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
            direct STFindLROrdersHF call overrides it.  When True, the find_lr_orders
            transport below runs with the process env HF_EULER_FILTER=1. *)
         eulerFilterQ = TrueQ[OptionValue["EulerFilter"] /.
-            Automatic :> $STEulerFilter],
+            Automatic :> $STEulerFilter] && !TrueQ[OptionValue["TableOnly"]],
+        tableOnlyQ = TrueQ[OptionValue["TableOnly"]],
         prevEulerEnv,
         (* issue #52 round 3: per-call LR time budget (see Options comment). *)
         timeBudgetVal = stValidateTimeBudget[
@@ -14304,9 +15029,10 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
     stHFLibraryEnsureLoaded[];
     useLibLink = !stIsolateHFLRQ[] && TrueQ[$STHyperFlintUseLibraryLink] &&
                  Head[$STHFLibFindLROrders] === LibraryFunction;
-    If[!useLibLink && !TrueQ[$STHyperFlintAllowCLI] && !TrueQ[$KernelID > 0],
+    If[!useLibLink && !TrueQ[$KernelID > 0] && !stHFProgramAllowedQ[],
         If[stIsolateHFLRQ[], Message[STFindLROrdersHF::isolated],
-            Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion, $STHyperFlintLibraryPath]];
+            Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion,
+                $STHyperFlintLibraryPath]];
         Return[$Failed]];
     If[!useLibLink &&
        (!StringQ[hfBin] || hfBin === "" || !FileExistsQ[hfBin]),
@@ -14358,12 +15084,16 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
            order_is_lr instead of a searched best_order. *)
         If[ListQ[verifyOrder],
         <|"verify_order" -> (stHyperFlintStripContexts @ ToString[#] & /@ verifyOrderA)|>, <||>],
+        (* 2026-09-30 STCGTable: the subset reduction table instead of a search. *)
+        If[tableOnlyQ, <|"table_only" -> True|>, <||>],
+        If[tableOnlyQ && TrueQ[OptionValue["TableComplete"]],
+            <|"table_complete" -> True|>, <||>],
         (* 2026-06-16 score-driven prune: emit the field only when a finite
            positive factor is requested (and not in carry mode, where the
            subset table must stay exhaustive).  A missing field = HF default
            Infinity = no pruning, so old binaries are unaffected. *)
         If[NumericQ[scorePruneFactor] && scorePruneFactor > 0 &&
-           scorePruneFactor < Infinity && !carryQ,
+           scorePruneFactor < Infinity && !carryQ && !tableOnlyQ,
         <|"score_prune_factor" -> N[scorePruneFactor]|>, <||>]],
         "JSON", "Compact" -> True];
     (* issue #52 round 6: dev knob.  ST_LR_DUMP_DIR=<existing directory> writes
@@ -14529,6 +15259,13 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
        fallback and the "FindRoots"->True cascade retry (either would re-run the
        same wedging operation).  NEVER a NOLR verdict -- the search did not
        complete. *)
+    (* 2026-09-30: a table build that runs out of budget is reported with
+       table-specific advice and leaves the dispatch latch alone (no search
+       was attempted, so there is no fallback to suppress). *)
+    If[tableOnlyQ && TrueQ[Lookup[resp, "budget_exceeded", False]],
+        Message[STFindLROrdersHF::tablebudget,
+            Lookup[resp, "reason", Lookup[resp, "error", "<no reason>"]]];
+        Return[$Failed]];
     If[TrueQ[Lookup[resp, "budget_exceeded", False]],
         Message[STFindLROrdersHF::budgetexceeded,
             Lookup[resp, "reason", Lookup[resp, "error", "<no reason>"]],
@@ -14553,6 +15290,18 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
         Message[STFindLROrdersHF::polycount, Length /@ groupPolys,
             Lookup[resp, "nPolys", Missing["Absent"]]];
         Return[$Failed]];
+
+    (* 2026-09-30 TABLE short-circuit (STCGTable): HF skipped the search and
+       sent its subset reduction table; hand the raw response to the decoder.
+       A binary older than the table_only field ignores it and answers with a
+       search, which carries no "table": refuse that rather than return it. *)
+    If[tableOnlyQ,
+        If[!ListQ[Lookup[resp, "table", Missing[]]] ||
+           !ListQ[Lookup[resp, "table_polys", Missing[]]],
+            Message[STFindLROrdersHF::notable,
+                Lookup[resp, "hf_version", "<absent>"]];
+            Return[$Failed]];
+        Return[resp]];
 
     (* 2026-06-13 VERIFY-ORDER short-circuit: when VerifyOrder was requested,
        HF skipped the search and the response carries order_is_lr (+ blocking
@@ -14698,6 +15447,98 @@ Module[{coeffVars, req, procResult, resp, bestOrder, score, respStr,
             True,                   {rawOrder, score}]]];
 
 (* ------------------------------------------------------------ *)
+(*  STCGTable -- the polynomial reduction table of the order     *)
+(*  search, in HyperInt's L[S] layout (2026-09-30).              *)
+(*  HF's find_lr_orders "table_only" mode returns the subset     *)
+(*  table its Step A builds (lr_search::reduction_table): for    *)
+(*  each subset S of the integration variables, the letters left *)
+(*  after integrating out S, intersected over every pivot path   *)
+(*  into S.  Contract: HyperFLINT/docs/op-contracts.md.          *)
+(* ------------------------------------------------------------ *)
+
+STCGTable::usage = "STCGTable[polys, xvars] returns the polynomial reduction table of the polynomials polys with respect to the integration variables xvars, as computed by the HyperFLINT order search: an Association from each set of integrated variables (a sorted list, {} included) to the sorted list of irreducible polynomials left after integrating out exactly those variables, the possible singularities of the partial integral.  The entry of a set S is built recursively: for each variable e of S, the entry of S without e is reduced by e (leading coefficients, constant terms, discriminants and pairwise resultants, factored over the rationals), and the results are intersected over e.  The layout is that of the polynomial part of HyperInt's table L[S] after cgReduction, and the content differs in four ways: there is no compatibility graph; variables e in which the reduced entry is nonlinear enter the intersection, whereas HyperInt skips them; monomials such as x2 or s are kept; and every subset of xvars has an entry, including subsets that no linearly reducible order reaches.  On a subset that every order of its variables integrates linearly, an entry contains the cgReduction entry; elsewhere it can be larger or smaller.  The input polynomials are factored first and the integration variables are added as letters, as in SubTropica's order search.  STCGTable[{group1, group2, ...}, xvars] reduces each group separately (one group per addend of a sum); the entries are the union over groups, or one list per group with \"PerGroup\" -> True.  Polynomials are returned as primitive integer polynomials whose first coefficient in CoefficientRules order is positive.  Like the order search, the default skips reduction steps whose predicted cost exceeds its fuse and reports the affected entries (STCGTable::loosened); \"Complete\" -> True computes every step.  \"TimeBudget\" and \"TimeConstraint\" act as in STFindLROrdersHF.  At most 20 integration variables.";
+STCGTable::vars = "The integration variables `1` must be distinct symbols or indexed symbols x[i].";
+STCGTable::poly = "`1` is not a polynomial or rational function with rational coefficients in symbols or indexed symbols.";
+STCGTable::loosened = "`1` reduction step(s) exceeded the predicted-cost fuse of the order search and were skipped, so `2` entr(ies) may contain extra letters (for example the entry of `3`) and `4` subset(s) have no entry.  \"Complete\" -> True computes every step, possibly at great cost (the in-process call cannot be interrupted).";
+
+Options[STCGTable] = {
+    "PerGroup" -> False,
+    "Complete" -> False,
+    "TimeBudget" -> Automatic,
+    "TimeConstraint" -> Automatic
+};
+
+(* Primitive integer polynomial with a positive first coefficient (in
+   CoefficientRules order): the representative of a letter up to a rational
+   multiple, so equal letters print equal across entries. *)
+stCGNormalizePoly[p_] := Module[{num = Expand[Numerator[Together[p]]], r},
+    r = CoefficientRules[num];
+    If[r === {}, num, Expand[num/((GCD @@ r[[All, 2]]) Sign[r[[1, 2]]])]]];
+
+(* What the engine can parse: a rational function with rational coefficients
+   in symbols or indexed symbols (no Sqrt, Log, symbolic powers, inexact or
+   irrational numbers). *)
+stCGInputQ[p_] := FreeQ[p, z_ /; NumericQ[z] && !MatchQ[z, _Integer | _Rational]] &&
+    With[{q = Together[p], v = Variables[p]},
+        AllTrue[v, MatchQ[#, _Symbol | _Symbol[__Integer]] &] &&
+        PolynomialQ[Numerator[q], v] && PolynomialQ[Denominator[q], v]];
+
+(* HyperInt's irreducibles: the non-constant irreducible factors of the input
+   (denominator factors included), plus the integration variables, one
+   representative per letter. *)
+stCGPrepareGroup[polys_List, xvars_List] := DeleteDuplicatesBy[
+    Join[
+        Select[Flatten[FactorList[#][[All, 1]] & /@ polys], !NumericQ[#] &],
+        xvars],
+    stCGNormalizePoly];
+
+(* A flat list is one group whose entries are flat lists, whatever "PerGroup"
+   says (the first "PerGroup" rule wins). *)
+STCGTable[polys:{__?(FreeQ[#, _List] &)}, xvars_List, opts:OptionsPattern[]] :=
+    STCGTable[{polys}, xvars, "PerGroup" -> False, opts];
+
+STCGTable[groupPolys:{_List ..}, xvars_List, opts:OptionsPattern[]] := Module[
+        {groups, resp, perGroup = TrueQ[OptionValue["PerGroup"]], bad, syms, fwd,
+         varNames, loose},
+    If[xvars === {} || !DuplicateFreeQ[xvars] ||
+       !MatchQ[xvars, {(_Symbol | _Symbol[__Integer]) ..}],
+        Message[STCGTable::vars, xvars]; Return[$Failed]];
+    bad = SelectFirst[Flatten[groupPolys], !stCGInputQ[#] &, None];
+    If[bad =!= None, Message[STCGTable::poly, bad]; Return[$Failed]];
+    groups = stCGPrepareGroup[#, xvars] & /@ groupPolys;
+    resp = STFindLROrdersHF[groups, xvars, "TableOnly" -> True,
+        "TableComplete" -> TrueQ[OptionValue["Complete"]],
+        "TimeBudget" -> OptionValue["TimeBudget"],
+        "TimeConstraint" -> OptionValue["TimeConstraint"]];
+    If[!AssociationQ[resp], Return[$Failed]];
+    If[Lookup[resp, "table_skipped_paths", 0] > 0,
+        loose = Select[resp["table"], TrueQ[Lookup[#, "loosened", False]] &];
+        Message[STCGTable::loosened, resp["table_skipped_paths"], Length[loose],
+            If[loose === {}, "none", stHFUnaliasName /@ First[loose]["vars"]],
+            Lookup[resp, "table_missing", 0]]];
+    (* Decode in a clean scope (as STBuildFactorTable does): the names as the
+       engine renders them (aliases included) and the original symbols are
+       shadowed, so a session value of either cannot enter the table.  The
+       Association is atomic and leaves the Block unevaluated. *)
+    syms = DeleteDuplicates @ Cases[{groups, xvars},
+        s_Symbol /; Context[s] =!= "System`", {0, Infinity}, Heads -> True];
+    fwd = stHyperFlintAliasRules[{groups, xvars}];
+    varNames = DeleteDuplicates @ Join[
+        stHyperFlintStripContexts @ ToString[#] & /@ (syms /. fwd),
+        (Context[#] <> SymbolName[#]) & /@ syms];
+    stFTCleanScope[varNames, Function[Null, Module[{letters, rows},
+        (* INV-HF-SYMBOL-NAMES: names come back as rendered; map aliases back. *)
+        letters = stCGNormalizePoly /@
+            stHyperFlintUnalias[ToExpression /@ resp["table_polys"]];
+        rows = Association @ Map[
+            Function[row,
+                Sort[stHyperFlintUnalias[ToExpression /@ row["vars"]]] ->
+                    With[{perG = Sort[letters[[# + 1]]] & /@ row["groups"]},
+                        If[perGroup, perG, Union @@ perG]]],
+            resp["table"]];
+        KeySortBy[rows, {Length[#], #} &]]]]];
+
+(* ------------------------------------------------------------ *)
 (*  STBuildFactorTable / STFactorPredictor -- factor-prediction  *)
 (*  table for the Fubini reduction.                              *)
 (*  Spec: docs/superpowers/specs/                                *)
@@ -14735,7 +15576,7 @@ STBuildFactorTable::badorder =
     "\"Order\" must be a list of distinct symbols; got ``.";
 STBuildFactorTable::notfound = "HyperFLINT binary not found at ``.  Build with \
 `cd <SubTropica>/HyperFLINT && cmake -S . -B build-release && cmake --build build-release -j`.";
-STBuildFactorTable::clidisabled = "HyperFLINT LibraryLink dylib is not loaded and the CLI subprocess transport is disabled ($STHyperFlintAllowCLI = False).  Build a version-matched LibraryLink dylib (so $STHyperFlintUseLibraryLink = True; its hf_version must equal $SubTropicaVersion = `1`), or set $STHyperFlintAllowCLI = True to allow the CLI transport.  Resolved $STHyperFlintLibraryPath: `2`.";
+STBuildFactorTable::clidisabled = "HyperFLINT LibraryLink dylib is not loaded and the CLI subprocess transport is disabled ($STHyperFlintAllowCLI = False).  Install the HyperFLINT add-on of version `1` (PacletInstall[\"https://github.com/SubTropica/SubTropica/releases/latest/download/HyperFLINT.paclet\"]) and restart the kernel, or, in a source tree, build a version-matched LibraryLink dylib (so $STHyperFlintUseLibraryLink = True; its hf_version must equal $SubTropicaVersion = `1`), or set $STHyperFlintAllowCLI = True to allow the CLI transport.  Resolved $STHyperFlintLibraryPath: `2`.";
 STBuildFactorTable::hferr = "HyperFLINT factor_table error: ``";
 STBuildFactorTable::polycount = "HyperFLINT parsed `2` polynomial(s) per group but `1` were sent.  The request was mangled in transport (a symbol name the bridge could not carry, or a schema mismatch), so the factor table is not trusted: returning $Failed.  Indexed mass names such as mm[1] need HyperFLINT schema 3 or later (INV-JSON-STRING-ARRAYS); check $STHFLibSourceSha.";
 STBuildFactorTable::timedout = "HyperFLINT factor_table timed out after `` s.";
@@ -14815,7 +15656,7 @@ Module[{order, coeffVars, allPolys, req, resp, respStr, procResult,
     stHFLibraryEnsureLoaded[];
     useLibLink = TrueQ[$STHyperFlintUseLibraryLink] &&
                  Head[$STHFLibFactorTable] === LibraryFunction;
-    If[!useLibLink && !TrueQ[$STHyperFlintAllowCLI] && !TrueQ[$KernelID > 0],
+    If[!useLibLink && !TrueQ[$KernelID > 0] && !stHFProgramAllowedQ[],
         Message[STBuildFactorTable::clidisabled, $SubTropicaVersion,
             $STHyperFlintLibraryPath];
         Return[$Failed]];
@@ -15165,9 +16006,10 @@ Module[{coeffVars, req, resp, respStr, procResult, threads, timeout,
     scanFn = $STHFLibFindLROrdersScan;
     useLibLink = !stIsolateHFLRQ[] && TrueQ[$STHyperFlintUseLibraryLink] &&
                  Head[scanFn] === LibraryFunction;
-    If[!useLibLink && !TrueQ[$STHyperFlintAllowCLI] && !TrueQ[$KernelID > 0],
+    If[!useLibLink && !TrueQ[$KernelID > 0] && !stHFProgramAllowedQ[],
         If[stIsolateHFLRQ[], Message[STFindLROrdersHF::isolated],
-            Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion, $STHyperFlintLibraryPath]];
+            Message[STFindLROrdersHF::clidisabled, $SubTropicaVersion,
+                $STHyperFlintLibraryPath]];
         Return[$Failed]];
     If[!useLibLink &&
        (!StringQ[hfBin] || hfBin === "" || !FileExistsQ[hfBin]),
@@ -15450,10 +16292,14 @@ stLandauPolyProportionKey[p_] := Module[
         INVARIANT for two-arm consumers (STVerify / STNIntegrate): both
         the integrand arm and the kinematic-point arm must be derived
         from the SAME canonicalized graph -- canonicalize at the entry,
-        before the arms branch. ---- *)
-stCanonicalizeGraphMasses[graph : {_List, _List}] := graph /. {
-    Symbol["Global`M"]  -> M,  Symbol["Global`m"]  -> m,
-    Symbol["Global`MM"] -> MM, Symbol["Global`mm"] -> mm};
+        before the arms branch.  Only twins that already exist are
+        remapped: Symbol["Global`M"] on a missing name creates Global`M,
+        and the General::shdw messages of that first call made the Check
+        in stFindEuclideanRegion report no Euclidean region (spectacles
+        1122|e|e|:0011|2|2| in a fresh kernel). ---- *)
+stCanonicalizeGraphMasses[graph : {_List, _List}] := graph /. Flatten @ MapThread[
+    If[Names["Global`" <> #1] === {}, {}, Symbol["Global`" <> #1] -> #2] &,
+    {{"M", "m", "MM", "mm"}, {M, m, MM, mm}}];
 stCanonicalizeGraphMasses[other_] := other;  (* non-graph: pass through *)
 
 (* ---- loud guard for EXPRESSION-form ingest (audit fix policy 5.3,
@@ -15544,6 +16390,7 @@ stLandauPolySet[graph : {_List, _List}] := Module[
   atomz = stLandauAtomizeKin[kinvars];
   integ = integ /. atomz["fwd"];
   raw = STtoCoeffMonPols[integ, xvars];
+  If[raw === $Failed, Return[$Failed]];
   polys = DeleteCases[Expand /@ raw[[3, 1]], _?NumericQ];
   (* dedup by PROPORTIONALITY class, not by difference: STtoCoeffMonPols
      emits the F-base with whatever sign the integrand wrote it in, so the
@@ -15613,8 +16460,8 @@ stLandauIdeal[ps_Association, seed_Integer, chartIn_ : Automatic,
   x0 = Symbol["Global`x0"];
   prod = Times @@ psetC;
   gens = Table[
-    Sum[nu[[p]] (Times @@ Delete[psetC, p]) D[psetC[[p]], j],
-      {p, Length[psetC]}],
+    Sum[nu[[pIt]] (Times @@ Delete[psetC, pIt]) D[psetC[[pIt]], j],
+      {pIt, Length[psetC]}],
     {j, xv}];
   AppendTo[gens, 1 - x0 prod];
   <|"chart" -> chart, "vars" -> Prepend[xv, x0], "x0" -> x0,
@@ -15887,22 +16734,22 @@ stLandauElim[id_Association, budget_?NumericQ, vb : (True | False)] :=
   cmats = $Failed; cmatsW = First[cmatsWindow];
   Do[
     Module[{tw, cm},
-      cmatsW = w;   (* always reflects the last-attempted window *)
+      cmatsW = wIt;   (* always reflects the last-attempted window *)
       {tw, cm} = AbsoluteTiming[
         TimeConstrained[
           Quiet@Check[
-            SPQR`BuildCompanionMatrices[gens, vars, {1, w}, irreds,
+            SPQR`BuildCompanionMatrices[gens, vars, {1, wIt}, irreds,
               "MonomialOrder" -> DegreeReverseLexicographic,
               "PrintDebugInfo" -> 0], $Failed],
           Max[1., left], $TimedOut]];
       left = Max[0., left - tw];
-      If[vb, Print["[stLandau] cmats window {1,", w, "}: ",
+      If[vb, Print["[stLandau] cmats window {1,", wIt, "}: ",
         Which[cm === $TimedOut, "timeout", cm === $Failed, "retry",
           True, "ok"], " (", Round[tw, 0.1], " s)"]];
       If[!MatchQ[cm, $Failed | $TimedOut],
         cmats = cm; Break[]];
       If[cm === $TimedOut, Break[]]],
-    {w, cmatsWindow}];
+    {wIt, cmatsWindow}];
   If[cmats === $Failed,
     Return[<|"complete" -> False, "chi" -> chi, "letters" -> {},
       "projections" -> {}, "status" -> "cmats-failed", "wall" -> wall,
@@ -16640,11 +17487,11 @@ stHFBudgetTripGather[] := Module[{sub},
             {}],
         {}]];
     If[ListQ[sub],
-        Do[If[MatchQ[s, {_Integer, _List}],
-                $stHFBudgetTripCount += s[[1]];
+        Do[If[MatchQ[sIt, {_Integer, _List}],
+                $stHFBudgetTripCount += sIt[[1]];
                 $stHFBudgetTripFaces =
-                    DeleteDuplicates[Join[$stHFBudgetTripFaces, s[[2]]]]],
-            {s, sub}]]];
+                    DeleteDuplicates[Join[$stHFBudgetTripFaces, sIt[[2]]]]],
+            {sIt, sub}]]];
 (* issue #52 round 6: the incomplete-search twins of the two gathers above. *)
 stSearchIncompleteAnywhere[] := ($stHFSearchIncompleteCount > 0 ||
     Length[$stHFSearchIncompleteFaces] > 0 ||
@@ -16662,13 +17509,13 @@ stHFSearchIncompleteGather[] := Module[{sub},
             {}],
         {}]];
     If[ListQ[sub],
-        Do[If[MatchQ[s, {_Integer, _List, _Integer, _Integer}],
-                $stHFSearchIncompleteCount += s[[1]];
+        Do[If[MatchQ[sIt, {_Integer, _List, _Integer, _Integer}],
+                $stHFSearchIncompleteCount += sIt[[1]];
                 $stHFSearchIncompleteFaces =
-                    DeleteDuplicates[Join[$stHFSearchIncompleteFaces, s[[2]]]];
-                $stHFSearchIncompleteSkipped += s[[3]];
-                $stHFSearchIncompletePrunedCalls += s[[4]]],
-            {s, sub}]]];
+                    DeleteDuplicates[Join[$stHFSearchIncompleteFaces, sIt[[2]]]];
+                $stHFSearchIncompleteSkipped += sIt[[3]];
+                $stHFSearchIncompletePrunedCalls += sIt[[4]]],
+            {sIt, sub}]]];
 
 (* ================================================================ *)
 (*  IntegrationOrder option (2026-06-22): pin the per-face Euler     *)
@@ -17263,7 +18110,7 @@ oldDirectory
 		"{"-> "[",
 		"}"-> "]"
 		};
-
+	
 	(* Create a string containing Maple command *)
 	(* Will be launched from HyperInt directory *)
 	mapleCommand="";
@@ -17275,27 +18122,30 @@ oldDirectory
 	mapleCommand=mapleCommand<>","<>(coeffs //ToString[#,InputForm]&//stStripMmaContexts//StringReplace[#,curlyBracsToSquare]&)<>"):\n";
 	(* Save result *)
 	mapleCommand=mapleCommand<>"if FileTools[Exists](fileOut) then FileTools[Remove](fileOut): end if:\nFileTools[Text][Open](fileOut):\nFileTools[Text][WriteString](fileOut,convert(result,string)):\nFileTools[Text][Close](fileOut):\n";
-
-
+	
+	
 	(*mapleCommand=mapleCommand<>"writeto(\"mathMaplecoms/temp.out\"):";
 	mapleCommand=mapleCommand<>"result:=convert(result, string):";
 	mapleCommand=mapleCommand<>"print(result):\n";
 	mapleCommand=mapleCommand<>"writeto(terminal):\n";
 	*)
 	mapleCommand=mapleCommand<>"exit;";
-
+	
 	(*mapleCommand//Print;*)
-
+	
 	(* Write in hyperInt/mathMaplecoms directory *)
 	mapleCommandFile="hyperInt/mathMaplecoms/mapleCommandFile.mpl";
 	If[FileExistsQ[mapleCommandFile],DeleteFile[mapleCommandFile]];
 	If[FileExistsQ["hyperInt/mathMaplecoms/temp.out"], DeleteFile["hyperInt/mathMaplecoms/temp.out"]];
 	WriteString[mapleCommandFile,mapleCommand];
-
+	(* side finding 21: WriteString with a file name leaves its output stream open, one
+	   file descriptor per call (the same defect as in STToGinsh) *)
+	Close[mapleCommandFile];
+	
 	(* call maple *)
 	(*mapleCall="! maple -c 'read \\\"mathMaplecoms/mapleCommandFile.mpl\\\":' -c 'quit:'";*)
 	mapleCall="! "<>$MapleCommand<>" -q mathMaplecoms/mapleCommandFile.mpl";
-
+	
 	oldDirectory=Directory[];
 	SetDirectory["hyperInt"];
 	Run[mapleCall];
@@ -17308,7 +18158,7 @@ oldDirectory
 		SetDirectory[oldDirectory];
 		Return[$Failed];
 	]
-
+	
 ]
 
 
@@ -17426,7 +18276,7 @@ fromSetToList}
 ,
 
 	messageFunction=If[$Notebooks,PrintTemporary,Print];
-
+	
 	(* We treat the renormalized integrand of each face individually *)
 	renintegrands= Table[SeriesCoefficient[e[[1]],{eps,0,order}],{e,expansion}];
 	nfaces=renintegrands//Length;
@@ -17443,11 +18293,11 @@ fromSetToList}
 			{i,1,expansion//Length}
 		];
 	];
-
-
+	
+	
 	(* integrands of each ren-integrand *)
 	integrands=Table[rnint//STprepareIntegrandsMaple,{rnint,renintegrands}];
-
+	
 	(* Prepare Face sub-Directories *)
 	(* Loop over faces *)
 	Do[
@@ -17492,7 +18342,7 @@ fromSetToList}
 			CreateDirectory[directoryName<>"/mapleCommands"];
 		];*)
 		(* If requested, evaluating the FromMma's running a lite maple script *)
-
+		
 		If[formatQ,
 			(* Copy format maple script *)
 			Run["cp hyperInt/mapleCommands/format.mpl "<>directoryName<>"/format.mpl"];
@@ -17510,7 +18360,7 @@ fromSetToList}
 			(* Remove format maple script *)
 			If[FileExistsQ[directoryName<>"/format.mpl"], DeleteFile[directoryName<>"/format.mpl"]];
 		];
-
+		
 	,
 	{i,1,nfaces}
 	];
@@ -17534,7 +18384,7 @@ STlaunchHyperIntMaple[id_,order_, mode_:"All", startOrder_:1]:=Module[
 		,
 		"OnlyOrders",mapleScript="./recFindOrders "<>id<>" "<>ToString[order];
 	];
-
+	
 	(* Moving to hyperInt directory *)
 	SetDirectory["hyperInt"];
 	(* set up log file if necessary *)
@@ -17631,16 +18481,16 @@ STEvaluateSubtractionNPMaple[expansions_, order_, vars_ , coeffs_ , id_:"euler" 
 messageFunction,
 minOrder, maxOrder,
 results,
-ord, cnt,
+ord, cnt, 
 cntId,
 cntIdlast,safeLoop,minOrderLast,maxOrderLast,fileLastResult,
 dummy
 },
 	messageFunction=If[$Notebooks,Print,Print];
-
+	
 	(* If we only want to read the results, no need to recompute it! *)
 	If[Not[mode==="Read"],
-
+	
 		(* Set up subtraction directory *)
 		If[(mode==="Setup")||(mode==="All"),
 			Print["---------------------------------"];
@@ -17651,7 +18501,7 @@ dummy
 				minOrder=(expansions[[cnt,2,-1,2]]//Length)-(vars//Length);
 				maxOrder=order + Max[0,-Series[expansions[[cnt,1]]dummy^eps,{eps,0,0}][[4]]];
 				Do[
-
+					
 					messageFunction["eps-order: "<>ToString[ord]];
 					STsetupDirectoryExpansionMaple[expansions[[cnt,2]] , ord, coeffs , cntId, True]
 					,
@@ -17661,13 +18511,13 @@ dummy
 				{cnt,1,expansions//Length}
 			];
 		];
-
+		
 		If[mode==="Setup",Return[" All done!, Goodbye!"]];
-
-
+		
+		
 		Print["---------------------------------"];
 		Print["Launch Hyper-Int in mode "<>ToString[mode]<>"!"];
-
+		
 		Do[
 			cntId=id<>"cnt"<>ToString[cnt];
 			messageFunction["cnt: "<>ToString[cnt]];
@@ -17677,12 +18527,12 @@ dummy
 			,
 			{cnt,1,expansions//Length}
 		];
-
+	
 	];
-
+	
 	If[(mode==="OnlyOrders")||(mode==="NoOrders"),Return[]];
-
-
+	
+	
 	Print["---------------------------------"];
 	Print["Read Results!"];
 	results=Table[
@@ -17717,14 +18567,14 @@ STEvaluateExpansionMaple[expansions_ , xvars_ , coeffs_ , order_:0 , mode_:"All"
 	result, combined
 	}
 	,
-
+		
 	(* Evaluating subtraction formulae *)
 	(*killMapleProcesses[];*)
 	If[Not[(mode==="NoOrders")||(mode==="Read")],
 		STClearDirectories["euler"]
 	];
-
-
+	
+	
 	result=STEvaluateSubtractionNPMaple[expansions, order, xvars, coeffs, "euler", mode, startOrder];
 	(***********************************************************)
 	(* To add: Check we were successfull, otherwise try again *)
@@ -17743,15 +18593,16 @@ STEvaluateEulerMaple[ integrand_ , xvars_ , coeffs_ , order_:0 , mode_:"All", st
 	,
 	(* Computing expansion in subtraction formulae *)
 	expansions=STExpandIntegral[integrand,xvars,coeffs,{eps},trDataGiven,forceUs];
+	If[expansions===$Failed,Return[$Failed]];
 	(* STExpandIntegral[integrand_,vars_,coeffs_,regulators_:{eps},trDataGiven_:{}] *)
-
+	
 	(* Evaluating subtraction formulae *)
 	(*killMapleProcesses[];*)
 	If[Not[(mode==="NoOrders")||(mode==="Read")],
 		STClearDirectories["euler"]
 	];
-
-
+	
+	
 	result=STEvaluateSubtractionNPMaple[expansions, order, xvars, coeffs, "euler", mode, startOrder];
 	(***********************************************************)
 	(* To add: Check we were successfull, otherwise try again *)
@@ -17769,37 +18620,38 @@ STEvaluateFeynmanMaple[loops_, props_ , kinematics_, dim_,  order_:0 , mode_:"Al
 	expansions, result, combined, xvars, coeffs, integrand, L, eF, eU, prefactor,polePref
 	}
 	,
-
+	
 	(* Assembling Parametric Integrand *)
-	{{dummyDim,\[Nu],L,eF,eU,xvars},{prefactor,integrand}}=STGetIntegrandData[dim,loops,props,Table[1,{p,props}],kinematics];
+	{{dummyDim,\[Nu],L,eF,eU,xvars},{prefactor,integrand}}=STGetIntegrandData[dim,loops,props,Table[1,{pIt,props}],kinematics];
 	integrand=integrand/.xvars[[-1]]->1;
 	If[(prefactor/.Gamma->Identity/.eps->0)<= 0,polePref=1,polePref=0];
-
+	
 	coeffs=Join[kinematics[[;;,2]]//Variables,props//Cases[#,mm[_],\[Infinity]]&];
 	xvars=xvars[[;;-2]];
 	STDeclarePositiveVariables[xvars];
 	STDeclarePositiveVariables[coeffs];
-
+	
 	(* Computing expansion in subtraction formulae *)
 	Print["-----------------"];
 	Print["Computing Subtractions+NP"];
 	expansions=STExpandIntegral[ integrand,xvars,coeffs,{eps}];
+	If[expansions===$Failed,Return[$Failed]];
 	Print["-----------------"];
-
+	
 	(* Clean-Up *)
 	(*killMapleProcesses[];*)
 	If[Not[(mode==="NoOrders")||(mode==="Read")],
 		STClearDirectories["euler"]
 	];
-
+	
 	(* Evaluating subtraction formulae *)
 	result=STEvaluateSubtractionNPMaple[expansions, order+polePref, xvars, coeffs, "euler", mode, startOrder];
-
-
+	
+	
 	(***********************************************************)
 	(* To add: Check we were successfull, otherwise try again *)
 	(***********************************************************)
-
+	
 	(* To add: If asked, reduce to fibration basis *)
 	{Gamma[Length[props]-(dim-2 eps) Length[loops]/2//Expand],result}
 ];
@@ -17828,30 +18680,31 @@ STEvaluateFeynmanG[graph_ , kinematics_, dim_,  order_:0 , mode_:"All", startOrd
 	Quiet[{loops,props}=graphC//STtoMyGraph//STGetPropagators];
 	(* STGetPropagators returns -(q^2-m^2); negate to q^2-m^2 for STSymanzik *)
 	props=-props-mm/@Range[props//Length];
-	{{dummyDim,\[Nu],L,eF,eU,xvars},{prefactor,integrand}}=STGetIntegrandData[dim,loops,props,Table[1,{p,props}],kinematics];
+	{{dummyDim,\[Nu],L,eF,eU,xvars},{prefactor,integrand}}=STGetIntegrandData[dim,loops,props,Table[1,{pIt,props}],kinematics];
 	If[(prefactor/.Gamma->Identity/.eps->0)<= 0,polePref=1,polePref=0];
 	integrand=integrand/.xvars[[-1]]->1;
-
+	
 	coeffs=Join[kinematics[[;;,2]]//Variables,props//Cases[#,mm[_],\[Infinity]]&];
 	xvars=xvars[[;;-2]];
 	STDeclarePositiveVariables[xvars,coeffs];
-
+	
 	(* Computing expansion in subtraction formulae *)
 	expansions=STExpandIntegral[ integrand,xvars,coeffs,{eps}];
-
+	If[expansions===$Failed,Return[$Failed]];
+	
 	(* Clean-Up *)
 	(*killMapleProcesses[];*)
 	If[Not[(mode==="NoOrders")||(mode==="Read")],
 		STClearDirectories["euler"]
 	];
-
+	
 	(* Evaluating subtraction formulae *)
 	result=STEvaluateSubtractionNPMaple[expansions, order+polePref, xvars, coeffs, "euler", mode, startOrder];
-
+		
 	(***********************************************************)
 	(* To add: Check we were successfull, otherwise try again *)
 	(***********************************************************)
-
+	
 	(* To add: If asked, reduce to fibration basis *)
 	{prefactor, result}
 ];
@@ -17906,7 +18759,7 @@ cleanResults[id_]:=Module[
 (* ============================================================ *)
 myPolynomialDecomposition[P_, vars_List] :=
   Module[{cr, monomials, coeffs}, cr = CoefficientRules[P, vars];
-   monomials =
+   monomials = 
     Map[Apply[Times, MapThread[#1^#2 &, {vars, #}]] &, First /@ cr];
    coeffs = Last /@ cr;
    {coeffs, monomials}];
@@ -17977,14 +18830,14 @@ resultantLR[poly1_, poly2_, var_, p_ : 0, dummyVARLIST_List] :=
 Clear[FastTermCount];
 FastTermCount[poly_] :=
    Which[
-        Head[poly] === Plus,
-            Length[poly],
-        poly === 0,
-            0,
-        True,
-            1
+    	Head[poly] === Plus,
+    		Length[poly],
+    	poly === 0,
+    		0,
+    	True,
+    		1
     ];
-
+    
 Clear[ProportionalPolynomialsQ, $ppqMemo];
 
 (* Optimized ProportionalPolynomialsQ (Profilica2 modifications)
@@ -18044,12 +18897,15 @@ $ppqMemoDefinition = DownValues[$ppqMemo];
 ForgetProportionalPolynomialsQ[] := (
     ClearAll[$ppqMemo];
     DownValues[$ppqMemo] = $ppqMemoDefinition;
-    With[{def = $ppqMemoDefinition},
-        ParallelEvaluate[
-            ClearAll[$ppqMemo];
-            DownValues[$ppqMemo] = def
-        ]
-    ]
+    (* Guarded: with no kernel running, ParallelEvaluate would fire Parallel`'s
+       automatic pool launch (see stSetupKernelImpl). *)
+    If[Length[Kernels[]] > 0,
+        With[{def = $ppqMemoDefinition},
+            ParallelEvaluate[
+                ClearAll[$ppqMemo];
+                DownValues[$ppqMemo] = def
+            ]
+        ]]
 );
 
 (* ---- Lungo-specific PPQ utilities (OLD SubTropicaOLD versions) ---------- *)
@@ -18090,12 +18946,15 @@ $ppqMemoLRDefinition = DownValues[$ppqMemoLR];
 ForgetProportionalPolynomialsQLR[] := (
     ClearAll[$ppqMemoLR];
     DownValues[$ppqMemoLR] = $ppqMemoLRDefinition;
-    With[{def = $ppqMemoLRDefinition},
-        ParallelEvaluate[
-            ClearAll[$ppqMemoLR];
-            DownValues[$ppqMemoLR] = def
-        ]
-    ]
+    (* Guarded: with no kernel running, ParallelEvaluate would fire Parallel`'s
+       automatic pool launch (see stSetupKernelImpl). *)
+    If[Length[Kernels[]] > 0,
+        With[{def = $ppqMemoLRDefinition},
+            ParallelEvaluate[
+                ClearAll[$ppqMemoLR];
+                DownValues[$ppqMemoLR] = def
+            ]
+        ]]
 );
 
 (* Polynomials are assumed to be already expanded *)
@@ -18313,83 +19172,83 @@ STLinearCrawlWeight[term_, heuristic_:"LeafCountLinear"] := Which[
         LeafCount[#]^2 & /@ (term + dummy) // Total,
     heuristic == "LeafCountLinear",
         LeafCount[term](*LeafCount[#] & /@ (term + dummy) // Total*),
-
+    
     (*Random weight*)
     (* Useful for escaping local minima or testing *)
     heuristic == "Random",
         RandomReal[],
-
+    
     (*No weight / uniform*)
     (* All orders treated equally; picks first valid one *)
     heuristic == "None" || heuristic == "Uniform",
         1,
-
+    
     (*Depth-based*)
     (* Prefers shallower expression trees *)
     heuristic == "DepthLinear",
         Depth[#] & /@ (term + dummy) // Total,
     heuristic == "DepthRMS",
         Depth[#]^2 & /@ (term + dummy) // Total,
-
+    
     (*Variable count*)
     (* Prefers polynomials with fewer distinct variables *)
     heuristic == "VariableCountLinear",
         Length[Variables[#]] & /@ (term + dummy) // Total,
     heuristic == "VariableCountRMS",
         Length[Variables[#]]^2 & /@ (term + dummy) // Total,
-
+    
     (*Term/monomial count*)
     (* Prefers polynomials with fewer additive terms *)
     heuristic == "TermCountLinear",
         Length[MonomialList[#, Variables[#]]] & /@ (term + dummy) // Total,
     heuristic == "TermCountRMS",
         Length[MonomialList[#, Variables[#]]]^2 & /@ (term + dummy) // Total,
-
+    
     (*Max exponent*)
     (* Prefers lower maximum degree in any single variable *)
     heuristic == "MaxExponentLinear",
-        With[{vars = Variables[#]},
+        With[{vars = Variables[#]}, 
             If[vars === {}, 0, Max[Exponent[#, vars]]]
         ] & /@ (term + dummy) // Total,
     heuristic == "MaxExponentRMS",
-        With[{vars = Variables[#]},
+        With[{vars = Variables[#]}, 
             If[vars === {}, 0, Max[Exponent[#, vars]]^2]
         ] & /@ (term + dummy) // Total,
-
+    
     (*Total degree*)
     (* Prefers lower total polynomial degree *)
     heuristic == "TotalDegreeLinear",
-        With[{vars = Variables[#]},
+        With[{vars = Variables[#]}, 
             If[vars === {}, 0, Exponent[#, vars] // Total]
         ] & /@ (term + dummy) // Total,
     heuristic == "TotalDegreeRMS",
-        With[{vars = Variables[#]},
+        With[{vars = Variables[#]}, 
             If[vars === {}, 0, Exponent[#, vars] // Total]
         ]^2 & /@ (term + dummy) // Total,
-
+    
     (*Coefficient complexity*)
     (* Focuses on complexity of coefficients, ignoring variable structure *)
     heuristic == "CoefficientComplexity",
         Total[LeafCount /@ CoefficientList[#, Variables[#]]] & /@ (term + dummy) // Total,
-
+    
     (*Combined/Hybrid metrics*)
     (* Weighted combination: LeafCount + penalty for high degree *)
     heuristic == "LeafCountPlusDegree",
         With[{vars = Variables[#]},
             LeafCount[#] + 10 * If[vars === {}, 0, Max[Exponent[#, vars]]]
         ] & /@ (term + dummy) // Total,
-
+    
     (* LeafCount * TermCount - penalizes both size and number of terms *)
     heuristic == "LeafCountTimesTerms",
         (LeafCount[#] * Length[MonomialList[#, Variables[#]]]) & /@ (term + dummy) // Total,
-
+    
     (*Logarithmic variants*)
     (* Softer scaling for very large expressions *)
     heuristic == "LogLeafCount",
         Log[1 + LeafCount[#]] & /@ (term + dummy) // Total,
     heuristic == "LogByteCount",
         Log[1 + ByteCount[#]] & /@ (term + dummy) // Total,
-
+    
     (*Default fallback*)
     True,
         Message[STLinearCrawlWeight::unknown, heuristic];
@@ -18538,7 +19397,7 @@ STFasterFubini[
 
     , {vars, Subsets[variables, {size}]}];
     If[size >= 1,
-        Do[Do[Quiet[set[g][Sort[s]] =.], {s, Subsets[variables, {size - 1}]}], {g, groupMembers}]
+        Do[Do[Quiet[set[g][Sort[sIt]] =.], {sIt, Subsets[variables, {size - 1}]}], {g, groupMembers}]
     ];
     , {size, Length[variables]}];
 
@@ -18778,7 +19637,7 @@ STFasterFubini2[
 
         , {vars, Subsets[variables, {size}]}];
         If[size >= 1,
-            Do[Do[Quiet[set[g][Sort[s]] =.], {s, Subsets[variables, {size - 1}]}], {g, groupMembers}]
+            Do[Do[Quiet[set[g][Sort[sIt]] =.], {sIt, Subsets[variables, {size - 1}]}], {g, groupMembers}]
         ];
     , {size, Length[variables]}];
 
@@ -18929,19 +19788,19 @@ MaxTimeLimit,timeLimitStep,currentTimeLimit,newPartialIntegrand,pPrint
 	timeLimitStep=5;
 	MaxTimeLimit=30;
 	currentTimeLimit=timeLimit;
-
+	
 	Print["Current time limit is: "<>stFormatTime[currentTimeLimit]];
-
+	
 	tryIntegration[int_,var_]:=TimeConstrained[Assuming[STPositiveVariables,Integrate[int, {var,0,\[Infinity]},GenerateConditions->False]],currentTimeLimit,$Failed];
-
+	
 	remainingVars=xvars;
 	partialIntegrand=integrand;
-
+	
 	While[(currentTimeLimit<=MaxTimeLimit)&&Not[success],
 		Print["Trying time limit: "<>stFormatTime[currentTimeLimit]];
 		Print["Remaining variables: "<>ToString[remainingVars]];
 		Print["Current Integrand: "<>ToString[partialIntegrand,InputForm]];
-
+		
 		remainingVars=remainingVars//RandomSample;
 		If[Length[remainingVars]===1,currentTimeLimit=MaxTimeLimit];
 		Do[
@@ -18955,7 +19814,7 @@ MaxTimeLimit,timeLimitStep,currentTimeLimit,newPartialIntegrand,pPrint
 				Break[];
 			]
 			,
-			{nextVar,remainingVars}
+			{nextVar,remainingVars} 
 		];
 		success=Length[remainingVars]===0;
 		If[newPartialIntegrand===$Failed,currentTimeLimit+=timeLimitStep;];
@@ -18977,27 +19836,27 @@ sortingFunction
 	timeLimitStep=30;
 	MaxTimeLimit=600;
 	currentTimeLimit=timeLimit;
-
+	
 	Print["Integrating ", integrand, " over ", xvars];
 	remainingVars=xvars;
 	partialIntegrand=integrand;
 	sortingFunction[v_]:=ByteCount[v]+ \[Infinity] Count[v,(HypergeometricPFQ|Hypergeometric2F1|Hypergeometric1F1)[___],\[Infinity]];
-
+	
 	While[(currentTimeLimit<MaxTimeLimit)&&(Length[remainingVars]>0),
-
+	
 		If[Length[remainingVars]===1, currentTimeLimit=MaxTimeLimit];
 		Print["Current time limit is: "<>stFormatTime[currentTimeLimit]];
 		Print["Remaining variables: "<>ToString[remainingVars]];
 		Print["Current Integrand: "<>ToString[partialIntegrand,InputForm]];
 		Print[" "];
-
+		
 		newPartialIntegrand=Table[
 			{v,TimeConstrained[Assuming[STPositiveVariables,Integrate[ partialIntegrand , {v,0,\[Infinity]} , GenerateConditions->False ]],currentTimeLimit,"Failed"]}
 			,
 			{v,remainingVars}
 		];
 		newPartialIntegrand=DeleteCases[newPartialIntegrand,{_,"Failed"}];
-		If[newPartialIntegrand==={},
+		If[newPartialIntegrand==={}, 
 			currentTimeLimit=currentTimeLimit+timeLimitStep;
 			Print["No variable was integrated, increasing allowed time..."];
 			,
@@ -19008,7 +19867,7 @@ sortingFunction
 	];
 	success=Length[remainingVars]===0;
 	(*Print["done!", partialIntegrand, remainingVars];*)
-
+	
 	If[success, Print["Success!"]; partialIntegrand, Print["Failure!"]; $Failed ]
 ]
 
@@ -19097,8 +19956,22 @@ prefix
 (*	*)
 
 
+(* stReadResultsDirs[id, tail]
+   The paths integrands/<directory><tail> of the run directories of the problem ID id.
+   A run directory of id has the name id or id followed by "_" and a suffix (the number of
+   the expansion term, with a gauge or route tag before it).  The bare pattern
+   "integrands/" <> id <> "*" also matched the directories of every ID of which id is a
+   prefix: the default IDs SubTropicaID$798 and SubTropicaID$7986 of two sessions in one
+   working directory, where one run read the other's results into its sum and cleared the
+   other's directories (side finding 30).  tail is a file-name pattern such as "/*".  The
+   order of the paths is that of FileNames.  An empty id stands for every directory. *)
+stReadResultsDirs[id_String, tail_String : ""] :=
+  With[{all = FileNames["integrands/" <> id <> "*" <> tail]},
+   If[id === "", all,
+    Select[all, With[{nm = FileNameSplit[#][[2]]}, nm === id || StringStartsQ[nm, id <> "_"]] &]]];
+
 STClearDirectories[id_:""]:=Module[{NPfilenames},
-	NPfilenames=FileNames["integrands/"<>id<>"*"];
+	NPfilenames=stReadResultsDirs[id];
 	DeleteDirectory[#,DeleteContents->True]&/@NPfilenames
 ]
 
@@ -19138,6 +20011,7 @@ STfastEpsSeries[integrand_,xvars_,minOrder_,maxOrder_]:=Module[
 		(* Non-localised integrand: use the short-name polynomial trick so
 		   Series doesn't expand the (possibly large) base polynomials. *)
 		coefMonsPols=STtoCoeffMonPols[integrand,xvars];
+		If[coefMonsPols===$Failed,Return[$Failed]];
 		shortPolys=Table[localPolyName[i],{i,1,Length[coefMonsPols[[-1,1]]]}];
 		shortDefinitions=Table[localPolyName[i]->coefMonsPols[[-1,1,i]],
 			{i,1,Length[coefMonsPols[[-1,1]]]}];
@@ -19192,7 +20066,10 @@ fromSetToList,exps,pols}
 			If[polysAndPairsQ,
 					polysAndPairs=Table[
 						Table[
-							{pols,exps}=ct//(STtoCoeffMonPols[#,face[[2]]])&//Last;
+							{pols,exps}=With[{ctCMP=ct//(STtoCoeffMonPols[#,face[[2]]])&},
+								(* $Failed => no polynomial pairs for this counter-term
+								   (the pairs are an ordering hint, not a correctness input) *)
+								If[ctCMP===$Failed,{{},{}},Last[ctCMP]]];
 							exps=exps//Position[#,v_/;Count[{v},eps,\[Infinity]]>0 || v<0 ,1]&//Flatten;
 							{pols[[exps]],{}}
 							,{ct,face[[1]]}
@@ -19308,7 +20185,7 @@ dummy
 STListDirectoriesNP[id_:"NP"]:=Module[
 {NPfilenames,stringReplacerFunction,NPfilenamesEpsOrders},
 (* names of all face/order directories that contribute to this NP-id *)
-	NPfilenames=FileNames["integrands/"<>id<>"*"<>"/*"];
+	NPfilenames=stReadResultsDirs[id,"/*"];
 	Clear[stringReplacerFunction];
 	stringReplacerFunction[string_]:=
 		{
@@ -19317,7 +20194,7 @@ STListDirectoriesNP[id_:"NP"]:=Module[
 		(* eps-order *)
 		StringReplace[string, {___ ~~ "ord_" ~~ a___ ~~"_face"~~ ___ :> a}],
 		(* original string *)
-		string
+		string		
 		};
 	NPfilenamesEpsOrders=stringReplacerFunction /@ NPfilenames;
 	NPfilenamesEpsOrders//Return;
@@ -19328,7 +20205,7 @@ STListDirectoriesNP[id_:"NP"]:=Module[
 STListDirectoriesNP2[id_:"NP"]:=Module[
 {NPfilenames,stringReplacerFunction,NPfilenamesEpsOrders},
 (* names of all face/order directories that contribute to this NP-id *)
-	NPfilenames=FileNames["integrands/"<>id<>"*"<>"/*"];
+	NPfilenames=stReadResultsDirs[id,"/*"];
 	Clear[stringReplacerFunction];
 	stringReplacerFunction[string_]:=
 		{
@@ -19337,7 +20214,7 @@ STListDirectoriesNP2[id_:"NP"]:=Module[
 		(* eps-order *)
 		StringReplace[string, {___ ~~ "ord_" ~~ a___ ~~"_face"~~ ___ :> a}]//ToExpression,
 		(* original string *)
-		string
+		string		
 		};
 	NPfilenamesEpsOrders=stringReplacerFunction /@ NPfilenames;
 	NPfilenamesEpsOrders//Return;
@@ -19500,27 +20377,27 @@ STfindLinearlyReducibleOrdersHighestEpsOrder[id_:"NP", OptionsPattern[]] := Modu
   counter = 0, total,
   startTime
 },
-
+    
   NPfilenamesEpsOrders = STListDirectoriesNP[id];
   NPfilenamesUpToEps = NPfilenamesEpsOrders[[;; , 1]] // DeleteDuplicates;
   total = Length[NPfilenamesUpToEps];
-
+    
   Print["---------------------------------"];
-
+  
   startTime = AbsoluteTime[];
-
+    
   Monitor[
     Do[
       counter++;
-
+      
       fileEpsOrders = Cases[NPfilenamesEpsOrders, {fileUpToEps, a_, b_} :> {a, b}] // SortBy[#, -#[[1]] &] &;
       file = fileEpsOrders // SortBy[#, (StringCases[#, "ord_" ~~ x___ ~~ "_face" :> ToExpression[x]]) &] & // Last;
       file = file[[2]];
       file // Print["Working on max eps-order : ", #] &;
-
+      
       polysAndPairs = Get[file <> "/polys.m"];
       xvars = Get[file <> "/vars.m"][[1]];
-
+      
       If[xvars === {} || polysAndPairs === {} ||
          stAllCounterTermsZeroQ[fileEpsOrders[[;; , 2]]],  (* issue #52 round 6 *)
         Print["--- No integration required!"];
@@ -19581,9 +20458,9 @@ STfindLinearlyReducibleOrdersHighestEpsOrder[id_:"NP", OptionsPattern[]] := Modu
         ,
         {file2, fileEpsOrders[[;; , 2]]}
       ];
-
+      
     , {fileUpToEps, NPfilenamesUpToEps}],
-
+    
     Row[{
       If[SameQ[counter, eeBound],
       "Currently looking for coconuts " <> FromCharacterCode[16^^1F965]<>FromCharacterCode[16^^1F965] <> " :",
@@ -19672,6 +20549,7 @@ face.";
 STIntegrate::intorderfaceskip = "[IntegrationOrder] the order `1` pinned for \
 face `2` is not a permutation of that face's integration variables `3`; falling \
 back to the per-face auto-search for this face (decision (ii)).";
+$stPinnedOrderVerifications = 0;
 STIntegrate::intorderverifyoff = "[IntegrationOrder] \"IntegrationOrderVerify\" \
 -> False: setting the pinned order for face `1` WITHOUT verifying it is \
 linearly reducible.  The order is taken on trust; an unreducible order can \
@@ -19685,8 +20563,12 @@ order on trust; \"Strict\" aborts the face (it requires a successful \
 verification).";
 STIntegrate::badintorderverify = "Invalid \"IntegrationOrderVerify\" -> `1` in \
 `2`: must be Automatic, True, False, or \"Strict\".";
+(* "Certified" is internal (v2): the undamped route pins an order whose certificate it
+   has computed for every term, so the pinned-face block sets the order without the verify
+   call of this option and without the message of the unverified pin.  The value is
+   accepted only inside the route's own call ($stUndampedHandOver). *)
 stValidateIntegrationOrderVerify[value_, caller_String] :=
-    If[MemberQ[{Automatic, True, False, "Strict"}, value],
+    If[MemberQ[{Automatic, True, False, "Strict"}, value] || (value === "Certified" && TrueQ[$stUndampedHandOver]),
         value,
         Message[STIntegrate::badintorderverify, InputForm[value], caller];
         Abort[]];
@@ -20011,10 +20893,10 @@ stCarryConicPredicate[group_List, fv_List, order_List, delta_] := Module[
             entry = table[{1, Sort[S]}];
             If[! ListQ[entry], Throw[$Failed["conicunavailable"]]];
             Do[
-                If[Exponent[p, v] === 2 &&
-                   Intersection[Variables[p], pend] =!= {},
+                If[Exponent[pIt, v] === 2 &&
+                   Intersection[Variables[pIt], pend] =!= {},
                     odd = Times @@ Cases[
-                        FactorList[Discriminant[p, v]],
+                        FactorList[Discriminant[pIt, v]],
                         {fb_, fe_?OddQ} /; ! NumericQ[fb] :> fb];
                     If[Intersection[Variables[odd], fv] =!= {},
                         k = Cancel[odd/delta];
@@ -20024,9 +20906,9 @@ stCarryConicPredicate[group_List, fv_List, order_List, delta_] := Module[
                                the held payload keeps dead loop and
                                Module symbols instead of values *)
                             With[{conicDetail = <|"Pivot" -> v,
-                                    "Letter" -> p, "OddDisc" -> odd|>},
+                                    "Letter" -> pIt, "OddDisc" -> odd|>},
                                 Throw[$Failed["conic", conicDetail]]]]]],
-                {p, entry}];
+                {pIt, entry}];
             S = Append[S, v],
             {v, order}];
         True]];
@@ -20071,14 +20953,14 @@ stCarryConicRadicand[group_List, fv_List, order_List] := Module[
             entry = table[{1, Sort[S]}];
             If[! ListQ[entry], Throw[$Failed["conicunavailable"]]];
             Do[
-                If[Exponent[p, v] === 2 &&
-                   Intersection[Variables[p], pend] =!= {},
+                If[Exponent[pIt, v] === 2 &&
+                   Intersection[Variables[pIt], pend] =!= {},
                     odd = Times @@ Cases[
-                        FactorList[Discriminant[p, v]],
+                        FactorList[Discriminant[pIt, v]],
                         {fb_, fe_?OddQ} /; ! NumericQ[fb] :> fb];
                     If[Intersection[Variables[odd], fv] =!= {},
                         AppendTo[rads, Expand[odd]]]],
-                {p, entry}];
+                {pIt, entry}];
             S = Append[S, v],
             {v, order}];
         "ok"];
@@ -20237,8 +21119,8 @@ stCarryExecuteTerm[group_List, fv_List, profile_Association,
        group polynomials AND the boundary monomials, plus the
        substitution denominator (it enters every twisted exponent) *)
     xfNums = Table[
-        Numerator[Together[(p /. subData["Rule"]) /. epData["Remap"]]],
-        {p, Join[group, fv]}];
+        Numerator[Together[(pIt /. subData["Rule"]) /. epData["Remap"]]],
+        {pIt, Join[group, fv]}];
     AppendTo[xfNums, Numerator[Together[
         Denominator[Together[xd /. subData["Rule"]]] /. epData["Remap"]]]];
     xfg = DeleteCases[
@@ -20541,12 +21423,12 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
     NPfilenamesEpsOrders = STListDirectoriesNP[id];
     NPfilenamesUpToEps = NPfilenamesEpsOrders[[;; , 1]] // DeleteDuplicates;
     total = Length[NPfilenamesUpToEps];
-
+    
     scanInterval = OptionValue["ScanScoreInterval"];
     startFace = scanInterval[[1]];
     endFace = scanInterval[[2]];
     skipExisting = OptionValue["SkipExistingOrders"];
-
+    
     (* Determine which faces to scan based on mode *)
     facesToScan = If[OptionValue["ScanGauges"] && total > 0,
         NPfilenamesUpToEps[[Range[
@@ -20555,18 +21437,18 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
         ]]],
         NPfilenamesUpToEps
     ];
-
+    
     Print["---------------------------------"];
     If[OptionValue["ScanGauges"],
-        Print["Scanning faces " <> ToString[startFace] <> " to " <>
+        Print["Scanning faces " <> ToString[startFace] <> " to " <> 
               ToString[Min[endFace, total]] <> " (of " <> ToString[total] <> " total)"];
     ];
     If[skipExisting,
         Print["Skip existing orders enabled: will skip faces with existing bestOrder.m files"];
     ];
-
+    
     startTime = AbsoluteTime[];
-
+    
     stUpdateUIComms[uiComms, "FaceTotal", Length[facesToScan]];
     Monitor[
         Do[
@@ -20579,7 +21461,7 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
             file = fileEpsOrders //
                 SortBy[#, (StringCases[#, "ord_" ~~ x___ ~~ "_face" :> ToExpression[x]]) &] & // Last;
             file = file[[2]];
-
+            
             (* Optimization 2: skip if bestOrder.m already exists for all eps-orders of this face.
                Exception: when FindRoots is True, we must still run the integrand rewriting
                pass if rootBackSub.m doesn't exist yet (the gauge scoring step writes
@@ -20608,7 +21490,7 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
                     Continue[];
                 ];
             ];
-
+            
             file // Print["Working on max eps-order : ", #] &;
 
             polysAndPairs = Get[file <> "/polys.m"];
@@ -20656,10 +21538,13 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
                      verify_order is O(n), does NOT wedge; FindRoots is threaded
                      so a deg-2-needing pin verifies at the right cap (allow_al). *)
                   lrStr = Which[
+                    verifyMode === "Certified",
+                      "certified by the undamped route",
                     verifyMode === False,
                       Message[STIntegrate::intorderverifyoff, faceTag[[2]]];
                       "unverified",
                     True,  (* Automatic | True | "Strict" *)
+                      $stPinnedOrderVerifications++;   (* v2: counted for the tests of the undamped route, which must not come here *)
                       verdict = STFindLROrdersHF[
                           Join[#, xvars] & /@ (polysAndPairs[[;; , 1]]),
                           xvars,
@@ -20990,7 +21875,7 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
                 Quiet @ DeleteFile[FileNameJoin[{file, "carryProfile.m"}]]];
 
         , {fileUpToEps, facesToScan}],
-
+        
         Row[{
             If[SameQ[counter, eeBound],
                 "Currently looking for coconuts " <> FromCharacterCode[16^^1F965]<>FromCharacterCode[16^^1F965] <> " :",
@@ -21000,7 +21885,7 @@ STfindLinearlyReducibleOrdersHighestEpsOrder2[id_:"NP", opts:OptionsPattern[]] :
             " face integrands | Current: ", fileUpToEps
         }]
     ];
-
+    
     If[OptionValue["ScanGauges"], Return[totalScore]];
 ]
 eeBound=10;
@@ -21030,20 +21915,20 @@ STfindLinearlyReducibleOrdersBruteForce[id_:"NP", OptionsPattern[]] := Module[
   counter = 0, total,
   startTime
 },
-
-  NPfilenames = FileNames["integrands/" <> id <> "*" <> "/*"];
+    
+  NPfilenames = stReadResultsDirs[id, "/*"];
   total = Length[NPfilenames];
-
+  
   Print["---------------------------------"];
-
+  
   startTime = AbsoluteTime[];
-
+    
   Monitor[
     Do[
       counter++;
-
+      
       polysAndPairs = Get[file <> "/polys.m"];
-
+      
       If[polysAndPairs === {} || stAllCounterTermsZeroQ[{file}],  (* issue #52 round 6 *)
         Put["no_integration_required", file <> "/orders.m"];
         Put["no_integration_required", file <> "/bestOrder.m"];
@@ -21122,7 +22007,7 @@ STfindLinearlyReducibleOrdersBruteForce[id_:"NP", OptionsPattern[]] := Module[
       ]
 
     , {file, NPfilenames}],
-
+    
     Row[{
       If[SameQ[counter, eeBound],
       "Currently looking for coconuts " <> FromCharacterCode[16^^1F965]<>FromCharacterCode[16^^1F965] <> " :",
@@ -21232,6 +22117,7 @@ $KernelSetupQ = False;
 $STActiveKernelCount = 0;          (*  track running kernel count for reuse check *)
 $STTropicalDataCache = <||>;       (*  in-memory cache for polymake tropical fan results *)
 $PolymakeConcurrencyFraction = 0.5; (*  default fraction of CPU cores for concurrent polymake jobs *)
+$STPolymakeProcess = None;          (*  handle to the currently running polymake batch bash process, for abort cleanup *)
 
 (* $STFindRootsParallelSafe: when True (default as of v1.0.402),
    subkernels run "FindRoots"->True integrations with Block-scoped
@@ -21281,7 +22167,10 @@ $STCompletedJobsLog = FileNameJoin[{$TemporaryDirectory, "STJobTracking", "compl
 STResetKernelCaches[] := (
     Quiet[
         If[ValueQ[HyperIntica`$LinearFactorsCache],          HyperIntica`$LinearFactorsCache = <||>];
-        If[ValueQ[$NoAlgebraicRootsContributions],           $NoAlgebraicRootsContributions = <||>];
+        (* side finding 18: $NoAlgebraicRootsContributions is a flag, not a cache.  It was
+           reset here to <||>, which reads as "not True", so a call after a reset failed on
+           a nonlinear factor where the first call of a session set the contribution to
+           zero.  The evaluators now set the flag themselves on every call. *)
         If[ValueQ[HyperIntica`$HyperAlgebraicLetterTable],   HyperIntica`$HyperAlgebraicLetterTable = <||>];
         If[ValueQ[HyperIntica`$HyperAlgebraicLetterCounter], HyperIntica`$HyperAlgebraicLetterCounter = 0];
         $STDispatchHFCount = 0; $STDispatchHICount = 0;
@@ -21313,7 +22202,6 @@ STResetKernelCaches[] := (
     If[Length[Kernels[]] > 0,
         Quiet @ ParallelEvaluate[
             If[ValueQ[HyperIntica`$LinearFactorsCache],          HyperIntica`$LinearFactorsCache = <||>];
-            If[ValueQ[$NoAlgebraicRootsContributions],           $NoAlgebraicRootsContributions = <||>];
             If[ValueQ[HyperIntica`$HyperAlgebraicLetterTable],   HyperIntica`$HyperAlgebraicLetterTable = <||>];
             If[ValueQ[HyperIntica`$HyperAlgebraicLetterCounter], HyperIntica`$HyperAlgebraicLetterCounter = 0];
             (* Mirror the master-side dispatch counter resets so
@@ -21347,10 +22235,10 @@ $STEagerKernelPool = True;
    and clears caches on every reuse so warm-path semantics match a fresh
    launch.  The job-tracking directory is always recreated.
 
-   nkernels <= 1 means fully serial mode: all subkernels are closed and
-   everything runs on the main kernel.  ParallelTable/ParallelMap/etc.
-   automatically fall back to their serial equivalents when no subkernels
-   are alive.
+   nkernels <= 1 means fully serial mode: all subkernels are closed,
+   Parallel`'s automatic pool launch is disarmed, and everything runs on
+   the main kernel.  ParallelTable/ParallelMap/etc. then fall back to their
+   serial equivalents.
 
    The public `STSetupKernel` is a thin wrapper that synchronizes with
    any pending eager-pool task before delegating to `stSetupKernelImpl`.
@@ -21423,6 +22311,17 @@ stSetupKernelImpl[nkernels_Integer] := Block[{$ProgressReporting = False},
     (* Serial mode: close any subkernels, skip all distribution *)
     If[effectiveNKernels <= 1,
         If[Length[Kernels[]] > 0, CloseKernels[]];
+        (* With the default "AutoLaunch" -> Automatic setting, loading Parallel`
+           (which loading this package does) arms an automatic launch of the
+           default pool, $ProcessorCount subkernels, on the first ParallelEvaluate /
+           ParallelMap / ParallelTable / WaitAll ... with no kernel running.  In a
+           wolframscript session no pool was ever launched, so the trigger is still
+           armed and the integration's unguarded parallel calls would start 14
+           subkernels despite "KernelsAvailable" -> 1.  Disarm it (LaunchKernels
+           disarms it the same way); a later STSetupKernel[n > 1] launches its pool
+           explicitly.  The symbol is looked up by name: it is Parallel` internal. *)
+        If[Names["Parallel`Protected`clearAutolaunch"] =!= {},
+            Quiet[Symbol["Parallel`Protected`clearAutolaunch"][]]];
         $STActiveKernelCount = 0;
         $STRequestedKernelCount = effectiveNKernels;
 
@@ -21559,8 +22458,10 @@ stSetupKernelImpl[nkernels_Integer] := Block[{$ProgressReporting = False},
            wasted DistributeDefinitions overhead per call (per
            profile_v1.1.6.3 round-2 + adversarial review). *)
         DistributeDefinitions[$STJobTrackingDir, $STCompletedJobsLog];
-        DistributeDefinitions[STLaunchHyperInticaAllKernelIntegrator];
-        DistributeDefinitions[STLaunchHyperInticaAll];
+        (* STLaunchHyperInticaAll and STLaunchHyperInticaAllKernelIntegrator are not
+           distributed: the Get above defined them on the subkernel.  DistributeDefinitions
+           also sends everything that a definition refers to, here the whole package (38 MB),
+           which took about a minute per pool.  (Side finding 58, 2026-12-30.) *)
 
     ,
         (* Kernels already live with correct count; skip the expensive restart.
@@ -21636,7 +22537,9 @@ stBuildHyperSnapshot[] := <|
        value previously depended on DistributeDefinitions timing (cold vs
        warm kernel pool, All vs LevelParallelism strategy), which is why
        the failure was environment-dependent. *)
-    "STCheckDivergencesManaged"       -> TrueQ[$stCheckDivergencesManaged]
+    "STCheckDivergencesManaged"       -> TrueQ[$stCheckDivergencesManaged],
+    (* v2: the dropped-factor record of HyperIntica terms (see $stRecordDroppedFactors) *)
+    "STRecordDroppedFactors"          -> TrueQ[$stRecordDroppedFactors]
 |>;
 
 
@@ -21662,7 +22565,8 @@ Options[STLaunchHyperInticaAllKernelIntegrator] = {
 STLaunchHyperInticaAllKernelIntegrator[{faceDirectory_, ctId_, ctIntegrand_, LRorder_}, OptionsPattern[]] := Module[
 {result, localLetterTable = <||>, successQ, rules, showIntegrands, startTime, endTime,
  duration, jobFile, jobInfo, logFile, memThreshold, integrator,
- jobIndex, jobStride, letterBase, runIntegrator, hyperSnap, snapVal},
+ jobIndex, jobStride, letterBase, runIntegrator, hyperSnap, snapVal,
+ droppedFactors = Missing["NotReported"], recordHI},
     showIntegrands = OptionValue["ShowIntegrands"];
     memThreshold   = OptionValue["ClearCachesMemoryThreshold"];
     jobIndex       = OptionValue["JobIndex"];
@@ -21716,14 +22620,14 @@ STLaunchHyperInticaAllKernelIntegrator[{faceDirectory_, ctId_, ctIntegrand_, LRo
        but LinearFactors never touches them. *)
     runIntegrator[] := (
         If[LRorder==="no_integration_required",
-            If[rules===False,result =ctIntegrand,result=ctIntegrand/.rules],
-            If[rules===False,
-                result=integrator[ctIntegrand,LRorder]
-                ,
-                (*result=HyperInt[ctIntegrand/. Dispatch[rules],LRorder]*)
-                result=integrator[Evaluate[ctIntegrand/. rules],LRorder]
-            ];
-        ];
+    		If[rules===False,result =ctIntegrand,result=ctIntegrand/.rules],
+    		If[rules===False,
+    			result=integrator[ctIntegrand,LRorder]
+    			,
+    			(*result=HyperInt[ctIntegrand/. Dispatch[rules],LRorder]*)
+    			result=integrator[Evaluate[ctIntegrand/. rules],LRorder]
+    		];
+    	];
     );
 
     (* Block-scope every HyperIntica flag the caller captured plus the
@@ -21770,10 +22674,31 @@ STLaunchHyperInticaAllKernelIntegrator[{faceDirectory_, ctId_, ctIntegrand_, LRo
            HyperIntica flags instead of hard-arming as a standalone call. *)
         $stCheckDivergencesManaged =
             snapVal["STCheckDivergencesManaged",
-                    $stCheckDivergencesManaged]
+                    $stCheckDivergencesManaged],
+        (* v2: record the nonlinear factors that the integrator skips in
+           this term (see $stHFDroppedFactors).  HyperFLINT reports them per
+           request.  For HyperIntica the record needs empty memoization
+           caches at the start of the term and is taken only when
+           $stRecordDroppedFactors is on.  The other integrators report
+           nothing. *)
+        $stHFDroppedFactors = 0
     },
+        recordHI = TrueQ[snapVal["STRecordDroppedFactors", $stRecordDroppedFactors]] &&
+            ! MemberQ[{"HyperInt", "HyperFLINT", "HyperFORM"}, OptionValue["Integrator"]] &&
+            LRorder =!= "no_integration_required";
+        If[recordHI, ForgetAllMemo[]];
         runIntegrator[];
         localLetterTable = HyperIntica`$HyperAlgebraicLetterTable;
+        droppedFactors = Which[
+            LRorder === "no_integration_required", 0,
+            OptionValue["Integrator"] === "HyperFLINT", $stHFDroppedFactors,
+            recordHI, Length[HyperIntica`$NonlinearFactorsCache],
+            True, Missing["NotReported"]];
+        (* v2: a partial fraction that HyperIntica set to zero for a nonlinear denominator
+           (its cache entry has "Site" -> "PartialFractions") is a failed term on the undamped
+           route, as the same event is an error in HyperFLINT (plan, "Dropped factors") *)
+        If[recordHI && AnyTrue[Values[HyperIntica`$NonlinearFactorsCache], Lookup[#, "Site", None] === "PartialFractions" &],
+            result = $Failed];
     ];
 
     (* successQ is `True` unless the integrator explicitly returned a
@@ -21816,7 +22741,7 @@ STLaunchHyperInticaAllKernelIntegrator[{faceDirectory_, ctId_, ctIntegrand_, LRo
        a bare $Failed sentinel (no letter table to carry); the aggregator
        detects both cases. *)
     Put[If[successQ,
-           <|"result" -> result, "letterTable" -> localLetterTable|>,
+           <|"result" -> result, "letterTable" -> localLetterTable, "droppedFactors" -> droppedFactors|>,
            $Failed],
         faceDirectory <> "/partial_results/result_ct_" <> ToString[ctId] <> ".m"];
 
@@ -21921,8 +22846,19 @@ successQ, failed = {}, uiComms},
        subkernels never collide on the main kernel. When FindRoots is off,
        the Stride is irrelevant (LinearFactors never increments the counter),
        but passing a valid index is still cheap. *)
-    Module[{jobStride = $STFindRootsJobStride, indexedData},
-        indexedData = MapIndexed[{#1, First[#2] - 1} &, integrandsData];
+    Module[{jobStride = $STFindRootsJobStride, indexedData, jobOffset},
+        (* v2: a face whose result is reused keeps the Wm[i]/Wp[i] indices of the launcher
+           call that integrated it.  The jobs of this call start above the largest index on
+           disk under the problem ID (and above the table of this kernel), so that a face
+           integrated now cannot receive the index range of a reused face.  Until
+           2026-12-20 the index restarted at 0 in every call: after a resume of a partly
+           integrated checkpoint two faces held different roots under one index, and the
+           assembly substituted the wrong root without a message (stage-4 referee, finding
+           1; the damped route had the same defect whenever results were reused with
+           "FindRoots" on).  A call that reuses nothing has the offset 0, so the indices of
+           an uninterrupted run are what they were. *)
+        jobOffset = stLetterJobOffset[id, faceFilesToIntegrate[[All, 3]], jobStride];
+        indexedData = MapIndexed[{#1, First[#2] - 1 + jobOffset} &, integrandsData];
         (* Capture main-kernel HyperIntica state once and inline its value
            into the ParallelMap closure via With, so each subkernel rebinds
            its flags to these values before calling the integrator.  Using
@@ -21938,7 +22874,8 @@ successQ, failed = {}, uiComms},
                 integrat  = OptionValue["Integrator"],
                 stride    = jobStride
             },
-            ctIdsOutcomes = ParallelMap[
+            (* nopar: serial mode, sequential evaluation as intended *)
+            ctIdsOutcomes = Quiet[ParallelMap[
                 STLaunchHyperInticaAllKernelIntegrator[#[[1]],
                     "NumericsQ" -> numericsQ,
                     "ShowIntegrands" -> showInt,
@@ -21951,7 +22888,7 @@ successQ, failed = {}, uiComms},
                 ] &,
                 indexedData,
                 Method -> "FinestGrained"
-            ];
+            ], ParallelMap::nopar];
         ];
     ];
 
@@ -21986,6 +22923,14 @@ successQ, failed = {}, uiComms},
           ctLetterTable = Join @@ Map[
               If[Head[#] === Association && KeyExistsQ[#, "letterTable"],
                  #["letterTable"], <||>] &, rawCt];
+          (* v2: one index with two different roots, among the terms of this face or
+             against the table of this kernel, is a failed face *)
+          With[{clash = stLetterClash[Append[
+                  If[Head[#] === Association && KeyExistsQ[#, "letterTable"], #["letterTable"], <||>] & /@ rawCt,
+                  HyperIntica`$HyperAlgebraicLetterTable]]},
+            If[clash =!= {},
+              Message[STIntegrate::lettercollision, Short[clash, 3], faceFile];
+              ctResults = ConstantArray[$Failed, Length[ctResults]]; ctLetterTable = <||>]];
           If[Length[ctLetterTable] > 0,
               HyperIntica`$HyperAlgebraicLetterTable = Join[
                   HyperIntica`$HyperAlgebraicLetterTable, ctLetterTable];
@@ -21997,6 +22942,13 @@ successQ, failed = {}, uiComms},
           Put[If[failedQ, $Failed,
                   ctResults //. ZeroInfPeriod :> ZeroInfPeriodAsMpl //. mzv -> zeta],
               faceFile <> "/result.m"];
+          (* v2: the number of nonlinear factors skipped in the integration
+             of this face, summed over its terms; Missing when a term has no
+             record (see the kernel integrator). *)
+          Put[With[{nd = If[Head[#] === Association, Lookup[#, "droppedFactors", Missing["NotReported"]],
+                         Missing["NotReported"]] & /@ rawCt},
+                  If[AllTrue[nd, IntegerQ], Total[nd], Missing["NotReported"]]],
+              faceFile <> "/droppedFactors.m"];
           Put[!failedQ, faceFile <> "/successQ.m"]
         ]
         , {faceFile, faceFilesToIntegrate[[;; , 3]]}
@@ -22072,7 +23024,7 @@ successQ, failed = {}},
             "ShowIntegrands" -> OptionValue["ShowIntegrands"],
             "Integrator" -> OptionValue["Integrator"]  (* R21 dispatch fix *)
         ];
-        If[Not[successQ],
+        If[Not[successQ], 
             failed = Join[failed, {file}]
         ];
         PrintTemporary[" ... " <> " done! Success? " <> ToString[successQ]];
@@ -22091,7 +23043,7 @@ Options[STLaunchHyperInticaFace] = {
 
 STLaunchHyperInticaFace[faceDirectory_, OptionsPattern[]] := Module[
 {integrands, orders, vars, currentOrder,
-successQ = False, counter = 0,
+successQ = False, counter = 0, 
 hyperInticaIntegrator, tableFunction, timeout = STMaxTimePerOrder,
 showIntegrands,
 result},
@@ -22180,7 +23132,7 @@ result},
     ];
     integrands = Get[faceDirectory <> "/counter_terms_integrands.m"];
     vars = Get[faceDirectory <> "/vars.m"];
-
+    
     If[orders === "no_integration_required",
         successQ = True;
         result = integrands;
@@ -22195,15 +23147,16 @@ result},
            travelers through this branch). *)
         Put[result //. ZeroInfPeriod :> ZeroInfPeriodAsMpl //. mzv -> zeta,
             faceDirectory <> "/result.m"];
+        Put[0, faceDirectory <> "/droppedFactors.m"];   (* v2: nothing was integrated *)
         Put[True, faceDirectory <> "/successQ.m"];
         Return[successQ];
     ];
-
+    
     (* Distribute showIntegrands for parallel execution *)
     If[Not[OptionValue["LevelParallelism"] === "None"],
         DistributeDefinitions[showIntegrands]
     ];
-
+    
     (* P2S2 Stage-2 executor: per-term order overrides for faces whose
        carried terms were transformed by the Euler substitution (same
        contract as the All-strategy launcher; see carryTermData.m). *)
@@ -22236,9 +23189,12 @@ result},
                 Lookup[ctCarryOrds, ii, currentOrder]},
                 {ii, Length[integrands]}]}
         ];
-
+        
         successQ = Count[result, $Aborted, 1] === 0;
-        If[successQ,
+        (* v2: this launcher keeps no dropped-factor record; do not leave
+           the record of an earlier run beside the new result *)
+        Put[Missing["NotReported"], faceDirectory <> "/droppedFactors.m"];
+        If[successQ, 
             Put[currentOrder, faceDirectory <> "/successfulOrder.m"];
             Put[result //. ZeroInfPeriod :> ZeroInfPeriodAsMpl //. mzv -> zeta, faceDirectory <> "/result.m"];
             Put[True, faceDirectory <> "/successQ.m"],
@@ -22299,20 +23255,20 @@ STKernelIntegrator[PID_, showIntegrands_:False] := Module[
         Table[Association @@ {"integrand" -> {term}, "leftvars" -> leftoverxvars, "faceId" -> faceId, "LRid" -> LRid}, {term, newpartial}]
     ];
     {oldPartial, leftoverxvars, faceId, LRid} = PID // Values;
-
+    
     failureTest[result_] := Count[result, $Failed, \[Infinity]] > 0;
-
+    
     (* Update shared monitoring variables *)
     If[showIntegrands,
         $STCurrentIntegrand = oldPartial;
         $STCurrentOrder = leftoverxvars;
         $STCurrentFace = faceId;
     ];
-
+    
     newpartial = IntegrationStep[oldPartial, leftoverxvars[[1]]];
-
+    
     nterms = newpartial // Length;
-
+    
     (* Catch errors *)
     failedQ = newpartial // failureTest; (* We failed *)
     Print["failedQ: ", failedQ];
@@ -22323,7 +23279,7 @@ STKernelIntegrator[PID_, showIntegrands_:False] := Module[
         (* The variable has been integrated with success *)
         leftoverxvars = Drop[leftoverxvars, 1];
     ];
-
+    
     (* Exit conditions *)
     tooManyTermsQ = nterms > $STMaxTermsPerKernel;
     doneQ = Length[leftoverxvars] === 0 && Not[failedQ];
@@ -22334,20 +23290,20 @@ STKernelIntegrator[PID_, showIntegrands_:False] := Module[
         Return[{"PartiallyIntegrated", newpartial // formatPartial}]
     ];
     oldPartial = newpartial;
-
+    
     (* Loop the same steps until no more variables left *)
     While[Not[failedQ] && Not[doneQ],
-
+        
         (* Update shared monitoring variables *)
         If[showIntegrands,
             $STCurrentIntegrand = oldPartial;
             $STCurrentOrder = leftoverxvars;
             $STCurrentFace = faceId;
         ];
-
+        
         newpartial = IntegrationStep[oldPartial, leftoverxvars[[1]]];
         nterms = newpartial // Length;
-
+        
         (* Catch errors *)
         failedQ = newpartial // failureTest; (* Have we failed? *)
         abortQ = $STAbortControl[faceId] > LRid; (* Someone else working on the same face failed *)
@@ -22358,7 +23314,7 @@ STKernelIntegrator[PID_, showIntegrands_:False] := Module[
             (* The variable has been integrated with success *)
             leftoverxvars = Drop[leftoverxvars, 1];
         ];
-
+        
         (* Exit conditions *)
         tooManyTermsQ = nterms > $STMaxTermsPerKernel;
         doneQ = Length[leftoverxvars] === 0 && Not[failedQ];
@@ -22447,9 +23403,9 @@ STLaunchHyperInticaPartialIntegrands[id_:"NP", OptionsPattern[]] := Module[
     ];
     epsMax = NPfilenamesIdEpsOrders[[;; , 2]] // Max;
     epsMin = NPfilenamesIdEpsOrders[[;; , 2]] // Min;
-
+    
     Print["Processing: " <> ToString[NPfilenamesIdEpsOrders // Length] <> " face integrands!"];
-
+    
     Do[
         NPfilenamesAtThisOrd = Cases[NPfilenamesIdEpsOrders, {_, epsord, _}];
         successQ = STLaunchHyperInticaPartialIntegrandsEpsOrder[NPfilenamesAtThisOrd,
@@ -22472,14 +23428,14 @@ STLaunchHyperInticaPartialIntegrands[id_:"NP", OptionsPattern[]] := Module[
             Return[(STLaunchHyperInticaPartialIntegrands // ToString) <> " : ", $Failed]
         ]
     , {epsord, epsMax, epsMin, -1}];
-
+    
     Return[successQ]
 ]
 
 
 Clear[STLaunchHyperInticaPartialIntegrandsEpsOrder];
 Options[STLaunchHyperInticaPartialIntegrandsEpsOrder] = {
-    "ShowIntegrands" -> False
+    "ShowIntegrands" -> False  
 };
 
 STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]] := Module[
@@ -22495,18 +23451,18 @@ STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]]
     showIntegrands,
     successQ, winningOrder
 },
-
+    
     showIntegrands = OptionValue["ShowIntegrands"];
-
+    
     faceIds = Table[i, {i, faceDirectories}];
     Print["Computing in parallel the directories:"];
     Print[faceDirectories];
-
+    
     $STAbortControl = Association @@ Table[face -> 1, {face, faceDirectories[[;; , 1]]}];
-
+    
     (* Distribute showIntegrands to kernels *)
     DistributeDefinitions[showIntegrands];
-
+    
     (* Database containing per-face: LR-orders, initial CT-integrands, LR-order currently being attempted *)
     (* 2026-04-30: orders.m is only written for no_integration_required cases; normal LR finders only write bestOrder.m. The previous Get["orders.m"] returned $Failed on most faces, leaving an unevaluated Join expression that happened to pass the [[1]] access by accident. Use FileExistsQ to fall back cleanly to {bestOrder} when orders.m is absent. *)
     faceData = Association @@ Table[
@@ -22525,7 +23481,7 @@ STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]]
             "Results" -> {}
         |>
     , {face, faceDirectories}];
-
+    
     STGenerateIntegrandData[face_] := Module[{CurrentOrderId, Orders, InitialIntegrands},
         {CurrentOrderId, Orders, InitialIntegrands} = faceData[[face]] /@ {"CurrentOrderId", "Orders", "InitialIntegrands"};
         Table[
@@ -22537,10 +23493,10 @@ STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]]
             |>
         , {int, InitialIntegrands}]
     ];
-
+    
     (* Integrands yet to be done *)
     integrandsData = Join @@ (STGenerateIntegrandData /@ Keys[faceData]);
-
+    
     (* Handle report from Kernel *)
     processReport[report_] := Module[
     {outcome, faceId, newids},
@@ -22584,26 +23540,26 @@ STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]]
                 faceData[faceId]["Results"] = Join[faceData[faceId]["Results"], report[[2, ;; , 1]]];
         ]
     ];
-
+    
     (* Main Loop *)
     ids = Table[
         ParallelSubmit[{int, showIntegrands}, STKernelIntegrator[int, showIntegrands]]
     , {int, integrandsData}];
-
+    
     safeCount = 1;
     While[
-        (safeCount++) < \[Infinity] &&
+        (safeCount++) < \[Infinity] && 
         (* Fully-qualify the Parallel`Developer` job-queue symbols: referenced
            bare inside the SubTropica` package they were created in SubTropica`
            and shadowed Parallel`Developer`$QueueLength/ProcessState/running
            (::shdw warnings once the parallel subsystem loads). *)
         (Parallel`Developer`$QueueLength > 0 (* jobs still in queue *) || MemberQ[Head /@ Parallel`Developer`ProcessState /@ ids, Parallel`Developer`running](* job running? *)) &&
         Length[ids] > 0,
-
+        
         {kernelReport, id, ids} = WaitNext[ids];
         processReport[kernelReport];
     ];
-
+    
     Print["All Done!"];
     successQ = And @@ Table[Not[face["NoOrderWorksQ"]], {face, faceData}];
     Table[
@@ -22614,9 +23570,11 @@ STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]]
                 face[[3]] <> "/result.m"
             ];
             Put[winningOrder, face[[3]] <> "/winningOrder.m"];
+            Put[Missing["NotReported"], face[[3]] <> "/droppedFactors.m"];   (* v2: no record on this launcher *)
             Put[True, face[[3]] <> "/successQ.m"];
         ,
             Put["NotFound", face[[3]] <> "/result.m"];
+            Put[Missing["NotReported"], face[[3]] <> "/droppedFactors.m"];
             Put[False, face[[3]] <> "/successQ.m"];
         ]
     , {face, faceDirectories}];
@@ -22629,6 +23587,7 @@ STLaunchHyperInticaPartialIntegrandsEpsOrder[faceDirectories_, OptionsPattern[]]
 
 
 Clear[STReadResults];
+STReadResults::undamped = "The run `1` took the undamped subtraction, whose term directories are under the problem ID `2`: reading those.";
 Options[STReadResults]={"NumericsQ"->False};
 STReadResults[id_:"NP",OptionsPattern[]]:=Module[
 	{
@@ -22637,7 +23596,15 @@ NPfilenames,polysAndPairs,xvars,linearlyReducibleOrders,
 epspower,prefactor,successQ,failed={},backSubRules},
 
 	(* names of all face/order directories that contribute to this NP-id *)
-	NPfilenames=FileNames["integrands/"<>id<>"*"<>"/*"];
+	NPfilenames=stReadResultsDirs[id,"/*"];
+	(* v2: the undamped route writes under <id>_u, and its directories belong to a sum only
+	   when that ID itself is read (its own names do not match <id>_u_u_) *)
+	NPfilenames=Select[NPfilenames,!StringStartsQ[StringReplace[#,"\\"->"/"],"integrands/"<>id<>"_u_"]&];
+	(* v2: a call that took the undamped route has all its directories under <id>_u, while
+	   the "Problem ID:" it prints first is the base ID *)
+	If[NPfilenames==={} && !StringEndsQ[id,"_u"] && FileNames["integrands/"<>id<>"_u_*"]=!={},
+		Message[STReadResults::undamped,id,id<>"_u"];
+		Return[STReadResults[id<>"_u","NumericsQ"->OptionValue["NumericsQ"]]]];
 
 	Print["---------------------------------"];
 	Print["Combining results from "<> ToString[NPfilenames//Length] <> " face integrands"];
@@ -22782,8 +23749,8 @@ GenerateKinematics[nParticles_]:=
 If[nParticles==2,{Subscript[p, 1]\[CenterDot]Subscript[p, 1]->Subscript[M, 1]^2,Subscript[p, 1]\[CenterDot]Subscript[p, 2]->-Subscript[M, 1]^2,Subscript[p, 2]\[CenterDot]Subscript[p, 2]->Subscript[M, 1]^2},Module[{out},
 n=nParticles;
 ppMatrix=Table[If[i==j,Subscript[M, i]^2,(Subscript[s, Sequence@@Sort[{i,j}]]-Subscript[M, i]^2-Subscript[M, j]^2)/2],{i,n},{j,n}];
-cyclicBasis=Flatten[Table[Subscript[s, Sequence@@Sort[Mod[Range[a,a+l],n,1]]],{l,1,n/2-1},{a,If[l==n/2-1,n/2,n]}]];
-sRelations=Flatten[Table[Subscript[s, Sequence@@Sort[Mod[Range[a,a+l],n,1]]]==Sum[ppMatrix[[b,c]],{b,Mod[Range[a,a+l],n,1]},{c,Mod[Range[a,a+l],n,1]}],{l,1,n/2-1},{a,If[l==n/2-1,n/2,n]}]];
+cyclicBasis=Flatten[Table[Subscript[s, Sequence@@Sort[Mod[Range[a,a+lIt],n,1]]],{lIt,1,n/2-1},{a,If[lIt==n/2-1,n/2,n]}]];
+sRelations=Flatten[Table[Subscript[s, Sequence@@Sort[Mod[Range[a,a+lIt],n,1]]]==Sum[ppMatrix[[b,c]],{b,Mod[Range[a,a+lIt],n,1]},{c,Mod[Range[a,a+lIt],n,1]}],{lIt,1,n/2-1},{a,If[lIt==n/2-1,n/2,n]}]];
 momentumConservation=Table[Sum[ppMatrix[[i,j]],{j,n}]==0,{i,n}];
 solution=Solve[
 Join[momentumConservation,sRelations]
@@ -22991,13 +23958,13 @@ debug=False;
 (*STSymanzikGraph[edges,nodes,numerator] translates from the loop momentum Feynman integral 1/\[Pi]^(LD/2)\[Integral]d^DEq N(Subscript[q, e])\!\(
 \*SubsuperscriptBox[\(\[Product]\), \(v = 1\), \(V\)]\(
 \*SuperscriptBox[\(\[Delta]\), \(D\)]\((
-\*SubscriptBox[\(p\), \(v\)] +
+\*SubscriptBox[\(p\), \(v\)] + 
 \*SubsuperscriptBox[\(\[Sum]\), \(e = 1\), \(E\)]
 \*SubscriptBox[\(\[Eta]\), \(ve\)]
 \*SubscriptBox[\(q\), \(e\)])\)/\(
 \*SubsuperscriptBox[\(\[Product]\), \(e = 1\), \(E\)]\((
 \*SuperscriptBox[
-SubscriptBox[\(q\), \(e\)], \(2\)] -
+SubscriptBox[\(q\), \(e\)], \(2\)] - 
 \*SuperscriptBox[
 SubscriptBox[\(m\), \(e\)], \(2\)] + \[ImaginaryI]\[Epsilon])\)\ into\ the\ parametric\ form\ \[CapitalGamma]\((g)\)\(\[Integral]\((d^E\[Alpha])\)/\((GL\((1)\))\)\[CapitalNu]/\((U^\(uF^f\))\)\)\)\)\) *)
 STSymanzikGraph[edges__List,nodes__List,numerator_:1,dimension_:dim]:=Block[{vertices,EE,n,V,LL,dd,P,L,detL,expand,\[Beta]Edges,U,F,degq,deg\[CapitalNu],num,monomials,\[CapitalNu],terms,\[CapitalNu]mon,e,\[Mu]p,\[Mu]Unique,degMon,\[CapitalNu]monCoeff},
@@ -23006,7 +23973,7 @@ EE=Length[edges];
 n=Length[nodes];
 V=Length[vertices];
 noLoop=LL=1+EE-V;
-dd=EE-LL d/2;
+dd=EE-LL d/2; 
 If[vertices!=Range[V]\[Or]Complement[nodes,vertices]!={},
 "Too much Pina colada eh?! You provided incorrect arguments... the police is on their way!" // Print;
 Abort[];
@@ -23060,8 +24027,8 @@ F2 = -(1/4) * Expand[
               e < f
             },
             {
-              Subscript[detL, edges[[e, 1]],edges[[e, 1]]]
-              - 2 Subscript[detL, edges[[e, 1]], edges[[e, 2]]]
+              Subscript[detL, edges[[e, 1]],edges[[e, 1]]] 
+              - 2 Subscript[detL, edges[[e, 1]], edges[[e, 2]]] 
               +   Subscript[detL, edges[[e, 2]], edges[[e, 2]]]
               - Subscript[\[Alpha], e] detL,
               e == f
@@ -23073,7 +24040,7 @@ F2 = -(1/4) * Expand[
 Subscript[F, 0] = F0;
 Subscript[F, 1] = F1;
 Subscript[F, 2] = F2;
-degq[expr_]:=Max[Cases[CoefficientRules[expr/.{Subscript[q, e_][\[Mu]_]:>Subscript[q, e]},Table[Subscript[q, e],{e,EE}]],v_?VectorQ:>Total[v],2]];
+degq[expr_]:=Max[Cases[CoefficientRules[expr/.{Subscript[q, e_][\[Mu]_]:>Subscript[q, e]},Table[Subscript[q, e],{e,EE}]],v_?VectorQ:>Total[v],2]]; 
 deg\[CapitalNu]=degq[numerator];
 num=Expand[numerator];
 monomials=If[num[[0]]===Plus,List@@num,{num}];
@@ -23097,19 +24064,19 @@ degMon=degq[mon];
 If[debug,Echo[degMon,"degMon = "];];
 \[CapitalNu]monCoeff=CoefficientList[UU^degMon \[CapitalNu]mon,UU];
 \[CapitalNu]+=\!\(
-\*SubsuperscriptBox[\(\[Sum]\), \(l = 0\), \(\[LeftFloor]degMon/2\[RightFloor]\)]\(
-\*SuperscriptBox[\(I\), \(-l\)] FunctionExpand[
-\*FractionBox[\(Gamma[dd - l]\), \(Gamma[dd - \[LeftFloor]deg\[CapitalNu]/2\[RightFloor]]\)]] \[CapitalNu]monCoeff[\([l + 1]\)]
-\*SuperscriptBox[\(UU\), \(deg\[CapitalNu] - degMon\)]
-\*SuperscriptBox[\(FF\), \(\(l\)\(\ \)\)]\)\);
+\*SubsuperscriptBox[\(\[Sum]\), \(lIt = 0\), \(\[LeftFloor]degMon/2\[RightFloor]\)]\(
+\*SuperscriptBox[\(I\), \(-lIt\)] FunctionExpand[
+\*FractionBox[\(Gamma[dd - lIt]\), \(Gamma[dd - \[LeftFloor]deg\[CapitalNu]/2\[RightFloor]]\)]] \[CapitalNu]monCoeff[\([lIt + 1]\)] 
+\*SuperscriptBox[\(UU\), \(deg\[CapitalNu] - degMon\)] 
+\*SuperscriptBox[\(FF\), \(\(lIt\)\(\ \)\)]\)\);
 ,{mon,monomials}];
 SavedLeePomeransky=Gamma[dimension/2]/Gamma[((LL+1)dimension)/2-EE] ((U)+(Subscript[F, 0]-U \!\(
 \*SubsuperscriptBox[\(\[Sum]\), \(e = 1\), \(EE\)]\(
-\*SubscriptBox[\(m\), \(e\)]
+\*SubscriptBox[\(m\), \(e\)] 
 \*SubscriptBox[\(\[Alpha]\), \(e\)]\)\)))^(-(dimension/2));
 data=Expand[{U,Subscript[F, 0]-U \!\(
 \*SubsuperscriptBox[\(\[Sum]\), \(e = 1\), \(EE\)]\(
-\*SubscriptBox[\(m\), \(e\)]
+\*SubscriptBox[\(m\), \(e\)] 
 \*SubscriptBox[\(\[Alpha]\), \(e\)]\)\),\[CapitalNu],d/2-dd+deg\[CapitalNu],dd,dd-\[LeftFloor]deg\[CapitalNu]/2\[RightFloor]}]/.d:>dimension;
 Return[
 (* Feynman branch: use (-F)^aF in the denominator. See normalization.tex Eq. 6. *)
@@ -23157,7 +24124,7 @@ RotateLeft[orderedNodes,pos-1]
   {s23 -> -(s12+s23)} for the double box with boundary order {1,2,4,3}.
   Returns {} if no remapping is needed.*)
 toSOFIA={};
-homogeneizeKin2[arg_]:=arg//.Subscript[s, a___]:>ToExpression["s"<>StringJoin[ToString/@{a}]]//.Subscript[M, i_]:>ToExpression["MM"<>ToString[i]]//.Subscript[m, i_]:>ToExpression["mm"<>ToString[i]]//.M:>MM//.m:>mm;
+homogeneizeKin2[arg_]:=arg//.Subscript[s, a___]:>ToExpression["s"<>StringJoin[ToString/@{a}]]//.Subscript[M, i_]:>ToExpression["MM"<>ToString[i]]//.Subscript[m, i_]:>ToExpression["mm"<>ToString[i]]//.HoldPattern[M]:>MM//.HoldPattern[m]:>mm;
 
 Options[SOFIASymanzik]={
 TopSectorOnly->True,
@@ -23168,6 +24135,17 @@ SOLVERBOUND->100,
 Normalization->(*1*)Automatic,
 Gauge->{Global`x1->1}
 };
+(* SOFIASymanzik has options whose names are exported symbols, and STSymanzikGraph uses the
+   exported d as a placeholder for the dimension.  A session value of such a name, for example
+   in Do[..., {d, {4, 6}}], entered the integrand: every 4 became 4 - 2 eps (side finding 9).
+   The callers in this file wrap the call in stWithoutSessionValues.  The graph code also uses
+   m, M, s and p for its own masses and momenta: with a session value of m, as in
+   Table[..., {m, 1, 3}], every 1 of the integrand became mm.  The value that the caller's
+   graph has for m is in the graph before the block starts. *)
+SetAttributes[stWithoutSessionValues, HoldAll];
+stWithoutSessionValues[expr_] := Block[{d, dimension, numerator, TopSectorOnly, RunSOFIA,
+    SOLVERBOUND, Normalization, Gauge, m, M, s, p}, expr];
+
 SOFIASymanzik[diagram_,opts:OptionsPattern[]]:=Module[{diagramC,listSym,out,tempDiagram,\[Alpha]Replacements,topSectorOnlyVal,numVal,dimVal,runSOFIAVal,solverBoundVal,subs,listPlot,kinReplacements,shifts,nodes1,nodes2,cv,UUU,FFF,GGG,listUF,finalRep,normalization,gauge,saveCV={}},
 (* Context-binding chokepoint (docs/audits/2026-06-11-context-binding-audit.md):
    canonicalize the graph's mass symbols onto the package context BEFORE any
@@ -23275,9 +24253,9 @@ Options[STGenerateIntegrand] = {
 
 STGenerateIntegrand[g_, opts:OptionsPattern[]] := Module[
   {raw, factors, xvars, prefactor, integrand, massvars},
-
+  
   raw =
-   Flatten[SOFIASymanzik[g,
+   Flatten[stWithoutSessionValues[SOFIASymanzik[g, 
     TopSectorOnly -> OptionValue["TopSectorOnly"],
     numerator -> OptionValue["Numerator"],
     dimension -> OptionValue["Dimension"],
@@ -23285,8 +24263,16 @@ STGenerateIntegrand[g_, opts:OptionsPattern[]] := Module[
     SOLVERBOUND -> OptionValue["SolverBound"],
     Normalization -> OptionValue["Normalization"],
     Gauge -> OptionValue["Gauge"]
-  ]][[1]];
+  ]]][[1]];
 
+  (* Side finding 25: for a diagram without a scale SOFIASymanzik returns a note for the
+     user in place of the integrand ("This diagram vanishes in dim-reg ...").  The note
+     went on as a factor of the integrand, and a massless tadpole came back from
+     STIntegrate as a series with the note as its coefficient.  Such a diagram is 0, the
+     value this function returns for every other scaleless case. *)
+  If[! FreeQ[raw, _String],
+    Message[STGenerateIntegrand::scaleless]; Return[0]];
+  
   If[SameQ[OptionValue["Representation"],"Schwinger"],
   (*Schwinger:*)
     raw = raw//.OptionValue["Substitutions"]/.A_^B_:>Factor[A]^B,
@@ -23297,7 +24283,7 @@ STGenerateIntegrand[g_, opts:OptionsPattern[]] := Module[
     Abort[];
     ]
   ];
-
+  
   factors = Cases[raw * dummy, _];
   xvars = Union@Cases[raw, s_Symbol /; StringStartsQ[SymbolName[s], "x"], Infinity];
   prefactor = Times @@ DeleteCases[
@@ -23348,6 +24334,7 @@ STGenerateIntegrand[g_, opts:OptionsPattern[]] := Module[
 
 STGenerateIntegrand::unknownrepresentation = "You passed an invalid representation to STGenerateIntegrand[]. The valid options are: Schwinger or LeePomeransky.";
 STGenerateIntegrand::zeroF = "The F (second Symanzik) polynomial vanishes after applying the kinematic substitutions. The integral is scaleless.";
+STGenerateIntegrand::scaleless = "The diagram has no scale. It vanishes in dimensional regularization.";
 STGenerateIntegrand::vacuumPeriod = "The F polynomial vanishes but the superficial degree of divergence is zero (vacuum period). Replacing 0^O(\[Epsilon]) \[Rule] 1 and proceeding with U polynomial only.";
 
 
@@ -23472,9 +24459,16 @@ If[!ValueQ[$stPostStageInstrumentation], $stPostStageInstrumentation = False];
    alphabet or baked the Sqrt forms in on ReleaseHold. With Wm/Wp kept as
    atoms, stSymbolToTeX / stComputeNormalizedSymbolFields can now emit
    W^{\pm}_i directly. *)
-stWrapRootSubs[series_] := If[
+stWrapRootSubs[series_, order_ : 0] := If[
     Head[series] =!= SeriesData && FreeQ[series, eps],
-    SeriesData[eps, 0, {series}, 0, 1, 1],
+    (* side finding 29: for an output order n < 0 the eps^0 term lies above the request, and
+       the series is O(eps^(n+1)).  The wrap as c + O(eps) made a call with an output order
+       below the leading pole ("Order" -> -3 for an integral that starts at eps^-2, where no
+       term is integrated and the sum is 0) return a zero through eps^0. *)
+    With[{n = If[ListQ[order], Max[order], order]},
+     If[IntegerQ[n] && n < 0,
+      SeriesData[eps, 0, {}, n + 1, n + 1, 1],
+      SeriesData[eps, 0, {series}, 0, 1, 1]]],
     series];
 
 
@@ -23590,7 +24584,10 @@ STSaveCheckpoint[id_String, state_Association] := (
     Quiet[CreateDirectory[
         FileNameJoin[{"checkpoints"}],
         CreateIntermediateDirectories -> True]];
-    Put[state, FileNameJoin[{"checkpoints", id <> ".m"}]];
+    (* v2: a checkpoint written inside the hand-over of the undamped route carries the state
+       of the route (gauge, order, rung), so that a resume integrates along the same order *)
+    Put[If[AssociationQ[$stUndampedRouteState] && ! KeyExistsQ[state, "Route"], Append[state, "Route" -> $stUndampedRouteState], state],
+        FileNameJoin[{"checkpoints", id <> ".m"}]];
     Print["[SubTropica] Checkpoint saved: \"", id, "\"  (", DateString[], ")"];
 );
 
@@ -23658,7 +24655,7 @@ STFindSlowestJob[] := Module[{files, jobs, slowest},
     If[!DirectoryQ[$STJobTrackingDir], Return[None]];
     files = FileNames["completed_*.m", $STJobTrackingDir];
     If[Length[files] == 0, Return[None]];
-
+    
     jobs = {};
     Do[
         Quiet[
@@ -23669,9 +24666,9 @@ STFindSlowestJob[] := Module[{files, jobs, slowest},
             ]
         ];
     , {file, files}];
-
+    
     If[Length[jobs] == 0, Return[None]];
-
+    
     slowest = First @ MaximalBy[jobs, #["Duration"] &];
     slowest
 ]
@@ -23708,6 +24705,8 @@ Options[STEvaluateGraph] = Join[
         "MemoryBudget" -> Automatic,  (* issue #52 round 4: per-call INTEGRATION memory fuse in MB of engine peak RSS (HF_MEM_BUDGET_MB, engine 1.2.13.1); Automatic inherits the env (unset = no fuse); Infinity = 0 = off; N > 0 makes every CLI integration child of this call fail with a structured budget verdict instead of a silent out-of-memory SIGSEGV.  CLI-only by design (the dylib's getrusage sees the whole kernel); Block-scoped + pushed to subkernels like "TimeBudget". *)
         SolverBound -> Automatic,  (* 2026-06-25 (Christoph): LR-solver term-count bound for the Lungo STFubiniLR path; Automatic inherits the $STSolverBound global (10^9 default).  FAIL-CLOSED as of issue #52: an operand above the bound ABORTS the search (STFubiniLR::boundtrip) instead of being skipped, because skipping under-approximates the singularity set and can CERTIFY A NON-REDUCIBLE ORDER (28% of truncation-certified orders on a 91-face production sample).  A trip is not a proof of non-reducibility.  Bound a runaway search soundly with "ScorePruneFactor", "EulerFilter", or HF_LR_TIME_BUDGET_S instead.  Block-scoped over the order-finding (mirrors ScorePruneFactor) so every nested STFasterFubini2 / STFubiniLR call inherits it; previously dropped because SolverBound was absent here AND the stDispatchFubini2 call sites forward options by explicit enumeration.  Declared on STEvaluateEulerIntegral too, so FilterRules keeps it on every route.  NOTE: only the Mma LR path (LROrderBackend -> "HyperIntica", or an HF -> Mma fallback) consumes SolverBound; the default HF C++ find_lr_orders ignores it (it prunes via ScorePruneFactor + the time budget instead). *)
         "EulerFilter" -> False,  (* 2026-06-21 Doppio-C Euler chi-drop letter filter for the HF LR search.  False (default) = legacy behavior (byte-identical; the C++ filter is dormant).  True = run HF find_lr_orders with HF_EULER_FILTER=1 so every per-subset Fubini letter is vetted against the genuine Euler discriminant of its marginal (msolve-based chi count) and fictitious letters are dropped; conservative (failure/Indeterminate -> KEEP), boundary monomials exempt, so a clean integral's order+score are unchanged.  Needs msolve on PATH.  Block-scoped over the order-finding (via $STEulerFilter) so every nested call inherits one value without per-call-site threading. *)
+        "Subtraction" -> Automatic,  (* v2 (2026-12-17): the subtraction route.  Automatic = the undamped formula (arXiv:2612.17265) when a candidate gauge needs a Nilsson-Passare continuation or has a power divergence, with the damped route as fallback; for a logarithmically divergent integral without such a gauge (class G) the undamped formula when its depth-first search certifies an order within 20 s and the call sets no stop value, user order or steering option (2026-12-21), and the damped route otherwise; "Damped" = the v1 route; "Undamped" = the undamped route, stopping where Automatic would fall back.  Declared on STEvaluateGraph AND STEvaluateEulerIntegral so FilterRules keeps it on every route. *)
+        "CertifyOrder" -> True,  (* v2: on the undamped route every term needs a certificate of linear reducibility along the one integration order; False skips the certificates for a user's "IntegrationOrder", at the user's risk *)
         "IntegrationOrder" -> None,  (* 2026-06-22 pro-only pin of the per-face integration order (spec notes/integration_order_design.md).  None / Automatic = legacy auto-search (byte-identical).  {x1,...,xn} (Symbols) = a GLOBAL order projected onto each face; {fspec -> order, ...} (Rules) = PER-FACE (fspec uses the SelectFaces vocabulary).  Block-scoped to $STIntegrationOrderPin over the order-finding; a pinned face SKIPS the LR search.  Declared on STEvaluateGraph AND STEvaluateEulerIntegral, so FilterRules keeps it on every route (the SolverBound lesson). *)
         "IntegrationOrderVerify" -> False,  (* 2026-06-23 default False (Sebastian): a user-supplied IntegrationOrder pin is TRUSTED (pure SET, no verify call); Automatic|True = HF verify_order (cheap, no wedge) warn+proceed on NOT-LR; "Strict" = verify+abort the face on NOT-LR.  Block-scoped to $STIntegrationOrderVerify. *)
         "StartAt" -> None,
@@ -23748,7 +24747,7 @@ Options[STEvaluateGraph] = Join[
         "AutoRationalize"         -> False,  (* When True, try the M1/M2/M3 rationalization dispatcher (single/double Cheng-Wu, FKV, Kallen, BoxFKV) before falling through to the normal pipeline.  Off by default because the dispatcher may pick a substitution for cases the normal pipeline already handles correctly, producing a DIFFERENTLY-parameterized (FKV-variable) result.  Users who want unlocks should set this True explicitly. *)
         "MethodLR"                -> "Lungo",  (* "Lungo" (default; discriminant/resultant + global dedup) or "Doppio" (Euler-discriminant chi-filtered Lungo-core, genuine order-independent Landau loci; pure Mathematica; needs scripts/doppiofubini/doppio/ in the dev tree -- Task 8 wiring, validated in task8_inkernel_validation.wl).  Any other value aborts via stValidateMethodLR (STIntegrate::badmlr); "AnTropica" was retired 2026-06-09 (see attic/). *)
         "MethodPolysAndPairs"     -> "Fast",   (* "Fast" (default) = extract polys directly from STtoCoeffMonPols; "Standard" = sum renormalized integrands per eps-order and call STpreparePolysAndPairs *)
-        "LROrderBackend"          :> stDefaultLRBackend[],
+        "LROrderBackend"          :> stDefaultLRBackend[],  (* v1.2.2 dynamic default: "HyperFLINT" (C++ HF find_lr_orders via stDispatchFubini2) when available, else "HyperIntica" (in-process Mma STFasterFubini2).  As of Phase 7-vii HF accepts deg-2 polys under "FindRoots" -> True (no downgrade).  Tie-break-equivalent orders to Mma on 22/26 of a real-face sweep (Phase \[Beta].3 validation); 4/26 pick a different valid LR order but all are mathematically equivalent (Fubini guarantees integration-order independence). *)
         "ScoreProgress"           -> False,  (* When True, print per-gauge LR status and wall time as each (sub)kernel finishes *)
         "CheckDivergences"        -> Automatic,  (* DP.2 (2026-06-03): boundary-divergence checking in the integrator backends (HyperIntica / HyperInt / HyperFLINT).  Automatic = False for this diagram form (tropical geometry guarantees face-level finiteness); True/False explicit override.  Raw-integrand forms (STEvaluateEulerIntegral, STIntegrate[integrand, ...]) resolve Automatic -> True instead. *)
         "ExternalLegs"            -> Automatic  (* Propagator-form (Form-2) input only; forwarded to STSymanzik.  Automatic = infer the external-leg count n from the distinct p[i] visible in the propagators (+1 via momentum conservation), raised to the largest M[i] index in "Substitutions" with a message.  Explicit integer declares n outright -- required when legs attach in combinations (e.g. only p[1]+p[2] appears), where inference undercounts n and the on-shell conditions silently collapse (p1+p2)^2 -> 0 (vacuum-period degeneration; bug found 2026-06-05). *)
@@ -23769,6 +24768,19 @@ Options[STEvaluateGraph] = Join[
    post-expansion factored polynomials but the integrator hits a deg-2
    Schwinger-dependent factor and refuses via the parity guard. *)
 
+(* stPVFetchAllowedQ[opts]: True if the stored one-loop value may answer the call.  The
+   stored series is the value of the scalar integral in the default normalization, so it
+   answers a call only if no option asks for anything else: a subtraction route (v2: a
+   stored value is not a run of either subtraction), a stop or a resume, a problem ID (the
+   caller expects the files of a run), a numerator, another normalization, substitutions,
+   the Euclidean flip, or the subsectors.  Side finding S7-d: the test was on
+   "Subtraction" alone, so a call with "StopAt", "StartAt" or "SetProblemID" returned the
+   stored series without a stop, a resume or a file. *)
+stPVFetchAllowedQ[opts___] := AllTrue[
+   {"Subtraction", "StopAt", "StartAt", "SetProblemID", "Numerator", "Normalization",
+    "Substitutions", "EuclideanRegionQ", "TopSectorOnly"},
+   OptionValue[STEvaluateGraph, {opts}, #] === OptionValue[STEvaluateGraph, {}, #] &];
+
 (* DP.2 (divergence policy, 2026-06-03): public wrapper.  Resolves the
    "CheckDivergences" option (Automatic -> False: diagram pipeline,
    tropical geometry guarantees face-level finiteness) and Block-scopes
@@ -23783,13 +24795,16 @@ STEvaluateGraph[g_, opts : OptionsPattern[]] :=
        graph-managed marker (GS).  The PV fetch short-circuits a fetchable 1-loop
        entry; the fall-through Block carries the divergence-policy globals, the
        Euclidean marker, and the score-prune factor for the integrator path. *)
-    With[{stpvFetch$ = pvTryFetch[g,
+    With[{stpvFetch$ = If[stPVFetchAllowedQ[opts],
+          pvTryFetch[g,
             OptionValue[STEvaluateGraph, {opts}, "Dimension"],
-            OptionValue[STEvaluateGraph, {opts}, "Order"]]},
+            OptionValue[STEvaluateGraph, {opts}, "Order"]],
+          $pvFallThrough]},   (* v2: a stored value is not a run of either subtraction *)
       (* STEP-3 PV FETCH intercept: a fetchable 1-loop library entry returns its stored
          (sign-corrected) Laurent directly; pvTryFetch is conservative on every axis and
          returns $pvFallThrough otherwise, so the integrator path below is unchanged. *)
       If[stpvFetch$ =!= $pvFallThrough,
+        $STLastRoute = <|"Route" -> "Stored", "Subtraction" -> Automatic, "Kind" -> "Graph", "Fallback" -> "a stored one-loop value"|>;
         stpvFetch$,
         Block[{$stInsideDiagramPipeline = True,
                $stCheckDivergencesManaged = True,
@@ -23908,7 +24923,59 @@ STEvaluateGraph[g_, opts : OptionsPattern[]] :=
                           "Rationalize" -> Automatic is "I did not choose"
                           and must NOT re-arm the unpruned carry wedge. *)
                        (Rule | RuleDelayed)["Rationalize" | "Carry" | Rationalize, True | False]]},
-            stEvaluateGraphCore[g, opts]]]];
+            stRememberLetters[stFailOnContour[stEvaluateGraphCore[g, opts]]]]]];
+
+(* stFailOnContour[expr]: the value of expr, or $Failed if the period conversion of the engine
+   stopped it.  That conversion aborts when a letter lies on the integration path and the sign
+   of its imaginary part cannot be decided (ZeroInfPeriodAsMpl::contour).  Until 2026-12-29 the
+   abort left STIntegrate as $Aborted and ended the evaluation around the call as well (side
+   finding 36).  Any other abort is passed on.
+   INV-ABORT-AFTER-CHECK (side finding 43): an abort is passed on by an Abort[] AFTER the
+   CheckAbort, never in its second argument.  The end of a TimeConstrained of the caller
+   evaluates that argument too and then leaves the CheckAbort by itself; an Abort[] there
+   turns the time limit into an abort of everything around the TimeConstrained. *)
+SetAttributes[stFailOnContour, HoldFirst];
+stFailOnContour[expr_] := Block[{$stContourStop = False}, Module[{stopped = False, value},
+   value = CheckAbort[
+     Internal`HandlerBlock[{"Message", Function[held, If[stContourStopQ[held], $stContourStop = True]]}, expr],
+     stopped = True; $Failed];
+   If[stopped && !TrueQ[$stContourStop], Abort[]];
+   value]];
+(* $stContourStop: the conversion has stopped the running evaluation.  The undamped route resets
+   it when it goes on after such a stop; a later abort is then one of the user.  With the setting
+   "Continue" the conversion prints the message and does not abort. *)
+$stContourStop = False;
+stContourStopQ[held_] := stContourMessageQ[held] && $STContourHandling =!= "Continue";
+stContourMessageQ[held_] := MemberQ[
+   Cases[held, HoldPattern[MessageName[sym_, "contour"]] :> SymbolName[Unevaluated[sym]], Infinity], "ZeroInfPeriodAsMpl"];
+
+(* stRememberLetters[result]: the result, after its algebraic letters are recorded for a later
+   evaluation (side finding 23) *)
+stRememberLetters[result_] := RememberAlgebraicLetters[result, If[ListQ[$stRootSubstitutions], $stRootSubstitutions, {}]];
+
+(* stSetGraphIntegrationResult[g, dim, outputOrder, subs, result]
+   The record of a graph call in $integrationResult, which STSaveResult[] and
+   STSubmitResult[] read: the Nickel index, the graph, dimension, order and substitutions,
+   and the result.  Called by the tail of the graph core and, for a result of the undamped
+   route, at the point where that result leaves the core. *)
+stSetGraphIntegrationResult[g_, dim_, outputOrder_, subs_, result_] := Module[{efl, n0r, intm, extm, nickel},
+   efl = g[[1, All, 1]];   (* internal edge pairs *)
+   n0r = g[[2, All, 1]];   (* external leg vertices *)
+   intm = g[[1, All, 2]];  (* internal edge masses *)
+   extm = g[[2, All, 2]];  (* external leg masses *)
+   nickel = Quiet @ Check[computeNickelIndex[efl, n0r, intm, extm], ""];
+   $integrationResult = <|
+       "uiResult" -> <|
+           "nickelIndex" -> nickel,
+           "Dimension" -> ToString[dim, InputForm],
+           "Order" -> outputOrder,
+           "propExponents" -> Table[1, {Length[efl]}],
+           "Substitutions" -> subs,
+           "edges" -> g[[1]],
+           "nodes" -> g[[2]]
+       |>,
+       "result" -> result
+   |>;];
 
 Options[stEvaluateGraphCore] = Options[STEvaluateGraph];
 
@@ -23934,6 +25001,9 @@ Module[{
 },
     uiComms = OptionValue["UIComms"];
     isScanPath = (OptionValue["Gauge"] === Automatic && OptionValue["Representation"] === "Schwinger");
+    (* v2: a fresh route record for this call; an exit before the route decision leaves it *)
+    If[! TrueQ[$stUndampedHandOver], $STLastRoute = <|"Route" -> "Damped",
+        "Fallback" -> If[OptionValue["StartAt"] === None, "the call ended before the route decision", "a resume from a checkpoint"]|>];
     stSetUIStage[uiComms, "Initializing", 1];
 
     STSetupKernel[OptionValue["KernelsAvailable"]];
@@ -23949,7 +25019,7 @@ Module[{
     saveSlowestIntegrand = OptionValue["SaveSlowestIntegrand"];
     saveAllIntegrands = OptionValue["SaveAllIntegrands"];
     problemId = If[OptionValue["SetProblemID"] === Automatic,
-        ToString[Unique[SubTropicaID]],
+        stFreshProblemID[],
         (* Explicit SetProblemID: extend with an 8-char content hash of
            {graph spec, Substitutions, Dimension} so different colorings or
            mass configurations of the same nominal problem don't silently
@@ -23983,6 +25053,10 @@ Module[{
     setupInParallel       = OptionValue["SetupInParallel"];
     includeGauges = OptionValue["IncludeGauges"];
     stopAt        = OptionValue["StopAt"];
+    (* side finding 27: an unknown value was ignored and the call ran to its end *)
+    If[! stStopAtValidQ[stopAt],
+        Message[STIntegrate::badstopat, stopAt, Rest[$STOptionValues["StopAt"]]];
+        Return[$Failed]];
     carryValue    = stResolveRationalize[OptionValue["Rationalize"],
                         OptionValue["Carry"], "STEvaluateGraph"];
     startAt       = OptionValue["StartAt"];
@@ -24096,6 +25170,11 @@ Module[{
         If[Length[Kernels[]] > 0, ParallelEvaluate[ClearAlgebraicLetters[]]];
         $stRootSubstitutions = {}
     ,
+        (* side finding 18: without letters a nonlinear factor ends the term with $Failed
+           (no silent zeroing), as on every call that followed a reset of the caches; the
+           first call of a session had HyperIntica's default True, which sets the whole
+           contribution to zero, its linear poles included (side finding 19) *)
+        $NoAlgebraicRootsContributions = False;
         $HyperIntroduceAlgebraicLetters = False;
         ClearAlgebraicLetters[];
         If[Length[Kernels[]] > 0, ParallelEvaluate[ClearAlgebraicLetters[]]];
@@ -24151,6 +25230,7 @@ Module[{
       If[scalelessTest === $Aborted,
         stSetUIStage[uiComms, "Complete", 10];
         Return[$Failed]];
+      stWarnPhysicalNumbers[scalelessTest];
       If[scalelessTest === 0,
         Print["[SubTropica] Scaleless integral \[LongDash] vanishes in dimensional regularization."];
         stSetUIStage[uiComms, "Complete", 10];
@@ -24173,6 +25253,7 @@ Module[{
             |>,
             "result" -> sclessSeries
           |>;
+          If[! TrueQ[$stUndampedHandOver], $STLastRoute = <|"Route" -> "None", "Exit" -> "a scaleless integral"|>; $stUIGaugeFromEstimate = None];
           Return[sclessSeries]]];
       (* Trivial-integrand short-circuit: if the ungauged integrand has \[LessEqual] 1
          Schwinger variable, the Feynman/Schwinger projective integral reduces to
@@ -24206,6 +25287,7 @@ Module[{
             "result" -> trivResult
           |>;
           stSetUIStage[uiComms, "Complete", 10];
+          If[! TrueQ[$stUndampedHandOver], $STLastRoute = <|"Route" -> "None", "Exit" -> "an integrand with at most one variable"|>; $stUIGaugeFromEstimate = None];
           Return[trivResult]]]];
 
     (* Auto-rationalization hook. Fires only when "FindRoots" -> True and the
@@ -24309,11 +25391,30 @@ Module[{
       ]
     ];
 
+    (* v2: the undamped route (option "Subtraction").  It returns the result, or the
+       sentinel when the damped route below is to run as before. *)
+    With[{und$ = stUndampedRoute["Graph", g, Flatten[{opts}], <|
+            "Subtraction" -> OptionValue["Subtraction"], "ProblemID" -> problemId,
+            "OutputOrder" -> If[ListQ[outputOrder], Max[outputOrder], outputOrder],
+            "Gauge" -> OptionValue["Gauge"], "IncludeGauges" -> includeGauges, "FindRoots" -> frOrig,
+            "Integrator" -> OptionValue["Integrator"], "Representation" -> OptionValue["Representation"],
+            "StartAt" -> If[resumeFrom === None, None, startAt], "StopAt" -> stopAt,
+            "CertifyOrder" -> OptionValue["CertifyOrder"], "Verbose" -> verbose, "UIComms" -> uiComms|>]},
+        If[und$ =!= $stUndampedPass,
+            (* a result of the route leaves the core here, past the tail that records the
+               graph for STSaveResult and STSubmitResult: record it as the tail does.  Until
+               2026-12-21 $integrationResult kept the record of the inner Euler call, without
+               the graph (design review of the class-G fast path, finding F1). *)
+            If[Head[und$] === SeriesData, stSetGraphIntegrationResult[g, OptionValue["Dimension"], outputOrder, OptionValue["Substitutions"], und$]];
+            Throw[und$, "stEvalGraphExit"]]];
+    (* v2: the graph core's own tail has no stop after the integration *)
+    If[stopAt === "AfterIntegration", Message[STIntegrate::stopatignored]; stopAt = Automatic];
+
     If[saveSlowestIntegrand =!= False && !showIntegrands,
         showIntegrands = True;
         Print["Note: Enabling ShowIntegrands for SaveSlowestIntegrand tracking."];
     ];
-
+    
     monitorDisplay = If[showIntegrands,
         Dynamic[
             Module[{jobs, longestRunning, currentTime = AbsoluteTime[], elapsed},
@@ -24336,7 +25437,7 @@ Module[{
         ],
         "Working on integration..."
     ];
-
+    
     result = timed[conditionalEchoTiming[
 
         If[OptionValue["Gauge"] === Automatic && OptionValue["Representation"] === "Schwinger",
@@ -24348,28 +25449,28 @@ Module[{
                 Range[numberOfVars],
                 Select[includeGauges, IntegerQ[#] && 1 <= # <= numberOfVars &]
             ];
-
+            
             If[includeGauges =!= All,
                 invalidGauges = Complement[includeGauges, gaugesToConsider];
                 If[Length[invalidGauges] > 0,
                     Message[STEvaluateGraph::invalidgauges, numberOfVars, invalidGauges];
                 ];
             ];
-
+            
             If[Length[gaugesToConsider] == 0,
                 Message[STEvaluateGraph::nogauges, numberOfVars];
                 Abort[];
             ];
-
+            
             If[verbose,
                 Print["Considering gauges: ", gaugesToConsider, " (out of ", numberOfVars, " total)"];
             ];
-
+            
             problemIds = Table[
                 ToString[problemId] <> "_x" <> ToString[idx],
-                {idx, gaugesToConsider}
+                {idx, gaugesToConsider}  
             ];
-
+            
             If[$STOverwritePreviousDirectories =!= False && resumeFrom === None, Quiet@STClearDirectories[problemId]];
 
             If[stopAt === "AfterBuildingIntegrand",
@@ -24392,6 +25493,7 @@ Module[{
                     {pref, integrand, xvarsAll, coeffs} = STGenerateIntegrand[g, "Gauge" -> {},
                         FilterRules[DeleteCases[{opts}, "Gauge" -> _], Options[STGenerateIntegrand]]];
                     rawExpr = STtoCoeffMonPols[integrand, xvarsAll];
+                    If[rawExpr === $Failed, Return[$Failed]];
                     (* PRE-FLIGHT-ALPHABET-BIAS (issue #52 round 3, review S8):
                        this pre-flight LR-check predicate keeps only exponents
                        with (v /. eps -> 0) <= 0, a strictly SMALLER alphabet
@@ -24472,6 +25574,7 @@ Module[{
                     checkOneGauge[gi_Integer] := Module[{xv, rawExpr, expsWithEps, polysAndPairs, bestOrder, score, espResult},
                         xv = Delete[xvarsAll, gi];
                         rawExpr = STtoCoeffMonPols[(integrand /. xvarsAll[[gi]] -> 1), xv];
+                        If[rawExpr === $Failed, Return[$Failed]];
                         (* PRE-FLIGHT-ALPHABET-BIAS (issue #52 round 3, review
                            S8): this pre-flight LR-check predicate keeps only
                            exponents with (v /. eps -> 0) <= 0, a strictly
@@ -24532,6 +25635,10 @@ Module[{
                         gaugeResults = Map[checkOneGauge, gaugesToCheck]
                     ];
 
+                    (* an invalid integrand fails every gauge inside checkOneGauge;
+                       do not let Select silently drop the $Failed markers and
+                       shape a success association (issue #51 review) *)
+                    If[MemberQ[gaugeResults, $Failed], Return[$Failed]];
                     lrGauges = Select[gaugeResults, #["IsLR"] &][[All, "Gauge"]];
 
                     Return[<|
@@ -24578,13 +25685,17 @@ Module[{
                    pass it as trDataGiven; sub-kernels skip the polymake call entirely. *)
                 stSetUIStage[uiComms, "ExpandingIntegrands", 4];
                 allTrData = Table[
-                    Module[{integrand2, xvars2, mons2, pols2, polsNoCoeffs2, cacheKey2},
+                    Module[{integrand2, xvars2, mons2, pols2, mp2, polsNoCoeffs2, cacheKey2},
                         {pref, integrand2, xvars2, coeffs} = allIntegrands[[i]];
-                        {mons2, pols2} = STtoMonPols[integrand2, xvars2];
-                        polsNoCoeffs2 = DeleteCases[STforgetCoeffs[#, xvars2]& /@ pols2[[1]], 1];
-                        cacheKey2 = {Times @@ polsNoCoeffs2, xvars2};
-                        If[KeyExistsQ[$STTropicalDataCache, cacheKey2],
-                            $STTropicalDataCache[cacheKey2], {}]
+                        mp2 = Quiet[STtoMonPols[integrand2, xvars2]];
+                        If[mp2 === $Failed, {}
+                        ,
+                            {mons2, pols2} = mp2;
+                            polsNoCoeffs2 = DeleteCases[STforgetCoeffs[#, xvars2]& /@ pols2[[1]], 1];
+                            cacheKey2 = {Times @@ polsNoCoeffs2, xvars2};
+                            If[KeyExistsQ[$STTropicalDataCache, cacheKey2],
+                                $STTropicalDataCache[cacheKey2], {}]
+                        ]
                     ]
                 , {i, Length[gaugesToConsider]}];
 
@@ -24597,7 +25708,8 @@ Module[{
                                 allIntegrands[[i, 2]], allIntegrands[[i, 3]],
                                 allIntegrands[[i, 4]], {eps}, allTrData[[i]]]
                         , {i, Length[gaugesToConsider]}],
-                        {FrontEndObject::notavail}]
+                        (* nopar: serial mode, sequential evaluation as intended *)
+                        {FrontEndObject::notavail, ParallelTable::nopar}]
                 , verbose];
                 ]; (* end If[resumeFrom =!= "AfterExpansion"]: steps 1-3 skipped on resume *)
 
@@ -24606,6 +25718,8 @@ Module[{
             (* Abort early if expansion failed (automatic gauge SCAN PATH) *)
             If[allExpansions === $Aborted || MemberQ[Flatten[{allExpansions}], $Aborted],
                 Message[STEvaluateEulerIntegral::expansionfailed]; Return[$Aborted]];
+            If[allExpansions === $Failed || MemberQ[Flatten[{allExpansions}], $Failed],
+                Message[STEvaluateEulerIntegral::expansionfailed]; Return[$Failed]];
 
             If[stopAt === "AfterExpansion",
                 STSaveCheckpoint[problemId, <|
@@ -24706,11 +25820,11 @@ Module[{
             If[memPercentCutOff =!= None && 0 < memPercentCutOff < 1,
                 PrintTemporary["Memory cutoff per gauge: ", memPercentCutOff * 100, "% of available"]
             ];
-
+            
             (* Optimization: disable history on sub-kernels before scoring *)
             If[verbose, Print["Disabling history on sub-kernels for scoring step..."]];
             ParallelEvaluate[$HistoryLength = 0];
-
+            
             (* Scoring section with memory constraint *)
             (* Issue #52 round 5: cap the engine deadline at the per-gauge
                limit for the scan legs.  The controller value is Block-scoped
@@ -24741,7 +25855,7 @@ Module[{
                 cv = carryValue
             },
                 Module[{numChunks, chunkSize, chunks, results, chunkIdx, useParallel},
-
+                    
                     numChunks = Which[
                         sipValue === All || sipValue === True || sipValue === 1,
                             (*  auto-size the parallel batch based on available memory.
@@ -24766,7 +25880,7 @@ Module[{
                         True,
                             1
                     ];
-
+                    
                     (* 2026-04-30: Bug #3 fix. When the user runs with
                        KernelsAvailable<=1, STSetupKernel closes the pool,
                        but Mma's ParallelEvaluate (e.g. line 16307,
@@ -24809,19 +25923,19 @@ Module[{
                     chunks = Partition[Range[nv], UpTo[chunkSize]];
 
                     If[vb,
-                        Print["  Scoring ", nv, " gauges (", gtc, ") in ", Length[chunks],
+                        Print["  Scoring ", nv, " gauges (", gtc, ") in ", Length[chunks], 
                               " chunk(s) of size ~", chunkSize,
                               If[useParallel, " (parallel)", " (serial)"]]
                     ];
-
+                    
                     results = {};
                     Do[
-                        If[vb && Length[chunks] > 1,
-                            Print["    Processing chunk ", chunkIdx, "/", Length[chunks],
-                                  " (gauge indices ", gtc[[First[chunks[[chunkIdx]]]]],
+                        If[vb && Length[chunks] > 1, 
+                            Print["    Processing chunk ", chunkIdx, "/", Length[chunks], 
+                                  " (gauge indices ", gtc[[First[chunks[[chunkIdx]]]]], 
                                   "-", gtc[[Last[chunks[[chunkIdx]]]]], ")"]
                         ];
-
+                        
                         If[useParallel,
                             Module[{evalObjs, remaining, result, proc, chunkScores},
                                 evalObjs = Table[
@@ -24942,14 +26056,14 @@ Module[{
                             ClearSystemCache[];
                             If[useParallel, ParallelEvaluate[ClearSystemCache[]]];
                         ];
-
+                        
                         , {chunkIdx, Length[chunks]}
                     ];
-
+                    
                     Flatten[results]
                 ]
             ], showTimings, "Time taken to set up the gauge:"];
-
+            
             (* Issue #52 round 5: end of the scan-leg budget scope (Block +
                WithCleanup opened before the scoring section); the cleanup
                restores the subkernels' full budget for the final per-face
@@ -24960,21 +26074,21 @@ Module[{
             (* Optimization: clear sub-kernel memory after scoring step *)
             If[verbose, Print["Clearing sub-kernel caches after scoring step..."]];
             ParallelEvaluate[ClearSystemCache[]];
-
+            
             (* Restore history length on sub-kernels if needed for later stages *)
             (* Setting to 1 is a reasonable default that allows some history without excessive memory use *)
             ParallelEvaluate[$HistoryLength = 1];
-
+            
             Do[
-                If[scores[[idx]] === 10^500,
-                    Message[STEvaluateGraph::timeout, gaugesToConsider[[idx]]]
+                If[scores[[idx]] === 10^500, 
+                    Message[STEvaluateGraph::timeout, gaugesToConsider[[idx]]] 
                 ];
-                If[scores[[idx]] === 10^501,
+                If[scores[[idx]] === 10^501, 
                     Message[STEvaluateGraph::membound, gaugesToConsider[[idx]]]
                 ];
                 , {idx, Length[scores]}
             ];
-
+            
             scores = scores /. (10^501 -> 10^500);
 
             If[pass === 1 && methodPolysAndPairs === "Fast" && AllTrue[scores, # === Infinity &],
@@ -25104,7 +26218,7 @@ Module[{
                permits algebraic letters; a genuine NOLR at that combo
                re-aborts, and a BUDGET abort is not a NOLR verdict and re-aborts
                as before. *)
-            Module[{ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
+            Module[{lrAborted = False, ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
                         $stHFSearchIncompleteSkipped, $stHFSearchIncompletePrunedCalls}},  (* the incomplete-search ledger as it stands before the trial pass: a recovery restores it, since the trial pass's entry is superseded *)
             Block[{$stFaceNOLRDeferred = {}},  (* held verdict messages of the trial pass, see the definition *)
               CheckAbort[
@@ -25189,8 +26303,9 @@ Module[{
                    recovery (a genuine NOLR, whose verdict the recovery search
                    printed itself): print the held verdict of the trial pass,
                    if any, and re-raise; the printing cannot be interrupted *)
-                AbortProtect[$stEmitDeferredNOLR[]; Abort[]]
-              ]
+                AbortProtect[$stEmitDeferredNOLR[]; lrAborted = True]
+              ];
+              If[lrAborted, Abort[]]   (* INV-ABORT-AFTER-CHECK *)
             ]];
 
             ForgetProportionalPolynomialsQ[];
@@ -25300,6 +26415,7 @@ Module[{
                     STGenerateIntegrand[g,
                         FilterRules[{opts}, Options[STGenerateIntegrand]]];
                 lrRawExpr = STtoCoeffMonPols[integrand, xvars];
+                If[lrRawExpr === $Failed, Return[$Failed]];
                 lrExpsWithEps = Position[lrRawExpr//Last//Last, v_/;(v/.eps->0) <= 0, 1]//Flatten;
                 lrPolysAndPairs = (lrRawExpr//Last//First)[[lrExpsWithEps]];
                 If[lrPolysAndPairs === {} || xvars === {},
@@ -25342,8 +26458,8 @@ Module[{
             , showTimings, "Time taken to set up the integrands and directories:"];
 
             (* 2026-03-31: abort early if expansion failed (non-automatic gauge SCAN PATH) *)
-            If[expansion === $Aborted,
-                Message[STEvaluateEulerIntegral::expansionfailed]; Return[$Aborted]];
+            If[expansion === $Aborted || expansion === $Failed,
+                Message[STEvaluateEulerIntegral::expansionfailed]; Return[expansion]];
 
             If[stopAt === "AfterBuildingIntegrand",
                 STSaveCheckpoint[problemId, <|
@@ -25392,7 +26508,7 @@ Module[{
                extraction, rebuild under "Standard" and retry.  A genuine NOLR
                under "Standard" (or a user-forced "Standard") re-aborts as
                before, preserving the hard stop on truly non-LR gauges. *)
-            Module[{ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
+            Module[{lrAborted = False, ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
                         $stHFSearchIncompleteSkipped, $stHFSearchIncompletePrunedCalls}},  (* the incomplete-search ledger as it stands before the trial pass: a recovery restores it, since the trial pass's entry is superseded *)
             Block[{$stFaceNOLRDeferred = {}},  (* held verdict messages of the trial pass, see the definition *)
               CheckAbort[
@@ -25466,8 +26582,9 @@ Module[{
                 ],
                 (* any other abort, and a genuine NOLR of the recovery: print
                    the held verdict, if any, and re-raise (uninterruptible) *)
-                AbortProtect[$stEmitDeferredNOLR[]; Abort[]]
-              ]
+                AbortProtect[$stEmitDeferredNOLR[]; lrAborted = True]
+              ];
+              If[lrAborted, Abort[]]   (* INV-ABORT-AFTER-CHECK *)
             ]];
 
             ForgetProportionalPolynomialsQ[];
@@ -25601,7 +26718,7 @@ Module[{
             stStageTime["Series-1", Series[#, {eps, 0, outputOrder}]] & //
             stStageTime["zeta->mzv", # /. zeta -> mzv] & //
             stStageTime["Collect+SimplifyOutput",
-                Collect[Normal[#], eps^___, OptionValue["SimplifyOutput"]]] & //
+                stCollectSimplified[Normal[#], OptionValue["SimplifyOutput"]]] & //
             stStageTime["CleanZeroInf",
                 If[OptionValue["CleanOutput"] =!= False, CleanZeroInf[#], #]] & //
             stStageTime["Series-2", Series[#, {eps, 0, outputOrder}]] & //
@@ -25616,7 +26733,7 @@ Module[{
                accuracy lie.  Strictly truncate to outputOrder; if the series
                starts above outputOrder, return an empty-sentinel SeriesData
                so callers know "0 up through outputOrder, higher not tracked". *)
-            stStageTime["stWrapRootSubs", stWrapRootSubs[#]] & //
+            stStageTime["stWrapRootSubs", stWrapRootSubs[#, outputOrder]] & //
             (* v1.0.443: if the reported series starts at \[CurlyEpsilon]^nmin with nmin >
                outputOrder, Mathematica's Series left a "bonus" leading
                coefficient that STIntegrate only partially computed (the
@@ -25662,6 +26779,11 @@ Module[{
     ];
 
     stSetUIStage[uiComms, "Done", If[isScanPath, 10, 7]];
+    (* Failure sentinels pass through unwrapped (issue #51): the expansionfailed
+       check above hands $Failed/$Aborted to `result` via the Overall-timing
+       wrapper, and wrapping a sentinel in SeriesData would masquerade as a
+       zero series. *)
+    If[result === $Failed || result === $Aborted, Return[result]];
     (* Guarantee SeriesData output: if the assembly pipeline did not produce
        a SeriesData (e.g. eps-free result), wrap it now. *)
     result = If[Head[result] =!= SeriesData && Head[result] =!= Hold && !AssociationQ[result] && result =!= $Failed && result =!= $Aborted && IntegerQ[outputOrder] && FreeQ[result, eps],
@@ -25670,25 +26792,7 @@ Module[{
     ];
 
     (* Populate $integrationResult so STSubmitResult[] works from notebook *)
-    Module[{efl, n0r, intm, extm, nickel},
-      efl = g[[1, All, 1]];   (* internal edge pairs *)
-      n0r = g[[2, All, 1]];   (* external leg vertices *)
-      intm = g[[1, All, 2]];  (* internal edge masses *)
-      extm = g[[2, All, 2]];  (* external leg masses *)
-      nickel = Quiet @ Check[computeNickelIndex[efl, n0r, intm, extm], ""];
-      $integrationResult = <|
-          "uiResult" -> <|
-              "nickelIndex" -> nickel,
-              "Dimension" -> ToString[OptionValue["Dimension"], InputForm],
-              "Order" -> outputOrder,
-              "propExponents" -> Table[1, {Length[efl]}],
-              "Substitutions" -> OptionValue["Substitutions"],
-              "edges" -> g[[1]],
-              "nodes" -> g[[2]]
-          |>,
-          "result" -> result
-      |>;
-    ];
+    stSetGraphIntegrationResult[g, OptionValue["Dimension"], outputOrder, OptionValue["Substitutions"], result];
 
     stEchoAlgebraicLettersSummary[result];
 
@@ -25751,7 +26855,7 @@ STEvaluateEulerIntegral::timeout     = "Gauge `1` exceeded time limit and was sk
 STEvaluateEulerIntegral::nogauges    = "No valid gauge indices provided in IncludeGauges option. Must be integers between 1 and the number of variables (`1`).";
 STEvaluateEulerIntegral::invalidgauges = "Warning: Some gauge indices in IncludeGauges are out of range (1 to `1`). Invalid indices ignored: `2`.";
 (* 2026-03-31: message for failed tropical expansion *)
-STEvaluateEulerIntegral::expansionfailed = "Tropical analysis failed (STExpandIntegral returned $Aborted). A divergence may not have been regulated.";
+STEvaluateEulerIntegral::expansionfailed = "Tropical analysis failed (STExpandIntegral returned $Aborted or $Failed). A divergence may not have been regulated, or the integrand is not a valid Euler integrand (see any preceding General::stbadintegrand message).";
 STEvaluateEulerIntegral::nogaugeLR = "StopAt -> \"AfterMinimalLRCheck\" requires a homogeneous integrand (or ScanGauges -> True). Non-homogeneous integrands cannot be gauge-fixed.";
 STEvaluateEulerIntegral::notprojective = "ScanGauges -> True was requested, but the integrand is not projective (not homogeneous under x_i -> lambda x_i). Gauge-fixing assumes the integrand has gauge redundancy and will silently evaluate it at the gauge point, producing a meaningless result. Use ScanGauges -> False (or Automatic, which detects homogeneity) for ad-hoc non-projective integrals.";
 STEvaluateEulerIntegral::homognoeps = "Integrand is HOMOGENEOUS in the Feynman parameters `1` and has no eps-dependent exponent. Its integral over [0, Infinity)^n is SCALE-DIVERGENT: under a common rescaling x_i -> lambda x_i the integrand factors into a projective piece times the overall-scale integral Integrate[lambda^(deg + n - 1), {lambda, 0, Infinity}], a pure power over [0, Infinity) with no convergent exponent -- so there is no finite value and the eps-expansion pipeline cannot regulate it. Fixes: add an eps regulator (e.g. a (U+F)^(eps-...) Lee-Pomeransky exponent), integrate the projective / gauge-fixed form, or restrict to a bounded domain. A NON-homogeneous integrand is unaffected: it integrates over [0, Infinity)^n via the normal no-scan path (supply IntegrationOrder if the default variable order is not linearly reducible, e.g. STHyperFlint[int, {x4,x1,x2,x5,x3}]).";
@@ -25769,6 +26873,8 @@ Options[STEvaluateEulerIntegral] = Join[
         "StopAt"                 -> Automatic,
         "Rationalize"            -> Automatic,  (* 2026-06-24 user-facing umbrella for the root-handling escalation (per-face FindRoots False -> True -> carry).  Automatic (default) reaches the carry rung as a last resort; True forces it available; False disables it.  Resolved by stResolveRationalize; the deprecated "Carry" below is a silent alias. *)
         "Carry"                  -> Automatic,  (* DEPRECATED silent alias for "Rationalize" (sentinel Automatic = defer; explicit True|False = legacy override).  carry-discharge LR tier; spec 2026-06-10-carry-option-design.md.  NOTE: under StopAt LR-checks the carry verdict is computed on the serial path only; parallel subkernels lack the HF binary path and report strict (pre-existing limitation, see notes/carry_option/G3B_FINDINGS.md) *)
+        "Subtraction"              -> Automatic,  (* v2 (2026-12-17): see Options[STEvaluateGraph] *)
+        "CertifyOrder"             -> True,  (* v2: see Options[STEvaluateGraph] *)
         "IntegrationOrder"         -> None,  (* 2026-06-22 pro-only per-face integration-order pin (spec notes/integration_order_design.md).  MUST be declared here (not only on STEvaluateGraph): the STIntegrate[integrand,x..] / Euler-tuple / STIntegrateHF routes FilterRules[{opts}, Options[STEvaluateEulerIntegral]] before delegating, so an undeclared key (either spelling) would be stripped and the pin would never arrive (same latent bug class as the FindRoots/ScorePruneFactor threading). See $STIntegrationOrderPin. *)
         "IntegrationOrderVerify" -> False,  (* 2026-06-23 default False (Sebastian): a user-supplied IntegrationOrder pin is TRUSTED (pure SET, no verify call); Automatic|True = HF verify_order warn+proceed; "Strict" = abort face on NOT-LR.  See $STIntegrationOrderVerify. *)
         SolverBound              -> Automatic,  (* 2026-06-25 (Christoph): LR-solver term-count bound.  MUST be declared here (not only on STEvaluateGraph): the STIntegrate[integrand,x..] / Euler-tuple / STIntegrateHF routes FilterRules[{opts}, Options[STEvaluateEulerIntegral]] before delegating, so the undeclared key was stripped and STFasterFubini2 never saw it (same latent class as IntegrationOrder / ScorePruneFactor).  Automatic inherits $STSolverBound (10^9).  FAIL-CLOSED as of issue #52: an operand above a finite bound ABORTS the search (STFubiniLR::boundtrip) instead of being skipped; skipping can certify a NON-REDUCIBLE order.  NOTE: only the Mma LR path (LROrderBackend -> "HyperIntica", or an HF -> Mma fallback) consumes SolverBound; the default HF C++ find_lr_orders ignores it. *)
@@ -25971,7 +27077,7 @@ Module[{cd, res},
            mid-run start with a fresh <||> from package load. *)
         If[cd === True && Length[Kernels[]] > 0,
             ParallelEvaluate[$HyperInticaDivergences = Association[]]];
-        res = stEvaluateEulerIntegralCore[quad, opts];
+        res = stRememberLetters[stFailOnContour[stEvaluateEulerIntegralCore[quad, opts]]];
         If[cd === True,
             Module[{recs},
                 recs = Prepend[
@@ -26030,7 +27136,11 @@ Module[{
     ];
 
     uiComms = OptionValue["UIComms"];
-    stSetUIStage[uiComms, "Initializing", 1];
+    (* v2: a fresh route record for this call (not inside the hand-over of the undamped
+       route, whose record is the route's) *)
+    If[! TrueQ[$stUndampedHandOver], $STLastRoute = <|"Route" -> "Damped",
+        "Fallback" -> If[OptionValue["StartAt"] === None, "the call ended before the route decision", "a resume from a checkpoint"]|>];
+    If[! TrueQ[$stUndampedHandOver], stSetUIStage[uiComms, "Initializing", 1]];   (* v2: the route has set later stages *)
 
     (* Zero-variable short-circuit: if the input tuple has no Schwinger variables
        left (e.g. a fully gauge-fixed tadpole), the "integral" is just the
@@ -26044,7 +27154,10 @@ Module[{
             trivResult = Series[prefLocal * integrand, {eps, 0, o0}];
             Print["[SubTropica] Zero-variable Euler tuple \[LongDash] returning pref \[Times] integrand as a Series in eps."];
             stSetUIStage[uiComms, "Complete", 10];
-            Throw[trivResult]
+            If[! TrueQ[$stUndampedHandOver], $STLastRoute = <|"Route" -> "None", "Exit" -> "an integrand without variables"|>];
+            (* side finding 26: the core's Catch has the tag "stEvalEulerExit"; an untagged
+               Throw ended the call with Throw::nocatch *)
+            Throw[trivResult, "stEvalEulerExit"]
         ]
     ];
 
@@ -26083,6 +27196,10 @@ Module[{
     poleGamma     = Max[0, -STleadingLaurentOrder[pref, eps]];
     effectiveOrder = poleGamma + outputOrder;
     stopAt                = OptionValue["StopAt"];
+    (* side finding 27: an unknown value was ignored and the call ran to its end *)
+    If[! stStopAtValidQ[stopAt],
+        Message[STIntegrate::badstopat, stopAt, Rest[$STOptionValues["StopAt"]]];
+        Throw[$Failed, "stEvalEulerExit"]];
     carryValue            = stResolveRationalize[OptionValue["Rationalize"],
                                 OptionValue["Carry"], "STEvaluateEulerIntegral"];
     scanGauges            = OptionValue["ScanGauges"];
@@ -26148,7 +27265,7 @@ Module[{
                 $stHFBudgetTripCount = 0; $stHFBudgetTripFaces = {}]]];
 
     problemId             = ToString[If[OptionValue["SetProblemID"] === Automatic,
-                                Unique[SubTropicaID], OptionValue["SetProblemID"]]];
+                                stFreshProblemID[], OptionValue["SetProblemID"]]];
     startAt               = OptionValue["StartAt"];
     resumeFrom            = None;
 
@@ -26162,6 +27279,11 @@ Module[{
         If[Length[Kernels[]] > 0, ParallelEvaluate[ClearAlgebraicLetters[]]];
         $stRootSubstitutions = {}
     ,
+        (* side finding 18: without letters a nonlinear factor ends the term with $Failed
+           (no silent zeroing), as on every call that followed a reset of the caches; the
+           first call of a session had HyperIntica's default True, which sets the whole
+           contribution to zero, its linear poles included (side finding 19) *)
+        $NoAlgebraicRootsContributions = False;
         $HyperIntroduceAlgebraicLetters = False;
         ClearAlgebraicLetters[];
         If[Length[Kernels[]] > 0, ParallelEvaluate[ClearAlgebraicLetters[]]];
@@ -26171,6 +27293,19 @@ Module[{
     (*Resume from checkpoint *)
     If[startAt =!= None,
         With[{ck = STLoadCheckpoint[ToString[startAt]]},
+            (* v2: the terms of an undamped expansion are right only along the order of
+               their run, which a plain resume would replace by a per-face search.  A
+               checkpoint of the route resumes on the route, with its state restored. *)
+            If[AssociationQ[ck] && AssociationQ[Lookup[ck, "Route", None]] &&
+               Lookup[ck["Route"], "Route", None] === "Undamped" && ! TrueQ[$stUndampedHandOver],
+                Throw[stUndampedResume[ck, ToString[startAt], Flatten[{opts}],
+                    <|"Subtraction" -> OptionValue["Subtraction"], "FindRoots" -> OptionValue["FindRoots"], "StopAt" -> OptionValue["StopAt"],
+                      "UIComms" -> OptionValue["UIComms"]|>],
+                  "stEvalEulerExit"]];
+            (* v2: "Undamped" cannot be served from a checkpoint of the damped subtraction *)
+            If[AssociationQ[ck] && ! AssociationQ[Lookup[ck, "Route", None]] && OptionValue["Subtraction"] === "Undamped" && ! TrueQ[$stUndampedHandOver],
+                Message[STIntegrate::undampedstop, "the checkpoint " <> ToString[startAt] <> " belongs to the damped subtraction"];
+                Throw[$Failed, "stEvalEulerExit"]];
             If[ck === $Failed,
                 Print["[SubTropica] Checkpoint \"", startAt, "\" not found. Running from scratch."],
                 (* Restore pipeline state *)
@@ -26183,8 +27318,9 @@ Module[{
                 outputOrder    = Lookup[ck, "OutputOrder", 0];
                 problemId      = ck["ProblemID"];
                 resumeFrom = ck["StopAt"];
-                Echo[problemId, "Resuming from checkpoint:"];
-                Print["  Previously stopped at: ", resumeFrom];
+                If[! TrueQ[$stUndampedHandOver],
+                    Echo[problemId, "Resuming from checkpoint:"];
+                    Print["  Previously stopped at: ", resumeFrom]];
                 (* For scanning-path checkpoints, restore additional scanning state *)
                 If[TrueQ[ck["ScanningPath"]],
                     allIntegrands    = ck["AllIntegrands"];
@@ -26197,7 +27333,7 @@ Module[{
     ];
 
     Echo[problemId, "Problem ID:"];
-
+    
     (* MG 2026-04-08: zero integrand (e.g. odd-rank tensor numerator vanishes by Lorentz symmetry).
        The 1-variable trivial path handles this accidentally; add an explicit check for all cases. *)
     If[integrand === 0,
@@ -26209,6 +27345,7 @@ Module[{
             Return[{pref, integrand/(Times @@ xvars), xvars, coeffs}]
         ];
         Print["[SubTropica] Zero integrand \[LongDash] integral vanishes in dimensional regularization."];
+        If[! TrueQ[$stUndampedHandOver], $STLastRoute = <|"Route" -> "None", "Exit" -> "a vanishing integrand"|>];
         Return[SeriesData[eps, 0, {}, 0, outputOrder + 1, 1]]
     ];
 
@@ -26235,6 +27372,21 @@ Module[{
     ];
     If[verbose, Print["ScanGauges resolved to: ", doScan,
         If[scanGauges === Automatic, " (auto-detected from homogeneity)", ""]]];
+
+    (* v2: the undamped route (option "Subtraction").  It returns the result, or the
+       sentinel when the damped route below is to run as before.  A resume from a
+       checkpoint passes, and so does the route's own call of this evaluator. *)
+    With[{und$ = If[resumeFrom =!= None || TrueQ[$stUndampedHandOver], $stUndampedPass,
+          stUndampedRoute["Euler", {pref, integrand, xvars, coeffs}, Flatten[{opts}], <|
+            "Subtraction" -> OptionValue["Subtraction"], "ProblemID" -> problemId,
+            "OutputOrder" -> If[ListQ[outputOrder], Max[outputOrder], outputOrder],
+            "Projective" -> TrueQ[doScan], "Gauge" -> Automatic, "IncludeGauges" -> includeGauges,
+            "FindRoots" -> findRootsValue, "Integrator" -> OptionValue["Integrator"], "Representation" -> "Schwinger",
+            "StartAt" -> None, "StopAt" -> stopAt,
+            "CertifyOrder" -> OptionValue["CertifyOrder"], "Verbose" -> verbose, "UIComms" -> uiComms|>]]},
+        If[und$ =!= $stUndampedPass, Throw[und$, "stEvalEulerExit"]]];
+    (* v2: with a gauge scan there is no stop after the integration *)
+    If[stopAt === "AfterIntegration" && TrueQ[doScan], Message[STIntegrate::stopatignored]; stopAt = Automatic];
 
     (* Non-projective + no-eps-regulator guard. A non-homogeneous integrand
        without any eps-dependent exponent falls into the NO-SCAN path, which
@@ -26284,12 +27436,16 @@ Module[{
               trivInt  = integrand /. First[xvars] -> 1},
             If[verbose, Print["Trivial integral (no Feynman parameters after gauge-fixing). Returning directly."]];
             Return[
-                (* Rewrite (base)^(f(eps)) as Exp[f(eps) * log] where log = PowerExpand[ComplexExpand[Log[base]]].
-                   Note: ComplexExpand treats all symbols as real \[RightArrow] Log[-mm^2] = I*Pi + Log[mm^2].
-                   PowerExpand then simplifies Log[mm^2] -> 2*Log[mm] for consistent output form. *)
+                (* Rewrite (base)^(f(eps)) as Exp[f(eps) * log].  For a base that is a
+                   product of powers of symbols with a positive numeric coefficient (the
+                   tadpole's mm), log = PowerExpand[ComplexExpand[Log[base]]], which turns
+                   Log[mm^2] into 2*Log[mm] for a consistent output form.  Any other base
+                   keeps Log[base]: ComplexExpand + PowerExpand would read Log[-MM] as
+                   I*Pi + Log[MM], the MM - i0 side, and conjugate the F - i0 result. *)
                 trivPref * trivInt /.
                     (base_ /; FreeQ[base, eps])^(pow_ /; !FreeQ[pow, eps]) :>
-                        Exp[pow * PowerExpand[ComplexExpand[Log[base]]]] //
+                        Exp[pow * If[stPositiveMonomialQ[base],
+                            PowerExpand[ComplexExpand[Log[base]]], Log[base]]] //
                     Normal@Series[#, {eps, 0, outputOrder}]& //
                     ReplaceAll[zeta -> mzv] //
                     Collect[#, eps^___, OptionValue["SimplifyOutput"]]& //
@@ -26331,6 +27487,7 @@ Module[{
         ];
         Module[{rawExpr, expsWithEps, polysAndPairs, bestOrder, score, gaugeVar, espResult},
             rawExpr = STtoCoeffMonPols[integrand, xvars];
+            If[rawExpr === $Failed, Return[$Failed]];
             expsWithEps = Position[rawExpr//Last//Last, v_/;(v/.eps->0) <= 0, 1]//Flatten;
             polysAndPairs = (rawExpr//Last//First)[[expsWithEps]];
             If[polysAndPairs === {} || xvars === {},
@@ -26395,6 +27552,7 @@ Module[{
             intgFixed = integrand /. xvars[[gi]] -> 1;
             xvFixed = Delete[xvars, gi];
             rawExpr = STtoCoeffMonPols[intgFixed, xvFixed];
+            If[rawExpr === $Failed, Return[$Failed]];
             expsWithEps = Position[rawExpr//Last//Last, v_/;(v/.eps->0) <= 0, 1]//Flatten;
             polysAndPairs = (rawExpr//Last//First)[[expsWithEps]];
             If[polysAndPairs === {} || xvFixed === {},
@@ -26442,6 +27600,10 @@ Module[{
             lrGaugeResults = Map[lrCheckOneGauge, lrGaugesToCheck]
         ];
 
+        (* an invalid integrand fails every gauge inside lrCheckOneGauge; do not
+           let Select silently drop the $Failed markers and shape a success
+           association (issue #51 review) *)
+        If[MemberQ[lrGaugeResults, $Failed], Return[$Failed]];
         lrGauges = Select[lrGaugeResults, #["IsLR"] &][[All, "Gauge"]];
 
         Return[<|
@@ -26518,13 +27680,17 @@ Module[{
                 (* step 3: expand all integrands in parallel *)
                 stSetUIStage[uiComms, "ExpandingIntegrands", 4];
                 allTrData = Table[
-                    Module[{int2, xv2, mons2, pols2, polsNoCoeffs2, cacheKey2},
+                    Module[{int2, xv2, mons2, pols2, mp2, polsNoCoeffs2, cacheKey2},
                         {pref, int2, xv2, coeffs} = allIntegrands[[i]];  (* pref/coeffs are Module locals here! *)
-                        {mons2, pols2} = STtoMonPols[int2, xv2];
-                        polsNoCoeffs2 = DeleteCases[STforgetCoeffs[#, xv2]& /@ pols2[[1]], 1];
-                        cacheKey2 = {Times @@ polsNoCoeffs2, xv2};
-                        If[KeyExistsQ[$STTropicalDataCache, cacheKey2],
-                            $STTropicalDataCache[cacheKey2], {}]
+                        mp2 = Quiet[STtoMonPols[int2, xv2]];
+                        If[mp2 === $Failed, {}
+                        ,
+                            {mons2, pols2} = mp2;
+                            polsNoCoeffs2 = DeleteCases[STforgetCoeffs[#, xv2]& /@ pols2[[1]], 1];
+                            cacheKey2 = {Times @@ polsNoCoeffs2, xv2};
+                            If[KeyExistsQ[$STTropicalDataCache, cacheKey2],
+                                $STTropicalDataCache[cacheKey2], {}]
+                        ]
                     ]
                 , {i, Length[gaugesToConsider]}];
 
@@ -26537,7 +27703,8 @@ Module[{
                                 allIntegrands[[i, 2]], allIntegrands[[i, 3]],
                                 allIntegrands[[i, 4]], {eps}, allTrData[[i]]]
                         , {i, Length[gaugesToConsider]}],
-                        {FrontEndObject::notavail}]
+                        (* nopar: serial mode, sequential evaluation as intended *)
+                        {FrontEndObject::notavail, ParallelTable::nopar}]
                 , verbose];
                 ]; (* end If[resumeFrom =!= "AfterExpansion"]: steps 1-3 skipped on resume *)
 
@@ -26546,6 +27713,8 @@ Module[{
             (* Abort early if expansion failed (automatic gauge SCAN PATH) *)
             If[allExpansions === $Aborted || MemberQ[Flatten[{allExpansions}], $Aborted],
                 Message[STEvaluateEulerIntegral::expansionfailed]; Return[$Aborted]];
+            If[allExpansions === $Failed || MemberQ[Flatten[{allExpansions}], $Failed],
+                Message[STEvaluateEulerIntegral::expansionfailed]; Return[$Failed]];
 
             If[stopAt === "AfterExpansion",
                 STSaveCheckpoint[problemId, <|
@@ -26932,7 +28101,7 @@ Module[{
                then demotes and aborts past the fallback below).  FindRoots is
                left at findRootsValue: on this route Automatic/True cascade
                inside stDispatchFubini2.  A BUDGET abort re-aborts as before. *)
-            Module[{ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
+            Module[{lrAborted = False, ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
                         $stHFSearchIncompleteSkipped, $stHFSearchIncompletePrunedCalls}},  (* the incomplete-search ledger as it stands before the trial pass: a recovery restores it, since the trial pass's entry is superseded *)
             Block[{$stFaceNOLRDeferred = {}},  (* held verdict messages of the trial pass, see the definition *)
               CheckAbort[
@@ -26993,8 +28162,9 @@ Module[{
                 ],
                 (* any other abort, and a genuine NOLR of the recovery: print
                    the held verdict, if any, and re-raise (uninterruptible) *)
-                AbortProtect[$stEmitDeferredNOLR[]; Abort[]]
-              ]
+                AbortProtect[$stEmitDeferredNOLR[]; lrAborted = True]
+              ];
+              If[lrAborted, Abort[]]   (* INV-ABORT-AFTER-CHECK *)
             ]];
 
             ForgetProportionalPolynomialsQ[];
@@ -27110,7 +28280,7 @@ Module[{
             conditionalEchoTiming[
                 Echo[{pref, integrand/(Times@@xvars), xvars, coeffs}, "Parametric integrand:"];
 
-                If[stopAt =!= "AfterBuildingIntegrand" && !MemberQ[{"AfterExpansion", "AfterLinearOrder"}, resumeFrom],
+                If[stopAt =!= "AfterBuildingIntegrand" && !MemberQ[{"AfterExpansion", "AfterLinearOrder", "AfterIntegration"}, resumeFrom],
                     stSetUIStage[uiComms, "ExpandingIntegrands", 2];
                     expansion = runQuiet[STExpandIntegral[integrand, xvars, coeffs], verbose];
                     stSetUIStage[uiComms, "SettingUpDirectories", 3];
@@ -27125,8 +28295,8 @@ Module[{
             , showTimings, "Time taken to set up the integrands and directories:"];
 
             (* 2026-03-31: abort early if expansion failed *)
-            If[expansion === $Aborted,
-                Message[STEvaluateEulerIntegral::expansionfailed]; Return[$Aborted]];
+            If[expansion === $Aborted || expansion === $Failed,
+                Message[STEvaluateEulerIntegral::expansionfailed]; Return[expansion]];
 
             If[stopAt === "AfterBuildingIntegrand",
                 STSaveCheckpoint[problemId, <|
@@ -27163,7 +28333,7 @@ Module[{
 
             (* Skip linear-order finding when resuming past this stage *)
             stSetUIStage[uiComms, "FindingLinearOrders", 4];
-            If[resumeFrom =!= "AfterLinearOrder",
+            If[!MemberQ[{"AfterLinearOrder", "AfterIntegration"}, resumeFrom],
                 (* Mirror of STEvaluateGraph's pinned-gauge fix: the non-scan
                    LR search Abort[]s on the first NOLR face (ScanGauges->False,
                    SubTropica.wl ~14861), which would unwind past the "Fast" ->
@@ -27174,7 +28344,7 @@ Module[{
                    unlike the graph branch (which resolves Automatic->False),
                    no separate FindRoots escalation is needed.  A genuine NOLR
                    under "Standard" re-aborts as before. *)
-                Module[{ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
+                Module[{lrAborted = False, ledgerBefore = {$stHFSearchIncompleteFaces, $stHFSearchIncompleteCount,
                             $stHFSearchIncompleteSkipped, $stHFSearchIncompletePrunedCalls}},  (* the incomplete-search ledger as it stands before the trial pass: a recovery restores it, since the trial pass's entry is superseded *)
                 Block[{$stFaceNOLRDeferred = {}},  (* held verdict messages of the trial pass, see the definition *)
                   CheckAbort[
@@ -27224,8 +28394,9 @@ Module[{
                     ],
                     (* any other abort, and a genuine NOLR of the recovery: print
                        the held verdict, if any, and re-raise (uninterruptible) *)
-                    AbortProtect[$stEmitDeferredNOLR[]; Abort[]]
-                  ]
+                    AbortProtect[$stEmitDeferredNOLR[]; lrAborted = True]
+                  ];
+                  If[lrAborted, Abort[]]   (* INV-ABORT-AFTER-CHECK *)
                 ]];
                 ForgetProportionalPolynomialsQ[];
             ];
@@ -27233,7 +28404,10 @@ Module[{
             STEchoLinearOrders[problemId];
 
             (* MethodPolysAndPairs: "Fast" -> "Standard" fallback if simple LR hit NOLR *)
-            If[resumeFrom =!= "AfterLinearOrder" && methodPolysAndPairs === "Fast" && stAnyFaceNOLR[problemId],
+            (* v2: on the undamped route the retry under "Standard" is never entered (it would
+               run the per-face search); a face without its order fails the check below *)
+            If[!MemberQ[{"AfterLinearOrder", "AfterIntegration"}, resumeFrom] && methodPolysAndPairs === "Fast" &&
+               !AssociationQ[$stUndampedRouteState] && stAnyFaceNOLR[problemId],
                 Print["[NOLR fallback] No linearly-reducible order found for all epsilon orders \[LongDash] truncating to the requested Order..."];
                 methodPolysAndPairs = "Standard";
                 Quiet@STClearDirectories[problemId];
@@ -27254,6 +28428,16 @@ Module[{
                 STEchoLinearOrders[problemId];
             ];
 
+            (* v2: the check before the launcher (plan, route state 4).  The terms of the
+               undamped expansion are right only along the order of the route, so every face
+               directory must hold that order and the letters that were certified, whichever
+               path wrote or reused them.  A failed check ends the call. *)
+            If[AssociationQ[$stUndampedRouteState],
+                With[{chk$ = stUndampedLauncherCheck[problemId, $stUndampedRouteState, expansion]},
+                    If[chk$ =!= True,
+                        Message[STIntegrate::undampedcheck, chk$];
+                        Throw[$Failed, "stEvalEulerExit"]]]];
+
             If[stopAt === "AfterLinearOrder",
                 STSaveCheckpoint[problemId, <|
                     "ProblemID" -> problemId, "Pref" -> pref, "Integrand" -> integrand,
@@ -27270,6 +28454,12 @@ Module[{
 
         stSetUIStage[uiComms, "Integrating", If[doScan, 9, 6]];
         stUpdateUIComms[uiComms, "JobTrackingDir", $STJobTrackingDir];
+        (* v2: a resume from "AfterIntegration" has the results of the faces on disk and goes
+           straight to the assembly, unless a face has no result or the call asks not to
+           reuse results *)
+        If[resumeFrom =!= "AfterIntegration" || OptionValue["ReuseExistingResults"] === False ||
+            ! AllTrue[stReadResultsDirs[problemId, "/*"],
+              FileExistsQ[FileNameJoin[{#, "result.m"}]] && FileExistsQ[FileNameJoin[{#, "successQ.m"}]] && TrueQ[Quiet[Get[FileNameJoin[{#, "successQ.m"}]]]] &],
         Monitor[
             runQuietTimed[
                 STLaunchHyperIntica[problemId,
@@ -27285,6 +28475,25 @@ Module[{
                 verbose, showTimings, "Time taken to integrate:"
             ],
             monitorDisplay
+        ]];
+
+        (* v2: the launcher merges the letter tables of the faces it integrates in this call
+           only (see stMergeFaceLetterTables) *)
+        If[resumeFrom =!= None && findRootsValue =!= False && stMergeFaceLetterTables[problemId] === $Failed,
+            Throw[$Failed, "stEvalEulerExit"]];
+
+        (* v2: "StopAt" -> "AfterIntegration" leaves the results of the faces on disk, and
+           "StartAt" from this checkpoint performs the assembly only.  Without a gauge scan:
+           the checkpoint of a scan holds more state than this stop saves. *)
+        If[stopAt === "AfterIntegration" && !TrueQ[doScan],
+            (* the memoization caches are cleared as after every integration (see below) *)
+            ForgetAllMemo[];
+            ParallelEvaluate[ForgetAllMemo[]];
+            STSaveCheckpoint[problemId, <|
+                "ProblemID" -> problemId, "Pref" -> pref, "Integrand" -> integrand,
+                "XVars" -> xvars, "Coeffs" -> coeffs, "Expansion" -> expansion,
+                "OrderValue" -> effectiveOrder, "OutputOrder" -> outputOrder, "StopAt" -> stopAt, "Timestamp" -> DateString[]|>];
+            Throw[<|"CheckpointID" -> problemId, "Result" -> stReadResultsDirs[problemId, "/*"]|>, "stEvalEulerExit"]
         ];
 
         (* Mirror STEvaluateGraph:15211: clear HyperIntica memoization caches on
@@ -27309,7 +28518,7 @@ Module[{
             stStageTime["Series-1", Series[#, {eps, 0, outputOrder}]] & //
             stStageTime["zeta->mzv", # /. zeta -> mzv] & //
             stStageTime["Collect+SimplifyOutput",
-                Collect[Normal[#], eps^___, OptionValue["SimplifyOutput"]]] & //
+                stCollectSimplified[Normal[#], OptionValue["SimplifyOutput"]]] & //
             stStageTime["CleanZeroInf",
                 If[OptionValue["CleanOutput"] =!= False, CleanZeroInf[#], #]] & //
             stStageTime["Series-2", Series[#, {eps, 0, outputOrder}]] & //
@@ -27324,7 +28533,7 @@ Module[{
                accuracy lie.  Strictly truncate to outputOrder; if the series
                starts above outputOrder, return an empty-sentinel SeriesData
                so callers know "0 up through outputOrder, higher not tracked". *)
-            stStageTime["stWrapRootSubs", stWrapRootSubs[#]] & //
+            stStageTime["stWrapRootSubs", stWrapRootSubs[#, outputOrder]] & //
             (* v1.0.443: if the reported series starts at \[CurlyEpsilon]^nmin with nmin >
                outputOrder, Mathematica's Series left a "bonus" leading
                coefficient that STIntegrate only partially computed (the
@@ -27371,6 +28580,11 @@ Module[{
     ];
 
     stSetUIStage[uiComms, "Done", If[doScan, 10, 7]];
+    (* Failure sentinels pass through unwrapped (issue #51): the expansionfailed
+       check above hands $Failed/$Aborted to `result` via the Overall-timing
+       wrapper, and wrapping a sentinel in SeriesData would masquerade as a
+       zero series. *)
+    If[result === $Failed || result === $Aborted, Return[result]];
     (* Guarantee SeriesData output: if the assembly pipeline did not produce
        a SeriesData (e.g. eps-free result), wrap it now. *)
     result = If[Head[result] =!= SeriesData && Head[result] =!= Hold && !AssociationQ[result] && result =!= $Failed && result =!= $Aborted && IntegerQ[outputOrder] && FreeQ[result, eps],
@@ -27437,6 +28651,35 @@ STEvaluateGraphFromPropagators[propagators_List, opts:OptionsPattern[]] :=
 
 Options[stEvaluateGraphFromPropagatorsCore] = Options[STEvaluateGraphFromPropagators];
 
+(* stNegativeInDomainQ[p, vars]: True if the polynomial p in vars has numerical real
+   coefficients and takes a negative value at positive vars.  With coefficients of both signs
+   the test evaluates p at up to 2000 points with x between 10^-3 and 10^3, so that True is
+   certain and False can miss a narrow region.  A coefficient with a symbol gives False on
+   purpose: to set one invariant to 1 and to keep the others as symbols (MM3 -> 1, MM1 -> z zb)
+   is the common choice of units, and the user continues such a result in the symbols. *)
+stNegativeInDomainQ[p_, vars_List] := Module[{rules, c, e, u},
+  If[NumericQ[p], Return[TrueQ[p < 0]]];
+  If[! PolynomialQ[p, vars], Return[False]];
+  rules = CoefficientRules[Expand[p], vars]; c = N[rules[[All, 2]]]; e = N[rules[[All, 1]]];
+  Which[
+   ! VectorQ[c, NumericQ[#] && Im[#] == 0 &] || AllTrue[c, # >= 0 &], False,
+   AllTrue[c, # <= 0 &], True,
+   True, u = BlockRandom[SeedRandom[1];
+      RandomReal[{-3, 3} Log[10.], {Clip[Floor[2*10^7/Length[c]], {50, 2000}], Length[vars]}]];
+    AnyTrue[Exp[u . Transpose[e]] . c, # < 0 &]]];
+
+(* stWarnPhysicalNumbers[{pref, integrand, xvars, coeffs}] (side finding 49, 2026-12-29): the
+   message for numerical kinematics at which a polynomial with an eps-dependent exponent
+   changes its sign in the domain.  A symbol keeps its place in Log[-q^2], and the user
+   continues it with i0; the number q^2 = 5 gives Log[-5] on the principal branch, which is
+   q^2 - i0.  The values stay as they are. *)
+STIntegrate::physicalpoint = "The numerical kinematics is not Euclidean: `1` changes its sign, or is negative, in the integration domain. The result takes the principal branch of every logarithm and power, not the Feynman i0, so it can be the complex conjugate of the integral or another value. STNIntegrate gives the value at such a point.";
+stWarnPhysicalNumbers[{pref_, integrand_, xvars_List, _}] := Module[{bad},
+  bad = SelectFirst[DeleteDuplicates[Cases[{pref, integrand}, Power[b_, ex_] /; ! FreeQ[ex, eps] && b =!= -1 :> b, Infinity]],
+    stNegativeInDomainQ[#, xvars] &, None];
+  If[bad =!= None, Message[STIntegrate::physicalpoint, Short[bad, 2]]]];
+stWarnPhysicalNumbers[_] := Null;
+
 stEvaluateGraphFromPropagatorsCore[propagators_List, opts:OptionsPattern[]] :=
     Module[{normalization, symResult, norm, gaugeOpt, gaugeRule, integ, xv, eulerOpts},
     normalization = OptionValue["Normalization"];
@@ -27450,6 +28693,7 @@ stEvaluateGraphFromPropagatorsCore[propagators_List, opts:OptionsPattern[]] :=
        with Part::partd, so bail out here with a clear failure value. *)
     If[!MatchQ[symResult, {_, _, _List, _}],
       Return[$Failed]];
+    stWarnPhysicalNumbers[symResult];
     (* STSymanzik returns integrand in internal convention (includes Times@@xvars measure factor).
        Divide by Times@@xvars to convert to user-facing convention before passing to
        STEvaluateEulerIntegral, which multiplies by Times@@xvars at its input boundary. *)
@@ -27493,7 +28737,7 @@ stEvaluateGraphFromPropagatorsCore[propagators_List, opts:OptionsPattern[]] :=
      STEvaluate[propagators, opts]
            propagators - list of inverse propagators (q^2 - m^2), e.g. {q[1]^2, (q[1]-p[1])^2 - m^2}
                          kinematics via "Substitutions"->{...}, dimension via "Dimension"->4-2eps
-           \[RightArrow] dispatches to STEvaluateGraphFromPropagators
+           \[RightArrow] dispatches to STEvaluateGraphFromPropagators 
          \[RightArrow] dispatches to STEvaluateGraphFromPropagators
 
      STEvaluate[{pref, integrand, xvars, coeffs}, opts]
@@ -27614,17 +28858,25 @@ Options[STIntegrate] = DeleteDuplicatesBy[
 Options[STIntegrateHF] = Options[STIntegrate];
 
 
+(* stStopAtValidQ[v]: v is a value of "StopAt" that the evaluators know: Automatic (or
+   None, which older scripts pass for "no stop") or one of the stage names of
+   $STOptionValues. *)
+stStopAtValidQ[v_] := v === None || MemberQ[$STOptionValues["StopAt"], v];
+STIntegrate::badstopat = "Unknown \"StopAt\" -> `1`. The stages are `2`. Nothing was computed.";
+
 (* Valid option values for all STIntegrate options *)
 $STOptionValues = <|
     "Order"                  -> {Automatic, "integer n = expand through eps^n"},
-    "StopAt"                 -> {Automatic, "AfterBuildingIntegrand", "AfterExpansion", "AfterLinearOrder", "AfterMinimalLRCheck", "AfterMinimalLRCheckOneShot"},
+    "StopAt"                 -> {Automatic, "AfterBuildingIntegrand", "AfterExpansion", "AfterLinearOrder", "AfterIntegration", "AfterMinimalLRCheck", "AfterMinimalLRCheckOneShot"},
     "Rationalize"            -> {Automatic, True, False, "the root-handling escalation: Automatic (default) tries strict, then \"FindRoots\"->True algebraic letters, then the carry / Euler-rationalization rung -- each per face, only as far as needed; True forces the carry rung available; False stops before it (strict + algebraic letters only).  Replaces the deprecated \"Carry\" option."},
     "Carry"                  -> {False, True, "DEPRECATED silent alias for \"Rationalize\" (True = Rationalize->True, False = Rationalize->False); prefer \"Rationalize\"."},
     "ScorePruneFactor"       -> {Automatic, "Infinity = exhaustive (default)", "real X >= 1 = drop partial orders scoring > X times the best of their length.  v1.2.12: with a finite prune the rationalization (carry) escalation is SKIPPED unless \"Rationalize\" -> True is set explicitly (the carry search cannot honor a prune); a no-order outcome then reports as ::nolrcarryskip, which is NOT a proof of non-reducibility.  Values below 1 or non-real values are rejected with a message (they could silently disable pruning or corrupt the result in earlier releases)"},
-    "TimeBudget"             -> {Automatic, "Automatic = inherit the HF_LR_TIME_BUDGET_S environment (loader default 180 s)", "N >= 0 seconds = per-call deadline on every LR order search of this call (0 or Infinity = no deadline).  Reaches the in-process dylib, the CLI child, AND launched subkernels (unlike a controller-side SetEnvironment).  A budget abort is reported as ::budgetexceeded / ::noorderbudget / ::nolrbudget -- an ABORT, never a NOLR verdict (v1.2.12.1, issue #52 round 3).  NOTE: this budget guards the ORDER SEARCH only, never the integration itself -- for that see \"MemoryBudget\""},
+    "TimeBudget"             -> {Automatic, "Automatic = inherit the HF_LR_TIME_BUDGET_S environment (loader default 180 s)", "N >= 0 seconds = per-call deadline on every LR order search of this call (0 or Infinity = no deadline).  Reaches the in-process dylib, the CLI child, AND launched subkernels (unlike a controller-side SetEnvironment).  A budget abort is reported as ::budgetexceeded / ::noorderbudget / ::nolrbudget -- an ABORT, never a NOLR verdict (v1.2.12.1, issue #52 round 3).  NOTE: this budget guards the ORDER SEARCH only, never the integration itself -- for that see \"MemoryBudget\"", "On the undamped subtraction a positive finite N is the limit of each search tier per gauge; 0 and Infinity keep the limits of that route."},
     "MemoryBudget"           -> {Automatic, "Automatic = inherit the HF_MEM_BUDGET_MB environment (unset = no fuse)", "N > 0 MB = per-call peak-RSS fuse on every CLI INTEGRATION child of this call (0 or Infinity = no fuse; engine 1.2.13.1+).  A breach returns a structured STHyperFlint::budgetexceeded abort -- or, if the engine cannot reach a graceful checkpoint within 10 s, a loud exit 97 with the measured peak on stderr -- instead of the silent out-of-memory SIGSEGV (exit 139) that unfused engines die with.  Reaches launched subkernels (pushed like \"TimeBudget\"); deliberately NOT armed on the in-process dylib leg, whose getrusage sees the whole Wolfram kernel (issue #52 round 4)"},
     "SolverBound"            -> {Automatic, "Automatic = inherit $STSolverBound (10^9, effectively unbounded)", "finite integer N > 0 = size bound on the operands of the Lungo LR solver's discriminant/resultant step.  FAIL-CLOSED (issue #52): an operand above the bound ABORTS the search with STFubiniLR::boundtrip rather than being skipped, because skipping under-approximates the singularity set and can certify an order that is NOT linearly reducible (measured at 28% of truncation-certified orders on a 91-face sample).  A bound trip is NOT a proof that no linearly reducible order exists.  To bound a runaway search soundly use \"ScorePruneFactor\" -> N (prunes candidate ORDERS), \"EulerFilter\" -> True, or HF_LR_TIME_BUDGET_S.  Consumed only on the Mma LR path (LROrderBackend -> \"HyperIntica\", or an HF -> Mma fallback)"},
     "EulerFilter"            -> {False, True},
+    "Subtraction"            -> {Automatic, "\"Damped\"", "\"Undamped\"", "Automatic (default) = the undamped subtraction formula (arXiv:2612.17265) for an integral that would need a Nilsson-Passare continuation or has a power divergence, with the damped route as fallback; for another divergent integral the undamped formula when its order search succeeds within 20 s, and the damped route otherwise (also for a call with a stop value, a user order, or an option that steers the damped route); the damped route for a finite integral.  \"Damped\" = always the damped route (v1).  \"Undamped\" = the undamped route, which stops with a message where Automatic would fall back.  $STLastRoute holds the record of the last decision."},
+    "CertifyOrder"           -> {True, False, "undamped route: True (default) = every term needs a certificate of linear reducibility along the one integration order; False = skip the certificates for a user's \"IntegrationOrder\", at the user's risk"},
     "IntegrationOrder"       -> {None, "Automatic = legacy auto-search (default)", "{x1, ..., xn} (symbols) = GLOBAL order, projected per face", "{fspec -> order, ...} (rules) = PER-FACE (fspec = SelectFaces vocabulary: i, (o->i), pattern {eps,face} pair e.g. {_,1}, OR-list e.g. {1,4}, Except[...])"},
     "IntegrationOrderVerify" -> {False, Automatic, True, "\"Strict\"", "False (default) = pure set, no verify call; Automatic/True = HF verify_order warn+proceed on NOT-LR; \"Strict\" = abort face on NOT-LR"},
     "FindRoots"              -> {Automatic, True, False, "Automatic = try \"FindRoots\"->False first, retry True on NOLR; True = always introduce Wm/Wp algebraic letters for deg-2+ factors; False = skip.  Canonical key is the string \"FindRoots\"; the bare symbol FindRoots is accepted as a legacy alias."},
@@ -27651,7 +28903,7 @@ $STOptionValues = <|
     "SetupInParallel"        -> {Automatic, "1 = serial", "integer n > 1 = n parallel batches"},
     "ClearCachesPerIntegrand"-> {True, False},
     "Integrator"             -> {"HyperIntica", "HyperInt", "HyperFLINT", "HyperFORM"},
-    "LROrderBackend"         -> {"Automatic: HyperIntica on Apple Silicon 1.2.16, otherwise HyperFLINT when available", "HyperIntica", "HyperFLINT"},
+    "LROrderBackend"         -> {"Automatic: HyperFLINT when available, else HyperIntica (v1.2.2 default)", "HyperIntica", "HyperFLINT"},
     "ScoreProgress"          -> {True, False},
     "CleanOutput"            -> {True, False},
     "SelectFaces"            -> {All, "integer", "{i1, i2, ...}", "epsOrder -> face", "Except[{...}]"},
@@ -27702,7 +28954,7 @@ $STAutocompletionData = <|
     "STIntegrate" -> <|
         "Order"                   -> {"Automatic", "-2", "-1", "0", "1", "2", "3", "4"},
         "StopAt"                  -> {"Automatic", "\"AfterBuildingIntegrand\"", "\"AfterExpansion\"",
-                                      "\"AfterLinearOrder\"", "\"AfterMinimalLRCheck\""},
+                                      "\"AfterLinearOrder\"", "\"AfterIntegration\"", "\"AfterMinimalLRCheck\""},
         "Substitutions"           -> {"{}", "{Subscript[s,1,2] -> 100, Subscript[s,2,3] -> -1}"},
         "CleanOutput"             -> {"True", "False"},
         "Verbose"                 -> {"True", "False"},
@@ -28503,7 +29755,7 @@ stDependencyPrintTerminal[headerNames_List, rows_List] := Module[
    Subscript[M, i], eps, z, zb, ...) land in Global` rather than
    SubTropica`.  Keep it separate from other constants so the giant
    escaped literal stays out of any code reader's eyeline. *)
-$stBenchmarkCasesSource = "(* ::Package:: *)\n\n(* mgDiagrams.wl\n   Curated STBenchmark test cases.\n\n   Two splits exist for the `diagrams` category:\n\n       diagramsShort \\[LongDash] 7 cases, the default smoke test.  Covers the main\n                     STIntegrate code paths inside the `diagrams` family\n                     (Substitutions + CleanOutput, MethodLR -> \"Lungo\",\n                     IR-divergent box, banana with mass remap, D = 6 - 2eps\n                     + Gauge, Nilsson-Passare analytic continuation, and\n                     FindRoots algebraic letters).  The remaining four\n                     categories (propagators, eulerIntegrands,\n                     nIntDiagrams, nIntEuler) are common between Short\n                     and Long, so Short also smoke-tests Form-2 propagator\n                     input, Form-3 Euler integrands, and the numerical\n                     STNIntegrate paths via those common lists.\n\n       diagramsLong  \\[LongDash] 22 cases, every one verified numerically\n                     against pySecDec at relErr < 10^-3 in a prior\n                     session.  Use this for developer regression coverage.\n\n   Apply with:\n       STBenchmark[]                       (* runs Short; default *)\n       STBenchmark[\"Suite\" -> \"Long\"]      (* runs the full set *)\n*)\n\n\n(* ================================================================== *)\n(*        SHORT SUITE \\[LongDash] default STBenchmark[] smoke test, 7 cases     *)\n(* ================================================================== *)\n\ndiagramsShort = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop triangle with symbolic node masses + numeric Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Substitutions, Order, CleanOutput *)\n  {{{{{1, 2}, 0}, {{1, 3}, 0}, {{2, 3}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"Order\" -> 0,\n   \"Substitutions\" -> {MM1 -> (1 - z) (1 - zb), MM2 -> z zb, MM3 -> 1},\n   \"CleanOutput\" -> True},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 3-loop cylinder (fully massless) with MethodLR -> \"Lungo\" \\[HorizontalLine]\\[HorizontalLine]\n     exercises: MethodLR = \"Lungo\" path at a non-trivial loop order *)\n  {{{{{1, 2}, 0}, {{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}},\n   \"MethodLR\" -> \"Lungo\",\n   \"Order\" -> 0},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop massless box (4 vertices, 4 edges, all external legs) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: IR-divergent default path at D = 4 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-2 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: non-default Dimension + mass-parameter remap via Substitutions *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Triangle at D = 6 - 2eps with explicit Gauge \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Gauge -> {x1 -> 1} option at D = 6 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{1, 3}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Pentagon with 2 internal masses + 2 vertex masses (Nilsson-Passare) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: mixed-mass topology triggering Nilsson-Passare analytic\n     continuation in STExpandIntegral *)\n  {{{{{1, 2}, 0}, {{2, 3}, Subscript[m, 2]}, {{3, 4}, Subscript[m, 3]},\n     {{1, 4}, 0}, {{2, 4}, 0}},\n    {{1, 0}, {2, Subscript[M, 2]}, {3, 0}, {4, Subscript[M, 4]}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Diagonal massive box with FindRoots \\[HorizontalLine]\\[HorizontalLine]\n     exercises: fully-massive regime with two diagonal massive edges +\n     FindRoots algebraic-letters path (Wm/Wp introduction via HyperInt) *)\n  {{{{{1, 3}, m}, {{1, 2}, 0}, {{2, 4}, m}, {{3, 4}, 0}},\n    {{1, m}, {2, m}, {3, m}, {4, m}}},\n   \"FindRoots\" -> True}\n\n};\n\n\n(* ================================================================== *)\n(*        LONG SUITE \\[LongDash] full developer regression coverage, 22 cases   *)\n(* ================================================================== *)\n\ndiagramsLong = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop triangle with symbolic node masses + numeric Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Substitutions, Order, CleanOutput *)\n  {{{{{1, 2}, 0}, {{1, 3}, 0}, {{2, 3}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"Order\" -> 0,\n   \"Substitutions\" -> {MM1 -> (1 - z) (1 - zb), MM2 -> z zb, MM3 -> 1},\n   \"CleanOutput\" -> True},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 3-point 6-edge topology with symbolic node masses \\[HorizontalLine]\\[HorizontalLine]\n     exercises: higher-loop topology under the same {M_i, z, zb} Substitutions *)\n  {{{{{1, 4}, 0}, {{2, 4}, 0}, {{2, 3}, 0}, {{3, 5}, 0}, {{1, 5}, 0}, {{4, 5}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"Substitutions\" -> {MM1 -> (1 - z) (1 - zb), MM2 -> z zb, MM3 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 3-loop cylinder (fully massless) with MethodLR -> \"Lungo\" \\[HorizontalLine]\\[HorizontalLine]\n     exercises: MethodLR = \"Lungo\" path at a non-trivial loop order *)\n  {{{{{1, 2}, 0}, {{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}},\n   \"MethodLR\" -> \"Lungo\",\n   \"Order\" -> 0},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop massless box (4 vertices, 4 edges, all external legs) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: IR-divergent default path at D = 4 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-2 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: non-default Dimension + mass-parameter remap via Substitutions *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-3 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}, {{1, 2}, 0}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-4 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}, {{1, 2}, 0}, {{1, 2}, 0}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-5 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]},\n     {{1, 2}, 0}, {{1, 2}, 0}, {{1, 2}, 0}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 2-point 5-edge topology at D = 6 - 2eps (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, 0}, {{1, 3}, 0}, {{3, 4}, 0}, {{2, 4}, 0}, {{3, 4}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 1]}}},\n   \"Dimension\" -> 6 - 2 eps},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 2-point 5-edge topology at D = 6 - 2eps (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 3}, 0}, {{2, 3}, 0}, {{1, 4}, 0}, {{2, 4}, 0}, {{3, 4}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 1]}}},\n   \"Dimension\" -> 6 - 2 eps},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Triangle at D = 6 - 2eps with Gauge \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Gauge -> {x1 -> 1} option at D = 6 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{1, 3}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 1 (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 2 (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, 0}, {2, M}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 3 (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, 0}, {2, 0}, {3, M}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 1 (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{3, 5}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 2 (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{3, 5}, 0}},\n    {{1, 0}, {2, M}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 3 (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{3, 5}, 0}},\n    {{1, 0}, {2, 0}, {3, M}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 1 (variant C) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}, {{4, 5}, 0}, {{1, 5}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 2 (variant C) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}, {{4, 5}, 0}, {{1, 5}, 0}},\n    {{1, 0}, {2, M}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Pentagon with 2 internal masses + 2 vertex masses (Nilsson-Passare) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: mixed-mass topology triggering Nilsson-Passare analytic\n     continuation in STExpandIntegral *)\n  {{{{{1, 2}, 0}, {{2, 3}, Subscript[m, 2]}, {{3, 4}, Subscript[m, 3]},\n     {{1, 4}, 0}, {{2, 4}, 0}},\n    {{1, 0}, {2, Subscript[M, 2]}, {3, 0}, {4, Subscript[M, 4]}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Diagonal massive box with FindRoots \\[HorizontalLine]\\[HorizontalLine]\n     exercises: fully-massive regime with two diagonal massive edges +\n     FindRoots algebraic-letters path (Wm/Wp introduction via HyperInt) *)\n  {{{{{1, 3}, m}, {{1, 2}, 0}, {{2, 4}, m}, {{3, 4}, 0}},\n    {{1, m}, {2, m}, {3, m}, {4, m}}},\n   \"FindRoots\" -> True},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 2-loop triangle-box, three distinct external masses (z, zb) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: SetProblemID + (z, zb) rationalizing Substitutions; the\n     weight-4 answer reproduces the closed form in arXiv:2507.17815.\n     Source: PaperChecks.wl Lstlisting 19 (Sec. 4.1.2). *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"SetProblemID\"  -> \"TriangleBox-Long\",\n   \"Substitutions\" -> {MM1 -> (1 - zz)(1 - zzb), MM2 -> zz zzb, MM3 -> 1}}\n\n};\n\n\n(* Backwards-compatible alias for anything that imported the old\n   `diagrams` symbol directly. *)\ndiagrams = diagramsShort;\n\n\n(* ================================================================== *)\n(*  COMMON CATEGORIES \\[LongDash] run in BOTH Short and Long suites               *)\n(*  These lists populate the four formerly-empty STBenchmark categories. *)\n(*  Kept light enough that even Short stays manageable.               *)\n(* ================================================================== *)\n\n(* Form-2 (propagator-list) STIntegrate cases. *)\npropagators = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Squared tadpole with tensor numerators \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Form-2 propagator list + tensor numerators + Exponents\n                with negative powers (numerator factors).\n     Note: l, q must be in SubTropica` context (not Global`); without\n           explicit \"LoopMomenta\", STIntegrate's auto-detection compares\n           against SubTropica`l / SubTropica`q.  Under the loader's\n           restricted ContextPath bare `l` would land in Global`, the\n           auto-detect would miss it, and the dispatcher would fall into\n           a degenerate path (no warning, but a wrong/trivial answer).\n     Source: PaperChecks.wl Lstlisting 9 (Sec. 2.3). *)\n  {{SubTropica`l[1]\\[CenterDot]SubTropica`l[1] - mm,\n    SubTropica`q[1]\\[CenterDot]SubTropica`l[1],\n    SubTropica`q[2]\\[CenterDot]SubTropica`l[1]},\n   \"Exponents\" -> {2, -1, -1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Soft anomalous dimensions, 2 loops (arXiv:2509.18017 Eq. D.11) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: eikonal (v.k) propagators + tensor numerators + LoopMomenta\n                + custom Normalization + MethodPolysAndPairs + Gauge.  The\n                option-densest single case in the suite.\n     Source: PaperChecks.wl Lstlisting 22 (Sec. 4.2). *)\n  {{k[1]\\[CenterDot]k[1], k[2]\\[CenterDot]k[2],\n    (k[1] + k[2])\\[CenterDot](k[1] + k[2]),\n    v[1]\\[CenterDot]k[1] - 1, v[2]\\[CenterDot]k[2] - 1,\n    -\\[Beta]\\[CenterDot](k[1] + k[2]),\n    v[2]\\[CenterDot]k[1], \\[Beta]\\[CenterDot]k[2], v[1]\\[CenterDot]k[2]},\n   \"Exponents\"           -> {1, 1, 1, 1, 1, 1, -1, 0, 0},\n   \"Substitutions\"       -> {v[1]\\[CenterDot]v[1] | v[2]\\[CenterDot]v[2] -> 1,\n                             v[1]\\[CenterDot]\\[Beta] -> -y, v[2]\\[CenterDot]\\[Beta] -> -1,\n                             \\[Beta]\\[CenterDot]\\[Beta] -> 0,\n                             v[1]\\[CenterDot]v[2] -> -(1/2)(1/a12 + a12)},\n   \"LoopMomenta\"         -> {k[1], k[2]},\n   \"Normalization\"       -> -(4 Exp[EulerGamma])^(2 eps),\n   \"Order\"               -> -1,\n   \"MethodPolysAndPairs\" -> \"Standard\",\n   \"Gauge\"               -> {x5 -> 1}}\n\n};\n\n\n(* Form-3 (Euler integrand) STIntegrate cases. *)\neulerIntegrands = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Toy 2-variable Euler integrand x1^eps x2^eps (1+x1+x2)^(-3 eps) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Form-3 bare-symbol input (default [0,Infinity) integration);\n                exercises the tropical-fan analysis at minimum complexity.\n     Source: PaperChecks.wl Sec. 4 (Tropical algorithm, line 213). *)\n  {x1^eps x2^eps (1 + x1 + x2)^(-3 eps), x1, x2},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] EEC quadruple at J1=1, J2=2 (arXiv:2512.23791 Eq. A.14) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: pre-built {prefactor, integrand, xvars, coeffs} tuple\n                input form on a non-Feynman Euler integrand from\n                gravitational energy-energy correlators.  Uses\n                HyperIntica`STFactorAndTrackRoots to handle\n                quadratically-irreducible polynomials in the denominator.\n     Source: the real-emission integrand of arXiv:2512.23791 (A.14) with\n             (3.15)-(3.17) after x -> x/(1+x), at J1 = 1, J2 = 2 (eps kept\n             as a regulator); P and Q are the two quadratics of (3.17) in\n             the mapped variable, so the tracked roots sit in the\n             denominator.  Until 2026-09-28 the case divided the factored\n             numerator by the numerator, which cancelled both quadratics\n             and integrated (1+x)^-3 in disguise; the paper's companion\n             notebook had the same defect (proposals document 1.3).\n             Value: eps^0 with explicit[P], explicit[Q] restored equals\n             Integrate[(1-x)/(P Q), {x, 0, 1}] = 4.50290562836743... at\n             {z -> 1/3, y1 -> 1/5, y2 -> 2/7}\n             (notes/paper_submission_2026-09/evidence/tracked_roots/). *)\n  {{1,\n    ((x^(-2 eps) (1 + x)^(1 + 2 eps) (1 + x (1 - z))^(2 eps)) /\n     (HyperIntica`STFactorAndTrackRoots[\n        1 - y2 + (2 - y1 - y2 - z) x + (1 - y1) (1 - z) x^2, x, P] *\n      HyperIntica`STFactorAndTrackRoots[\n        y2 + (y1 + y2 - z) x + y1 (1 - z) x^2, x, Q])),\n    {x},\n    {ee, \\[CapitalDelta], z, y1, y2}},\n   \"SimplifyOutput\" -> Identity}\n\n};\n\n\n(* Numerical STNIntegrate cases on graph-form input. *)\nnIntDiagrams = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Elliptic kite, generic masses (not linearly reducible) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: numerical fallback to pySecDec on a non-LR (elliptic)\n                topology where the symbolic STIntegrate path would block.\n                Substitution values use the SubTropica squared-mass\n                convention (mm_i = (linear m_i)^2; MM = (external M)^2 =\n                (31 I/5)^2 = -961/25, real-valued so pySecDec accepts it).\n     Source: PaperChecks.wl Lstlisting 13 (Sec. 2.4). *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 3}, Subscript[m, 2]}, {{1, 4}, Subscript[m, 3]},\n     {{2, 3}, Subscript[m, 4]}, {{2, 4}, Subscript[m, 5]}},\n    {{3, M}, {4, M}}},\n   \"Substitutions\" -> {mm1 -> (67/23)^2, mm2 -> (59/31)^2, mm3 -> (159/31)^2,\n                       mm4 -> (59/131)^2, mm5 -> (117/137)^2, MM -> -961/25}}\n\n};\n\n\n(* Numerical STNIntegrate cases on Euler-integrand input. *)\nnIntEuler = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Massless double-box Symanzik integrand, bare-symbol form \\[HorizontalLine]\\[HorizontalLine]\n     exercises: numerical STNIntegrate on a parametric integrand built by\n                hand from U/F polynomials (no graph form, no automatic\n                Symanzik build).  Bare symbols default the integration\n                domain to [0,Infinity).\n     Note: Mandelstams must be in SubTropica` context (not Global`); under\n           the loader's restricted ContextPath, bare `s12` would land in\n           Global` and the Form-6 dispatcher's pySecDec backend would not\n           recognise it (the `coeffs` extraction runs in SubTropica`Private`,\n           where Global` is off ContextPath).  Explicit context qualification\n           bypasses the issue.\n     Source: PaperChecks.wl Lstlisting 15 (Sec. 2.4, line 179). *)\n  {Exp[3 eps EulerGamma] Gamma[3 eps]\n     (x1 x2 + x1 x3 + x2 x3 + x1 x5 + x2 x5 + x1 x2 x5 + x1 x3 x5 +\n      x2 x3 x5 + x1 x6 + x2 x6 + x1 x5 x6 + x2 x5 x6)^(2 (-1 + 2 eps))\n     (-(SubTropica`s23 x1 x2 x5 +\n        SubTropica`s12 (x1 x3 x6 + x2 x3 x6 + x1 x3 x5 x6 +\n                        x2 x3 x5 x6)))^(-3 eps),\n   x1, x2, x3, x5, x6,\n   \"Substitutions\" -> {SubTropica`s12 -> -7/31, SubTropica`s23 -> -43/89}}\n\n};";
+$stBenchmarkCasesSource = "(* ::Package:: *)\n\n(* mgDiagrams.wl\n   Curated STBenchmark test cases.\n\n   Two splits exist for the `diagrams` category:\n\n       diagramsShort \\[LongDash] 7 cases, the default smoke test.  Covers the main\n                     STIntegrate code paths inside the `diagrams` family\n                     (Substitutions + CleanOutput, MethodLR -> \"Lungo\",\n                     IR-divergent box, banana with mass remap, D = 6 - 2eps\n                     + Gauge, Nilsson-Passare analytic continuation, and\n                     FindRoots algebraic letters).  The remaining four\n                     categories (propagators, eulerIntegrands,\n                     nIntDiagrams, nIntEuler) are common between Short\n                     and Long, so Short also smoke-tests Form-2 propagator\n                     input, Form-3 Euler integrands, and the numerical\n                     STNIntegrate paths via those common lists.\n\n       diagramsLong  \\[LongDash] 22 cases, every one verified numerically\n                     against pySecDec at relErr < 10^-3 in a prior\n                     session.  Use this for developer regression coverage.\n\n   Apply with:\n       STBenchmark[]                       (* runs Short; default *)\n       STBenchmark[\"Suite\" -> \"Long\"]      (* runs the full set *)\n*)\n\n\n(* ================================================================== *)\n(*        SHORT SUITE \\[LongDash] default STBenchmark[] smoke test, 7 cases     *)\n(* ================================================================== *)\n\ndiagramsShort = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop triangle with symbolic node masses + numeric Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Substitutions, Order, CleanOutput *)\n  {{{{{1, 2}, 0}, {{1, 3}, 0}, {{2, 3}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"Order\" -> 0,\n   \"Substitutions\" -> {MM1 -> (1 - z) (1 - zb), MM2 -> z zb, MM3 -> 1},\n   \"CleanOutput\" -> True},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 3-loop cylinder (fully massless) with MethodLR -> \"Lungo\" \\[HorizontalLine]\\[HorizontalLine]\n     exercises: MethodLR = \"Lungo\" path at a non-trivial loop order *)\n  {{{{{1, 2}, 0}, {{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}},\n   \"MethodLR\" -> \"Lungo\",\n   \"Order\" -> 0},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop massless box (4 vertices, 4 edges, all external legs) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: IR-divergent default path at D = 4 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-2 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: non-default Dimension + mass-parameter remap via Substitutions *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Triangle at D = 6 - 2eps with explicit Gauge \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Gauge -> {x1 -> 1} option at D = 6 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{1, 3}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Pentagon with 2 internal masses + 2 vertex masses (Nilsson-Passare) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: mixed-mass topology triggering Nilsson-Passare analytic\n     continuation in STExpandIntegral *)\n  {{{{{1, 2}, 0}, {{2, 3}, Subscript[m, 2]}, {{3, 4}, Subscript[m, 3]},\n     {{1, 4}, 0}, {{2, 4}, 0}},\n    {{1, 0}, {2, Subscript[M, 2]}, {3, 0}, {4, Subscript[M, 4]}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Diagonal massive box with FindRoots \\[HorizontalLine]\\[HorizontalLine]\n     exercises: fully-massive regime with two diagonal massive edges +\n     FindRoots algebraic-letters path (Wm/Wp introduction via HyperInt) *)\n  {{{{{1, 3}, m}, {{1, 2}, 0}, {{2, 4}, m}, {{3, 4}, 0}},\n    {{1, m}, {2, m}, {3, m}, {4, m}}},\n   \"FindRoots\" -> True}\n\n};\n\n\n(* ================================================================== *)\n(*        LONG SUITE \\[LongDash] full developer regression coverage, 22 cases   *)\n(* ================================================================== *)\n\ndiagramsLong = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop triangle with symbolic node masses + numeric Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Substitutions, Order, CleanOutput *)\n  {{{{{1, 2}, 0}, {{1, 3}, 0}, {{2, 3}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"Order\" -> 0,\n   \"Substitutions\" -> {MM1 -> (1 - z) (1 - zb), MM2 -> z zb, MM3 -> 1},\n   \"CleanOutput\" -> True},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 3-point 6-edge topology with symbolic node masses \\[HorizontalLine]\\[HorizontalLine]\n     exercises: higher-loop topology under the same {M_i, z, zb} Substitutions *)\n  {{{{{1, 4}, 0}, {{2, 4}, 0}, {{2, 3}, 0}, {{3, 5}, 0}, {{1, 5}, 0}, {{4, 5}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"Substitutions\" -> {MM1 -> (1 - z) (1 - zb), MM2 -> z zb, MM3 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 3-loop cylinder (fully massless) with MethodLR -> \"Lungo\" \\[HorizontalLine]\\[HorizontalLine]\n     exercises: MethodLR = \"Lungo\" path at a non-trivial loop order *)\n  {{{{{1, 2}, 0}, {{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}},\n   \"MethodLR\" -> \"Lungo\",\n   \"Order\" -> 0},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 1-loop massless box (4 vertices, 4 edges, all external legs) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: IR-divergent default path at D = 4 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{1, 4}, 0}},\n    {{1, 0}, {2, 0}, {3, 0}, {4, 0}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-2 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine]\n     exercises: non-default Dimension + mass-parameter remap via Substitutions *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-3 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}, {{1, 2}, 0}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-4 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]}, {{1, 2}, 0}, {{1, 2}, 0}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Banana-5 at D = 2 - 2eps with mass Substitutions \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 2}, Subscript[m, 2]},\n     {{1, 2}, 0}, {{1, 2}, 0}, {{1, 2}, 0}},\n    {{1, M}, {2, M}}},\n   \"Dimension\" -> 2 - 2 eps,\n   \"Substitutions\" -> {MM -> 1, mm1 -> w wb, mm2 -> (1 - w) (1 - wb)}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 2-point 5-edge topology at D = 6 - 2eps (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, 0}, {{1, 3}, 0}, {{3, 4}, 0}, {{2, 4}, 0}, {{3, 4}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 1]}}},\n   \"Dimension\" -> 6 - 2 eps},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 2-point 5-edge topology at D = 6 - 2eps (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 3}, 0}, {{2, 3}, 0}, {{1, 4}, 0}, {{2, 4}, 0}, {{3, 4}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 1]}}},\n   \"Dimension\" -> 6 - 2 eps},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Triangle at D = 6 - 2eps with Gauge \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Gauge -> {x1 -> 1} option at D = 6 - 2eps *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{1, 3}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 1 (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 2 (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, 0}, {2, M}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 3 (variant A) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, 0}, {2, 0}, {3, M}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 1 (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{3, 5}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 2 (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{3, 5}, 0}},\n    {{1, 0}, {2, M}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 3 (variant B) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{3, 5}, 0}},\n    {{1, 0}, {2, 0}, {3, M}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 1 (variant C) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}, {{4, 5}, 0}, {{1, 5}, 0}},\n    {{1, M}, {2, 0}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 6-edge pentagon at D = 6 - 2eps, mass on vertex 2 (variant C) \\[HorizontalLine]\\[HorizontalLine] *)\n  {{{{{1, 2}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}, {{4, 5}, 0}, {{1, 5}, 0}},\n    {{1, 0}, {2, M}, {3, 0}}},\n   \"Dimension\" -> 6 - 2 eps,\n   \"ShowTimings\" -> False,\n   \"Gauge\" -> {x1 -> 1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Pentagon with 2 internal masses + 2 vertex masses (Nilsson-Passare) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: mixed-mass topology triggering Nilsson-Passare analytic\n     continuation in STExpandIntegral *)\n  {{{{{1, 2}, 0}, {{2, 3}, Subscript[m, 2]}, {{3, 4}, Subscript[m, 3]},\n     {{1, 4}, 0}, {{2, 4}, 0}},\n    {{1, 0}, {2, Subscript[M, 2]}, {3, 0}, {4, Subscript[M, 4]}}}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Diagonal massive box with FindRoots \\[HorizontalLine]\\[HorizontalLine]\n     exercises: fully-massive regime with two diagonal massive edges +\n     FindRoots algebraic-letters path (Wm/Wp introduction via HyperInt) *)\n  {{{{{1, 3}, m}, {{1, 2}, 0}, {{2, 4}, m}, {{3, 4}, 0}},\n    {{1, m}, {2, m}, {3, m}, {4, m}}},\n   \"FindRoots\" -> True},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] 2-loop triangle-box, three distinct external masses (z, zb) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: SetProblemID + (z, zb) rationalizing Substitutions; the\n     weight-4 answer reproduces the closed form in arXiv:2507.17815.\n     Source: PaperChecks.wl Lstlisting 19 (Sec. 4.1.2). *)\n  {{{{{1, 4}, 0}, {{1, 5}, 0}, {{2, 5}, 0}, {{2, 3}, 0}, {{3, 4}, 0}, {{4, 5}, 0}},\n    {{1, Subscript[M, 1]}, {2, Subscript[M, 2]}, {3, Subscript[M, 3]}}},\n   \"SetProblemID\"  -> \"TriangleBox-Long\",\n   \"Substitutions\" -> {MM1 -> (1 - zz)(1 - zzb), MM2 -> zz zzb, MM3 -> 1}}\n\n};\n\n\n(* Backwards-compatible alias for anything that imported the old\n   `diagrams` symbol directly. *)\ndiagrams = diagramsShort;\n\n\n(* ================================================================== *)\n(*  COMMON CATEGORIES \\[LongDash] run in BOTH Short and Long suites               *)\n(*  These lists populate the four formerly-empty STBenchmark categories. *)\n(*  Kept light enough that even Short stays manageable.               *)\n(* ================================================================== *)\n\n(* Form-2 (propagator-list) STIntegrate cases. *)\npropagators = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Squared tadpole with tensor numerators \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Form-2 propagator list + tensor numerators + Exponents\n                with negative powers (numerator factors).\n     Note: l, q must be in SubTropica` context (not Global`); without\n           explicit \"LoopMomenta\", STIntegrate's auto-detection compares\n           against SubTropica`l / SubTropica`q.  Under the loader's\n           restricted ContextPath bare `l` would land in Global`, the\n           auto-detect would miss it, and the dispatcher would fall into\n           a degenerate path (no warning, but a wrong/trivial answer).\n     Source: PaperChecks.wl Lstlisting 9 (Sec. 2.3). *)\n  {{SubTropica`l[1]\\[CenterDot]SubTropica`l[1] - mm,\n    SubTropica`q[1]\\[CenterDot]SubTropica`l[1],\n    SubTropica`q[2]\\[CenterDot]SubTropica`l[1]},\n   \"Exponents\" -> {2, -1, -1}},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Soft anomalous dimensions, 2 loops (arXiv:2509.18017 Eq. D.11) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: eikonal (v.k) propagators + tensor numerators + LoopMomenta\n                + custom Normalization + MethodPolysAndPairs + Gauge.  The\n                option-densest single case in the suite.  The normalization\n                is the N^2 of D.11, (4 E^EulerGamma)^(2 eps) at mbar = mu.\n     Source: PaperChecks.wl Lstlisting 22 (Sec. 4.2). *)\n  {{k[1]\\[CenterDot]k[1], k[2]\\[CenterDot]k[2],\n    (k[1] + k[2])\\[CenterDot](k[1] + k[2]),\n    v[1]\\[CenterDot]k[1] - 1, v[2]\\[CenterDot]k[2] - 1,\n    -\\[Beta]\\[CenterDot](k[1] + k[2]),\n    v[2]\\[CenterDot]k[1], \\[Beta]\\[CenterDot]k[2], v[1]\\[CenterDot]k[2]},\n   \"Exponents\"           -> {1, 1, 1, 1, 1, 1, -1, 0, 0},\n   \"Substitutions\"       -> {v[1]\\[CenterDot]v[1] | v[2]\\[CenterDot]v[2] -> 1,\n                             v[1]\\[CenterDot]\\[Beta] -> -y, v[2]\\[CenterDot]\\[Beta] -> -1,\n                             \\[Beta]\\[CenterDot]\\[Beta] -> 0,\n                             v[1]\\[CenterDot]v[2] -> -(1/2)(1/a12 + a12)},\n   \"LoopMomenta\"         -> {k[1], k[2]},\n   \"Normalization\"       -> (4 Exp[EulerGamma])^(2 eps),\n   \"Order\"               -> -1,\n   \"MethodPolysAndPairs\" -> \"Standard\",\n   \"Gauge\"               -> {x5 -> 1}}\n\n};\n\n\n(* Form-3 (Euler integrand) STIntegrate cases. *)\neulerIntegrands = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Toy 2-variable Euler integrand x1^eps x2^eps (1+x1+x2)^(-3 eps) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: Form-3 bare-symbol input (default [0,Infinity) integration);\n                exercises the tropical-fan analysis at minimum complexity.\n     Source: PaperChecks.wl Sec. 4 (Tropical algorithm, line 213). *)\n  {x1^eps x2^eps (1 + x1 + x2)^(-3 eps), x1, x2},\n\n  (* \\[HorizontalLine]\\[HorizontalLine] EEC quadruple at J1=1, J2=2 (arXiv:2512.23791 Eq. A.14) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: pre-built {prefactor, integrand, xvars, coeffs} tuple\n                input form on a non-Feynman Euler integrand from\n                gravitational energy-energy correlators.  Uses\n                HyperIntica`STFactorAndTrackRoots to handle\n                quadratically-irreducible polynomials in the denominator.\n     Source: the real-emission integrand of arXiv:2512.23791 (A.14) with\n             (3.15)-(3.17) after x -> x/(1+x), at J1 = 1, J2 = 2 (eps kept\n             as a regulator); P and Q are the two quadratics of (3.17) in\n             the mapped variable, so the tracked roots sit in the\n             denominator.  Until 2026-09-28 the case divided the factored\n             numerator by the numerator, which cancelled both quadratics\n             and integrated (1+x)^-3 in disguise; the paper's companion\n             notebook had the same defect (proposals document 1.3).\n             Value: eps^0 with explicit[P], explicit[Q] restored equals\n             Integrate[(1-x)/(P Q), {x, 0, 1}] = 4.50290562836743... at\n             {z -> 1/3, y1 -> 1/5, y2 -> 2/7}\n             (notes/paper_submission_2026-09/evidence/tracked_roots/). *)\n  {{1,\n    ((x^(-2 eps) (1 + x)^(1 + 2 eps) (1 + x (1 - z))^(2 eps)) /\n     (HyperIntica`STFactorAndTrackRoots[\n        1 - y2 + (2 - y1 - y2 - z) x + (1 - y1) (1 - z) x^2, x, P] *\n      HyperIntica`STFactorAndTrackRoots[\n        y2 + (y1 + y2 - z) x + y1 (1 - z) x^2, x, Q])),\n    {x},\n    {ee, \\[CapitalDelta], z, y1, y2}},\n   \"SimplifyOutput\" -> Identity}\n\n};\n\n\n(* Numerical STNIntegrate cases on graph-form input. *)\nnIntDiagrams = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Elliptic kite, generic masses (not linearly reducible) \\[HorizontalLine]\\[HorizontalLine]\n     exercises: numerical fallback to pySecDec on a non-LR (elliptic)\n                topology where the symbolic STIntegrate path would block.\n                Substitution values use the SubTropica squared-mass\n                convention (mm_i = (linear m_i)^2; MM = (external M)^2 =\n                (31 I/5)^2 = -961/25, real-valued so pySecDec accepts it).\n     Source: PaperChecks.wl Lstlisting 13 (Sec. 2.4). *)\n  {{{{{1, 2}, Subscript[m, 1]}, {{1, 3}, Subscript[m, 2]}, {{1, 4}, Subscript[m, 3]},\n     {{2, 3}, Subscript[m, 4]}, {{2, 4}, Subscript[m, 5]}},\n    {{3, M}, {4, M}}},\n   \"Substitutions\" -> {mm1 -> (67/23)^2, mm2 -> (59/31)^2, mm3 -> (159/31)^2,\n                       mm4 -> (59/131)^2, mm5 -> (117/137)^2, MM -> -961/25}}\n\n};\n\n\n(* Numerical STNIntegrate cases on Euler-integrand input. *)\nnIntEuler = {\n\n  (* \\[HorizontalLine]\\[HorizontalLine] Massless double-box Symanzik integrand, bare-symbol form \\[HorizontalLine]\\[HorizontalLine]\n     exercises: numerical STNIntegrate on a parametric integrand built by\n                hand from U/F polynomials (no graph form, no automatic\n                Symanzik build).  Bare symbols default the integration\n                domain to [0,Infinity).\n     Note: Mandelstams must be in SubTropica` context (not Global`); under\n           the loader's restricted ContextPath, bare `s12` would land in\n           Global` and the Form-6 dispatcher's pySecDec backend would not\n           recognise it (the `coeffs` extraction runs in SubTropica`Private`,\n           where Global` is off ContextPath).  Explicit context qualification\n           bypasses the issue.\n     Source: PaperChecks.wl Lstlisting 15 (Sec. 2.4, line 179). *)\n  {Exp[3 eps EulerGamma] Gamma[3 eps]\n     (x1 x2 + x1 x3 + x2 x3 + x1 x5 + x2 x5 + x1 x2 x5 + x1 x3 x5 +\n      x2 x3 x5 + x1 x6 + x2 x6 + x1 x5 x6 + x2 x5 x6)^(2 (-1 + 2 eps))\n     (-(SubTropica`s23 x1 x2 x5 +\n        SubTropica`s12 (x1 x3 x6 + x2 x3 x6 + x1 x3 x5 x6 +\n                        x2 x3 x5 x6)))^(-3 eps),\n   x1, x2, x3, x5, x6,\n   \"Substitutions\" -> {SubTropica`s12 -> -7/31, SubTropica`s23 -> -43/89}}\n\n};";
 
 stBenchmarkLoadCases[suite_String] := Module[
   {path, diagramSymbol, diagrams, propagators, eulerIntegrands,
@@ -28725,7 +29977,6 @@ stBenchmarkApplySelector[records_List, _] := records;
 stBenchmarkClearCaches[] := Module[{},
   Quiet[
     If[ValueQ[HyperIntica`$LinearFactorsCache], HyperIntica`$LinearFactorsCache = <||>];
-    If[ValueQ[$NoAlgebraicRootsContributions],  $NoAlgebraicRootsContributions = <||>];
     If[ValueQ[HyperIntica`$HyperAlgebraicLetterTable],
       HyperIntica`$HyperAlgebraicLetterTable = <||>];
     If[ValueQ[HyperIntica`$HyperAlgebraicLetterCounter],
@@ -28794,6 +30045,15 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
         input = Join[input, {"Integrator" -> "HyperIntica"}],
       True, Null]];
 
+  (* v2: the subtraction route.  "Damped" or "Undamped" goes to every symbolic
+     STIntegrate case that does not set "Subtraction" itself; Automatic leaves the
+     cases as they are.  Under "Undamped" a case for which the undamped route has no
+     certified order stops with STIntegrate::undampedstop and counts as a failure. *)
+  If[dispatcher === SubTropica`STIntegrate && MatchQ[$stBenchmarkSubtraction, "Damped" | "Undamped"] &&
+     ! AnyTrue[input, MatchQ[#, Rule["Subtraction", _] | RuleDelayed["Subtraction", _]] &],
+    input = Append[input, "Subtraction" -> $stBenchmarkSubtraction]];
+  $STLastRoute = None;   (* the record of this case only: a case that calls no integration has no route *)
+
   msgList = {};
   memBefore = MemoryInUse[];
   t0 = AbsoluteTime[];
@@ -28810,10 +30070,16 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
          bands or live Dynamic cells in a notebook).  Block-rebinding
          each to a silent function drops them without touching the
          global definitions.
-       - Run shell-redirects polymake's subprocess stdout/stderr to
-         /dev/null so polymake's "used package ppl" banner doesn't leak
-         through.  The exit status still flows through unchanged so
-         STIntegrate can detect real polymake failures.
+       - Run is rebound to a function that sends polymake's subprocess
+         stdout/stderr to /dev/null, so polymake's "used package ppl"
+         banner doesn't leak through.  It goes through RunProcess and
+         returns 256 times the exit code, which is what Run returns, so
+         STIntegrate still detects real polymake failures.  (Until
+         2026-12-15 the replacement called System`Run, which inside this
+         Block is the replacement itself: every call ran into
+         $IterationLimit, no external command was executed, and cases
+         whose tropical data were not cached returned an empty series
+         that was counted as a pass.)
      Messages are still tracked in $MessageList so the per-case record
      and the Failures dossier can surface them. *)
   result = Block[{
@@ -28821,7 +30087,7 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
       Echo           = (#1 &),
       PrintTemporary = (Null &),
       CellPrint      = (Null &),
-      Run = Function[cmd, System`Run[cmd <> " > /dev/null 2>&1"]],
+      Run = Function[cmd, 256 RunProcess[{"/bin/sh", "-c", cmd <> " > /dev/null 2>&1"}, "ExitCode"]],
       (* 2026-09-27: the tracked-root map HyperIntica`explicit is user-visible
          state; localized here as well as in stBenchmarkLoadCases (where the
          case source is read and the EEC case mints its roots), so nothing a
@@ -28833,16 +30099,7 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
         Quiet[dispatcher @@ input,
           {ParallelMap::nopar, ParallelTable::nopar, ParallelDo::nopar,
            ParallelSum::nopar, ParallelProduct::nopar, ParallelCombine::nopar,
-           General::stop,
-           (* Silenced: a Symanzik-polynomial simplification chain in
-              STIntegrate's D=6-2eps+Gauge path iterates past the 4096-step
-              default cap when invoked via the benchmark harness (triggered
-              by the loader's unvalued ghost Global`MM that coexists with
-              SubTropica`MM after Get[mgDiagrams.wl]).  The iteration chain
-              is circular, not merely long \[LongDash] raising $IterationLimit to
-              Infinity hangs, while letting it cap returns the correct
-              SeriesData (hash-stable, matches direct-call byte-for-byte). *)
-           $IterationLimit::itlim}],
+           General::stop}],
         $Aborted];
       (* Filter out harmless parallel-fallback diagnostics, then
          convert each MessageName[] wrapped in HoldForm to a short
@@ -28853,8 +30110,7 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
           !MatchQ[#, HoldForm[
             MessageName[ParallelMap | ParallelTable | ParallelDo |
                         ParallelSum | ParallelProduct | ParallelCombine |
-                        General, "nopar" | "stop"]]] &&
-          !MatchQ[#, HoldForm[MessageName[$IterationLimit, "itlim"]]] &];
+                        General, "nopar" | "stop"]]] &];
         Cases[raw, HoldForm[MessageName[h_, n_]] :>
           ToString[Unevaluated[h]] <> "::" <> n]];
       r]];
@@ -28895,6 +30151,10 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
     ]];
 
   hashStr = ToString[Hash[result, "SHA256", "HexString"]];
+  (* v2: a runner that sets $stBenchmarkKeep to a list gets {hash, result} of every case in
+     the order of the run, so that a result whose hash differs from the baseline can be
+     compared by value (the benchmark itself keeps the hash only) *)
+  If[ListQ[$stBenchmarkKeep], AppendTo[$stBenchmarkKeep, {hashStr, result}]];
 
   (* Verified tier: for nIntDiagrams / nIntEuler cases we also check the
      shape of the numeric output. *)
@@ -28929,6 +30189,9 @@ stBenchmarkRunOneInKernel[record_Association] := Module[
     "memory"    -> memAfter - memBefore,
     "messages"  -> msgList,
     "hash"      -> hashStr,
+    (* v2: the subtraction route of the case.  The two routes give two expressions for one
+       value, so hashes are compared between equal routes only (stBenchmarkPrintRegressions). *)
+    "route"     -> If[AssociationQ[$STLastRoute], ToString[Lookup[$STLastRoute, "Route", "Damped"]], "Damped"],
     "verified"  -> verifyPass,
     "relError"  -> verifyRelErr
   |>
@@ -29086,6 +30349,10 @@ STBenchmark::noresult = "Case `1` returned $Failed.";
 STBenchmark::badresult = "A case returned an expression that is not a result: it carries an unintegrated face (STwrapError), a $Failed, $Aborted or $TimedOut leaf, or an indeterminate or infinite value.  Reported as a fail (tag in the case's message list).";
 STBenchmark::privleak = "A case returned an expression containing symbols from a Private` context (a temporary that escaped the package).  Reported as a warning (tag in the case's message list).";
 
+$stBenchmarkKeep = None;
+$stBenchmarkSubtraction = Automatic;
+STBenchmark::nobaseline = "\"UpdateBaseline\" -> True was ignored: a run with \"Subtraction\" -> `1` does not write the baseline.";
+STBenchmark::badsubtraction = "Unknown value `1` for the option \"Subtraction\".  Use Automatic, \"Damped\" or \"Undamped\".";
 Options[STBenchmark] = {
   "Suite"            -> "Short",
   "Verify"           -> True,
@@ -29102,12 +30369,17 @@ Options[STBenchmark] = {
                                         that explicitly set "FindRoots" -> True
                                         (Wm/Wp algebraic-letter path not yet
                                         in HF). *)
-  "Integrator"       -> Automatic   (* Automatic = honor per-case defaults
+  "Integrator"       -> Automatic,  (* Automatic = honor per-case defaults
                                         (HyperIntica default); "HyperFLINT"
                                         routes integration through HF's
                                         STHyperFlint; "HyperInt" routes
                                         through Maple SThyperIntMaple.
                                         Injected on every compatible case. *)
+  "Subtraction"      -> Automatic   (* v2: Automatic = the cases as they are;
+                                        "Damped" or "Undamped" is passed to
+                                        every symbolic STIntegrate case.  The
+                                        hashes of such a run are not those of
+                                        the baseline, which it never writes. *)
 };
 
 STBenchmark::badsuite = "Unknown value `1` for Suite option.  Use \"Short\" or \"Long\".";
@@ -29135,6 +30407,14 @@ STBenchmark[selector_, OptionsPattern[]] := Module[
      threading an extra arg through every existing path. *)
   $stBenchmarkLRBackend = lrBackendChoice;
   $stBenchmarkIntegrator = OptionValue["Integrator"];
+  $stBenchmarkSubtraction = OptionValue["Subtraction"];
+  If[!MatchQ[$stBenchmarkSubtraction, Automatic | "Damped" | "Undamped"],
+    Message[STBenchmark::badsubtraction, $stBenchmarkSubtraction];
+    $stBenchmarkSubtraction = Automatic; Return[$Failed]];
+  (* a run with an injected route is not a baseline *)
+  If[$stBenchmarkSubtraction =!= Automatic,
+    If[updateBaseline === True, Message[STBenchmark::nobaseline, $stBenchmarkSubtraction]];
+    updateBaseline = False];
 
   If[!MatchQ[suite, "Short" | "Long"],
     Message[STBenchmark::badsuite, suite]; Return[$Failed]];
@@ -29231,10 +30511,10 @@ STBenchmark[selector_, OptionsPattern[]] := Module[
   If[Length[warnings] > 0,
     Print[];
     Print[Style["Warnings:", Bold, RGBColor[0.8, 0.6, 0]]];
-    Do[Print["  ", w["id"], "  ", w["label"],
-      If[Length[w["messages"]] > 0,
-        "\n    messages: " <> StringRiffle[w["messages"], ", "], ""]],
-      {w, warnings}]];
+    Do[Print["  ", wIt["id"], "  ", wIt["label"],
+      If[Length[wIt["messages"]] > 0,
+        "\n    messages: " <> StringRiffle[wIt["messages"], ", "], ""]],
+      {wIt, warnings}]];
 
   (* Write/update baseline *)
   If[updateBaseline === True ||
@@ -29258,6 +30538,7 @@ STBenchmark[selector_, OptionsPattern[]] := Module[
   (* Expose the run's per-case details for programmatic access without
      echoing a giant Association at the REPL/script top level. *)
   $STLastBenchmarkResults = results;
+  $stBenchmarkSubtraction = Automatic;   (* the injection ends with the run *)
   Null
 ];
 
@@ -29304,8 +30585,11 @@ stBenchmarkPrintRegressions[results_List, baselineData_Association] := Module[
             ToString[NumberForm[N[prev["time"]],  {Infinity, 2}]] <> " s \[Rule] " <>
             ToString[NumberForm[N[r["time"]],     {Infinity, 2}]] <> " s (" <>
             ToString[NumberForm[N[r["time"] / prev["time"]], {Infinity, 1}]] <> "\[Times])"}],
+        (* v2: a hash is compared with the baseline's only when both runs took the same
+           subtraction route; a baseline written before v2 has no route and is "Damped" *)
         r["status"] === "pass" && StringQ[Lookup[prev, "hash", ""]] &&
-            prev["hash"] =!= "" && prev["hash"] =!= r["hash"],
+            prev["hash"] =!= "" && prev["hash"] =!= r["hash"] &&
+            Lookup[prev, "route", "Damped"] === Lookup[r, "route", "Damped"],
           AppendTo[regressions, {r["id"], r["label"], "result hash changed"}]
       ]];
   , {r, results}];
@@ -29334,7 +30618,8 @@ stBenchmarkWriteBaseline[results_List, summary_Association, suite_String,
     "cases" -> Association[#["id"] -> <|
       "status" -> #["status"],
       "time"   -> N[#["time"]],
-      "hash"   -> #["hash"]|> & /@ results]|>;
+      "hash"   -> #["hash"],
+      "route"  -> Lookup[#, "route", "Damped"]|> & /@ results]|>;
   Quiet[Check[Export[path, payload, "JSON"], $Failed]];
 ];
 
@@ -29960,10 +31245,10 @@ STCNickelToGraph[cni_String] := Module[
   (* Build mass symbol map: digit \[Rule] Mathematica symbol *)
   massMap = <|0 -> 0|>;
   Do[AssociateTo[massMap,
-    d -> If[Length[mScales] == 1, m, m[d]]], {d, mScales}];
-  Do[If[!KeyExistsQ[massMap, d],
+    dIt -> If[Length[mScales] == 1, m, m[dIt]]], {dIt, mScales}];
+  Do[If[!KeyExistsQ[massMap, dIt],
     AssociateTo[massMap,
-      d -> If[Length[bigMScales] == 1, M, M[d]]]], {d, bigMScales}];
+      dIt -> If[Length[bigMScales] == 1, M, M[dIt]]]], {dIt, bigMScales}];
 
   (* --- 5. Build output in 1-indexed STIntegrate format --- *)
   nLegs = Length[legs];
@@ -30488,7 +31773,7 @@ handleIntegrate[body_String] := Module[
     toSym[key_, default_] := If[KeyExistsQ[opt, key],
       Switch[opt[key], "All", All, "None", None, "Automatic", Automatic,
         _, safeToExpr[opt[key]]], default];
-
+        
     (* Build mass substitution rules from the user's mass configuration:
        Subscript[m, i] -> $intm[[i]] for internal masses,
        Subscript[M, i] -> $extm[[i]] for external masses.
@@ -30557,8 +31842,14 @@ handleIntegrate[body_String] := Module[
         "AfterMinimalLRCheckOneShot", "AfterMinimalLRCheckOneShot",
         "AfterExpansion", "AfterExpansion",
         "AfterLinearOrder", "AfterLinearOrder",
+        "AfterIntegration", "AfterIntegration",
         _, Automatic],
       "StartAt" -> toSym["startAt", None],
+      (* v2: the subtraction route (Automatic, "Damped", "Undamped") *)
+      "Subtraction" -> Switch[toStr["subtraction", "Automatic"],
+        "Damped", "Damped",
+        "Undamped", "Undamped",
+        _, Automatic],
       "ContourHandling" -> toStr["contourHandling", "Abort"],
       (* Defaults-contract (2026-06-11): when the UI omits an option, the
          fallback MUST be the package default from Options[STEvaluateGraph],
@@ -30593,6 +31884,9 @@ handleIntegrate[body_String] := Module[
      $STCachedLRGauge =!= None && MatchQ[$STCachedLRGauge, _Symbol],
     stLog["[SubTropica] Reusing LR gauge from estimate: ", $STCachedLRGauge];
     $integrationConfig["Gauge"] = {$STCachedLRGauge -> 1};
+    (* v2: the undamped route does not reuse it (it searches all gauges) *)
+    $stUIGaugeFromEstimate = $STCachedLRGauge,
+    $stUIGaugeFromEstimate = None
   ];
   (* Clear cache \[LongDash] it's been consumed or is stale *)
   $STCachedLRGauge = None;
@@ -30631,6 +31925,9 @@ handleEstimate[body_String] := Module[
    checkpointID = "", expansion0,
    nNPTerms = -1, facetsList = {}, prefactorPoleOrders = {},
    totalFacets = 0, leadingOrder = 0,
+   (* v2: the class of the estimate's gauge for the route, and for a gauge of class N the
+      number of terms of the undamped expansion (bulk plus divergent cones) *)
+   subClass = "Unknown", undTerms = -1,
    (* numerator rows from the client (optional) *)
    numRowsEst, fullExpsEst},
 
@@ -30806,6 +32103,10 @@ handleEstimate[body_String] := Module[
       TimeConstrained[
         (
           rawExpr = STtoCoeffMonPols[integrand0, xvars0];
+          (* invalid integrand: substitute the empty parse -- this estimator runs
+             Print-silenced under TimeConstrained and must not change its return
+             contract; the real evaluation path reports the failure loudly *)
+          If[rawExpr === $Failed, rawExpr = {1, {}, {{}, {}}}];
           expsWithEps = Position[rawExpr // Last // Last, v_ /; (v /. eps -> 0) <= 0, 1] // Flatten;
           polysAndPairs = (rawExpr // Last // First)[[expsWithEps]];
           If[polysAndPairs === {} || xvars0 === {},
@@ -30870,7 +32171,7 @@ handleEstimate[body_String] := Module[
 
     (* Best-effort checkpoint save (Quiet so a save failure doesn't poison
        the response). *)
-    checkpointID = ToString[Unique[SubTropicaID]];
+    checkpointID = stFreshProblemID[];
     Quiet[
       STSaveCheckpoint[checkpointID, <|
         "ProblemID"   -> checkpointID,
@@ -30905,6 +32206,24 @@ handleEstimate[body_String] := Module[
       Min[prefactorPoleOrders /. _Missing -> 0], 0];
   ];
 
+  (* v2: what the subtraction route will see.  The estimate expands the ungauged integrand
+     as v1 does under "Gauge" -> {}; the route decides on gauge-fixed integrands, so the
+     class is that of the estimate's gauge (the gauge of its order probe, else the first
+     variable).  For a gauge of class N the client shows the undamped expansion in place
+     of the continuation counts of v1. *)
+  If[!skipExpansion && ListQ[xvars0] && Length[xvars0] >= 2,
+    {subClass, undTerms} = Quiet[TimeConstrained[CheckAbort[
+        Module[{gvs, ig, vs, cl = "Unknown", cn = None, fin = "Unknown"},
+          (* the gauge of the order probe is the one the run will get as "Gauge"; without it the
+             run classifies the gauges in turn and takes the undamped route at the first of class N *)
+          gvs = If[MatchQ[$STCachedLRGauge, _Symbol] && MemberQ[xvars0, $STCachedLRGauge], {$STCachedLRGauge}, xvars0];
+          Do[ig = integrand0 /. undGv -> 1; vs = DeleteCases[xvars0, undGv];
+           cl = Block[{Print = (Null &)}, stSubtractionClass[ig, vs, coeffs0]["Class"]];
+           If[fin === "Unknown" && StringQ[cl], fin = cl];
+           If[MemberQ[{"N1", "N2"}, cl], fin = cl; cn = Block[{Print = (Null &)}, stUndampedCones[ig, vs, coeffs0]]; Break[]], {undGv, gvs}];
+          {fin, If[AssociationQ[cn] && Lookup[cn, "Status", ""] === "ok", 1 + Length[cn["Cones"]], -1]}],
+        {"Unknown", -1}], 20, {"Unknown", -1}]]];
+
   (* \[HorizontalLine]\[HorizontalLine] Response \[HorizontalLine]\[HorizontalLine]
      Single return for both the light (skipExpansion) and full paths.
      When skipExpansion is True the tropical-metric fields carry their
@@ -30920,6 +32239,8 @@ handleEstimate[body_String] := Module[
     "facetsList"           -> facetsList,
     "prefactorPoleOrders"  -> prefactorPoleOrders,
     "npUsed"               -> (nNPTerms > 1),
+    "subtractionClass"     -> subClass,
+    "undampedTerms"        -> undTerms,
     (* Back-compat scalars *)
     "nTerms"           -> nNPTerms,
     "nSubIntegrands"   -> totalFacets,
@@ -31666,9 +32987,9 @@ $stNormMassRules = {
    look through $HyperAlgebraicLetterTable polynomials so we can still find
    an mm/MM/Mandelstam scale to normalize against. *)
 stDetectScale[allLetters_List] := Module[{scale = None, lettersPlusPoly},
-  Do[If[MatchQ[l, mm | mm[_]], scale = l; Break[]], {l, Sort[allLetters]}];
+  Do[If[MatchQ[lIt, mm | mm[_]], scale = lIt; Break[]], {lIt, Sort[allLetters]}];
   If[scale === None,
-    Do[If[MatchQ[l, MM | MM[_]], scale = l; Break[]], {l, Sort[allLetters]}]];
+    Do[If[MatchQ[lIt, MM | MM[_]], scale = lIt; Break[]], {lIt, Sort[allLetters]}]];
   If[scale === None,
     Module[{mandels = Select[allLetters, MatchQ[#, _Symbol] && StringMatchQ[SymbolName[#], "s" ~~ DigitCharacter ..] &]},
       If[mandels =!= {}, scale = Sort[mandels][[1]]]]];
@@ -31678,9 +32999,9 @@ stDetectScale[allLetters_List] := Module[{scale = None, lettersPlusPoly},
       allLetters,
       Cases[Values[$HyperAlgebraicLetterTable][[All, "Polynomial"]],
         (mm | mm[_] | MM | MM[_]), Infinity]];
-    Do[If[MatchQ[l, mm | mm[_]], scale = l; Break[]], {l, Sort[lettersPlusPoly]}];
+    Do[If[MatchQ[lIt, mm | mm[_]], scale = lIt; Break[]], {lIt, Sort[lettersPlusPoly]}];
     If[scale === None,
-      Do[If[MatchQ[l, MM | MM[_]], scale = l; Break[]], {l, Sort[lettersPlusPoly]}]]];
+      Do[If[MatchQ[lIt, MM | MM[_]], scale = lIt; Break[]], {lIt, Sort[lettersPlusPoly]}]]];
 
   scale
 ];
@@ -31831,16 +33152,16 @@ stApplyWMap[expr_, scale_, wMap_Association] := Module[
     termTexs = {};
     Do[
       Module[{reduced, coefTeX},
-        reduced = Together[Simplify[s[[1]] / prefactor]];
+        reduced = Together[Simplify[sIt[[1]] / prefactor]];
         coefTeX = Which[
           reduced === 1, "",
           reduced === -1, "-",
           True, stTeXCleanup[stTeXOrEmpty[reduced /. $stNormMassRules]] <> "\\,"
         ];
         AppendTo[termTexs,
-          coefTeX <> "(" <> StringRiffle[s[[2]], " \\otimes "] <> ")"];
+          coefTeX <> "(" <> StringRiffle[sIt[[2]], " \\otimes "] <> ")"];
       ],
-      {s, survivors}
+      {sIt, survivors}
     ];
 
     tex = StringRiffle[termTexs, " + "];
@@ -32548,6 +33869,13 @@ findPython[] := Module[{candidates, result, cmd},
   candidates = Switch[$OperatingSystem,
     "Windows", {"python", "python3"},
     _, {"python3", "python"}];
+  (* Issue #54: try the interpreter that stRequireTool["python3"] just
+     validated first, so the GUI does not fall back to whatever `python3`
+     the front end's PATH holds (on macOS, the Xcode CLT stub).  It is
+     passed as configured, not symlink-resolved: a venv's bin/python3 is a
+     symlink, and running its target would leave the venv. *)
+  If[StringQ[$PythonCommand] && stResolvePath[$PythonCommand] =!= None,
+    PrependTo[candidates, $PythonCommand]];
   Do[
     result = Quiet @ Check[
       RunProcess[{c, "--version"}, "StandardOutput"],
@@ -35117,7 +36445,7 @@ FeynmanIntegrate[OptionsPattern[]] := Module[{port, url, pythonCmd, scriptPath, 
         Module[{lines = StringSplit[tail, "\n"], lastN},
           lastN = lines[[-Min[10, Length[lines]] ;;]];
           stLog["[SubTropica] Progress log tail:"];
-          Do[stLog["  ", ln], {ln, lastN}];
+          Do[stLog["  ", lnIt], {lnIt, lastN}];
         ]]]];
 
   Quiet[DeleteFile /@ FileNames["*", ipcDir]];
@@ -37774,7 +39102,8 @@ SubTropica := Module[
 
 
 STGetRegionVectors[integrand_, xvars_, coeffs_, limit_]:= Module[{trData,tRule},
-	trData=integrand/.limit//STFactor//STIntegrandTropicalData[#,Join[xvars,{\[Lambda]}],coeffs]&;
+	trData=STIntegrandTropicalData[STFactor[integrand/.limit,Join[xvars,{\[Lambda]}]],Join[xvars,{\[Lambda]}],coeffs];
+	If[Not[AssociationQ[trData]],Return[$Failed]];
 	trData["rays"]//Cases[#,v_/;v[[-1]]<0]&
 ]
 
@@ -37782,7 +39111,7 @@ STGetRegionVectors[integrand_, xvars_, coeffs_, limit_]:= Module[{trData,tRule},
 
 STMoRExpand[integrand_, xvars_, coeffs_, limit_, order_:"LO"]:=Module[
 {
-x0, newIntegrand,
+x0, newIntegrand, 
 regionVectors,
 tropIntegrand, leadingOrders,
 regionIntegrands,ord,
@@ -37800,29 +39129,29 @@ wrapper, integrands
 	leadingOrders=Table[{lo[[1]],\[Lambda]^lo[[2]]},{lo,leadingOrders}];
 	(*regionVectors=leadingOrders[[;;,1]];
 	leadingOrders=leadingOrders[[;;,2]];*)
-
-
+	
+	
 	regionIntegrands=Table[
 		(* If only the leading orders are desired, return just these *)
-		If[order==="LO",
+		If[order==="LO", 
 			ord=lO[[2]] /. eps->0//Exponent[#,\[Lambda]]& ;
 			ord=ord//Ceiling;
 			ord=0;
-			,
+			, 
 			ord=order-(lO[[2]] /. eps->0//Exponent[#,\[Lambda]]& );
 			ord=ord//Ceiling;
 		];
 		series=STPuiseux[ newIntegrand, Join[xvars,{x0}], lO[[1]], ord];
 		series=series[[2]]//STMapSeries[(series[[1]]#)&,#]& ;
-		series=series//STMapSeries[If[Head[#]===Plus,List@@#,{#}]&,#]&
+		series=series//STMapSeries[If[Head[#]===Plus,List@@#,{#}]&,#]& 
 		,
 		{lO, leadingOrders[[;;1]]}
 	];
-
-
+	
+	
 	regionIntegrands=regionIntegrands /. x0->1;
 	(* If only LO of each region is, desired we are done *)
-	If[order==="LO",
+	If[order==="LO", 
 		Table[
 			Join[{leadingOrders[[i,1]]}, Flatten@Normal@regionIntegrands[[i]]]
 			,
@@ -37842,6 +39171,2879 @@ wrapper, integrands
 	integrands=Table[{\[Lambda]^Expand@Exponent[int,\[Lambda]],int/.\[Lambda]->1},{int,integrands}];
 	integrands//Return;
 ]
+
+
+(* ::Section:: *)
+(*Compatibility-graph reduction (v2)*)
+
+
+(* Compatibility-graph polynomial reduction (F. Brown; E. Panzer, HyperInt), the engine of
+   the order-first search of the undamped route (v2 plan, 2026-12-15).  Ported from the
+   Maple procedures irreducibles, cartProd, cgSingleReductionClique,
+   cgSingleReductionFrancis and cgReduction of directoryStructure/hyperInt/HyperInt.mpl,
+   first as a standalone prototype (validated in the engine validation of 2026-12-14/15),
+   then moved here with its symbols renamed to the package's private naming.
+
+   Two rules for the graph of compatible pairs:
+     "Clique"   the reduction of Definition 3.6.12 of E. Panzer's thesis (arXiv:1506.07243):
+                factors that arise from a triple of mutually compatible polynomials are
+                compatible.  Along ONE order, started from the complete graph, with every
+                polynomial linear in each pivot, Proposition 3.6.15 of the thesis proves
+                that the reduction certifies linear reducibility (stCGPath, stCGSearch).
+     "Francis"  the rule of F. Brown, arXiv:0910.0114, Definition 73: the same for every
+                triple, compatible or not.
+   The table over subsets (stCGSubsetTable) intersects reductions over the last variable,
+   as HyperInt's cgReduction does.  That construction has no complete proof for either
+   rule, so an order that only the table certifies is flagged by its callers.
+
+   Conventions taken over from HyperInt:
+     * polynomials are factored over the rationals;
+     * numeric constants and every factor that is a single indeterminate (an integration
+       variable or a kinematic symbol) are dropped from the vertex set;
+     * kinematic symbols are ordinary indeterminates of the polynomials;
+     * with a bound (the vertex set already known for the target subset) a resultant is not
+       factored: its factors are the members of the bound that divide it;
+     * the table projects only from subsets whose vertices are all linear in the pivot and
+       intersects vertices and edges over those; a subset without such a parent gets no
+       entry.
+
+   Deviations from the Maple code:
+     * only linear steps are implemented; a polynomial of degree > 1 in the pivot gives the
+       tagged failure stCGFail["nonlinear", x, polys] (HyperInt would add discriminants);
+     * stCGPath, stCGSubsetTable and stCGSearch factor and normalize the initial polynomials
+       on entry; stCGStep takes its vertices as given, up to stCGNormalize;
+     * Maple's divide(R, q) is an integer divisibility test of R and q at $stCGK random
+       integer points, followed by an exact confirmation with PolynomialGCD
+       ($stCGExactDivide = True, the default); the random-point test never rejects a true
+       divisor;
+     * for leading and constant coefficients under a bound, the cached full factorization is
+       intersected with the bound;
+     * in the Francis rule the union over triples is taken as the complete graph on the
+       union of the entries of one polynomial, unless $stCGLiteral = True.
+
+   Internals: every irreducible polynomial gets an integer id (registry $stCGPolyOfID); a
+   vertex set is a sorted list of ids, an edge {i, j}, i < j, is the integer i $stCGB + j.
+   stCGReset[] empties the registry, and a table or a path result built before a reset must
+   not be used after it.
+
+   Tests: scripts/test_cg_reduction.wl (stored HyperInt output, the two published
+   definitions on random graphs, the best orders against an enumeration, the ladders).
+
+   Interface:
+     stCGStep[{polys, compat}, x] performs one compatibility-graph reduction step in the
+       variable x on the irreducible polynomials polys with compatible pairs compat (a list
+       of two-element lists). It returns {newPolys, newCompat}, or stCGFail["nonlinear", x,
+       offenders] if some polynomial has degree > 1 in x. Options: "Rule" -> "Clique" |
+       "Francis", "Bound" -> None | list of polynomials.
+     stCGFail[reason, x, data] is the tagged failure returned by stCGStep.
+     stCGPath[polys, order] runs the single-path compatibility-graph reduction along order
+       (first element integrated first), starting from the complete graph on the irreducible
+       factors of polys. It returns an Association with "Rows" (per step: variable, number of
+       polynomials, number of compatible pairs, largest term count, seconds, linearity in the
+       next variable), "Status", "FinalPolys" and "VertexSets" (the ids of the polynomials
+       after each step; ids are stable until stCGReset[]). Options: "Rule", "TimeCap",
+       "Verbose", "KeepCache".
+     stCGAllPairsPath[polys, order] runs the same single path with every pair compatible at
+       every step (no compatibility graph). Same return value and options as stCGPath,
+       without "Rule".
+     stCGSubsetTable[polys, vars] builds the reduction table over the subsets of vars as
+       HyperInt's cgReduction does without a todo list: the entry of a subset is the
+       intersection, over its pivots e whose dad entry is linear in e, of the reduction of
+       the dad by e. It returns an Association with "Table" (subset -> {ids, edge codes}),
+       "Complete", "Seconds". Options: "Rule", "TimeCap", "InitialCompat" -> All | list of
+       pairs, "Verbose".
+     stCGTablePolys[tab] gives the Association subset -> list of polynomials of a table
+       returned by stCGSubsetTable.
+     stCGOrderCount[tab] gives the number of orders of all variables that are linear at
+       every step along the table tab.
+     stCGOrders[tab, m] gives up to m linearly reducible orders of the table tab as {score,
+       order}, sorted by score, the sum over steps of the number of polynomials (HyperInt's
+       myCheckIntegrationOrder2). stCGOrders[tab, All] gives all of them.
+     stCGBestOrders[tab, m] gives the m linearly reducible orders of lowest score of the
+       table tab as {score, order}, sorted by score, by dynamic programming over subsets (no
+       enumeration of orders). It agrees with stCGOrders[tab, All] on the scores; among
+       orders of equal score the choice may differ.
+     stCGGraph[{ids, codes}] converts an internal graph (an entry of tab["Table"], or the
+       "Graph" of a path result) to {polynomials, pairs of polynomials}.
+     stCGCheckOrder[tab, order] is HyperInt's myCheckIntegrationOrder: True if for every k
+       the table tab has an entry for the first k - 1 variables of order and that entry is
+       linear in the k-th variable; otherwise {False, k, reason}.
+     stCGSearch[polys, vars] searches depth-first for orders that the single-path reduction
+       certifies, pruning on nonlinearity. The single-path graph of a subset depends on the
+       order in which its variables were integrated, so a state is a pair (subset, graph);
+       each state is expanded once. The search is complete for single-path certification: if
+       it ends with "Exhausted" -> True and no order, no order has a single path that is
+       linear at every step. It returns an Association with "Orders" ({order, seconds since
+       start}), "Steps" (reduction steps computed), "DeadEnds", "StatesVisited", "Exhausted",
+       "Capped". Options: "Rule", "TimeCap", "MaxOrders", "Verbose".
+     stCGNormalize[p] gives the expanded primitive part of the polynomial p with a
+       canonical overall sign.
+     stCGReset[] clears the polynomial registry and all caches.
+     stCGStats[] gives counters of the current session: factorizations, divisibility tests,
+       exact confirmations and their times.
+     $stCGLiteral = True makes the Francis rule run the literal loop over all triples of
+       the Maple code.
+     $stCGExactDivide = True (default) confirms every divisor found by the random-point
+       test with PolynomialGCD.
+     $stCGSkipClauses is a testing hook: a list of names of edge clauses to leave out
+       ("within", "zeroInf", "zeroZero", "infInf", "resCoef", "triangle", "constRes"), or
+       containing "complete" to make all new vertices pairwise compatible. Default {}. In the
+       Francis rule with $stCGLiteral = False the pairs inside a resultant's factor set come
+       with the "triangle" clause, so "within" removes only the pairs inside coefficient
+       factor sets.
+*)
+
+
+$stCGB = 2^26;          (* base of the edge code i $stCGB + j; ids stay far below it *)
+$stCGK = 3;           (* number of random integer points of the divisibility prefilter *)
+$stCGLiteral = False;
+$stCGExactDivide = True;
+$stCGSkipClauses = {};
+
+(* ------------------------------------------------------------------------------------------ *)
+(* Registry and caches                                                                        *)
+(* ------------------------------------------------------------------------------------------ *)
+
+(* stCGReset[]: empty the registry (polynomial <-> id) and every cache. *)
+stCGReset[] := (
+   $stCGPolyOfID = <||>; $stCGIdOfPoly = <||>; $stCGNextID = 0; $stCGIrreducible = <||>;
+   stCGClearCaches[];);
+
+(* stCGClearCaches[]: drop factorization, coefficient, evaluation and divisibility caches, keep ids. *)
+stCGClearCaches[] := (
+   $stCGCoefCache = <||>; $stCGCoefFacCache = <||>; $stCGResCache = <||>; $stCGDivCache = <||>;
+   $stCGValCache = <||>; $stCGCoefValCache = <||>; $stCGPtCache = <||>; $stCGLastRes = {None, None};
+   $stCGStats = <|"factorCalls" -> 0, "factorSeconds" -> 0., "divisorCalls" -> 0,
+     "exactDivCalls" -> 0, "exactDivSeconds" -> 0., "prefilterRejectedByExact" -> 0|>;);
+
+stCGStats[] := $stCGStats;
+
+(* stCGCached[cache, key, body]: value of key in the Association held by the symbol cache;
+   body is evaluated and stored on a miss. *)
+SetAttributes[stCGCached, HoldAll];
+stCGCached[cache_, key_, body_] := With[{itK = key},
+   With[{itV = cache[itK]}, If[MissingQ[itV], cache[itK] = body, itV]]];
+
+(* stCGPolyID[p]: id of the canonical polynomial p, registering it if new. *)
+stCGPolyID[itP_] := With[{id = $stCGIdOfPoly[itP]},
+   If[MissingQ[id], $stCGNextID++; $stCGIdOfPoly[itP] = $stCGNextID; $stCGPolyOfID[$stCGNextID] = itP; $stCGNextID, id]];
+
+(* stCGCanonSign[p]: p or -p, such that the leading coefficient in the lexicographic order of the
+   sorted variables of p is positive.  p must be expanded. *)
+stCGCanonSign[itP_] := Module[{itV = Sort[Variables[itP]]},
+   If[itV === {}, itP, If[CoefficientRules[itP, itV][[1, 2]] < 0, Expand[-itP], itP]]];
+
+(* stCGNormalize[p]: expanded primitive part with canonical sign (no factorization). *)
+stCGNormalize[itP_] := Module[{itE = Expand[itP]},
+   If[NumericQ[itE], itE, stCGCanonSign[Expand[FactorTermsList[itE][[2]]]]]];
+
+(* stCGMonomialQ[f]: f is a single indeterminate ({f} = indets(f) in Maple). *)
+stCGMonomialQ[itF_] := Variables[itF] === {itF};
+
+(* stCGFactorIDs[expr]: port of irreducibles({expr}, {}, false).  Ids of the irreducible factors of
+   expr over Q, without numeric constants and without single indeterminates.  Zero gives {}. *)
+stCGFactorIDs[expr_] := Module[{fl, t, ids},
+   {t, fl} = AbsoluteTiming[FactorList[expr]];
+   $stCGStats["factorCalls"]++; $stCGStats["factorSeconds"] += t;
+   ids = Union[stCGPolyID[stCGCanonSign[#]] & /@
+      Select[fl[[All, 1]], (! NumericQ[#] && ! stCGMonomialQ[#]) &]];
+   Scan[($stCGIrreducible[#] = True) &, ids];
+   ids];
+
+(* stCGCoef[id, x]: {degree in x, leading coefficient, constant coefficient} of polynomial id. *)
+stCGCoef[id_, itX_] := stCGCached[$stCGCoefCache, {id, itX},
+   With[{itP = $stCGPolyOfID[id]}, With[{dg = Exponent[itP, itX]},
+     {dg, Coefficient[itP, itX, dg], Coefficient[itP, itX, 0]}]]];
+
+(* stCGCoefFac[id, x]: {s[{infinity, f}], s[{0, f}]} without a bound: irreducible factors of the
+   leading and of the constant coefficient.  A polynomial independent of x is its own leading
+   and constant coefficient: irreducibles({f}) is {f} for a vertex known to be irreducible (every
+   id made by stCGFactorIDs), and the factors of f for a vertex handed in unfactored through stCGStep. *)
+stCGCoefFac[id_, itX_] := stCGCached[$stCGCoefFacCache, {id, itX},
+   With[{c = stCGCoef[id, itX]},
+    If[c[[1]] == 0,
+     If[KeyExistsQ[$stCGIrreducible, id], {{id}, {id}}, With[{itF = stCGFactorIDs[$stCGPolyOfID[id]]}, {itF, itF}]],
+     {stCGFactorIDs[c[[2]]], stCGFactorIDs[c[[3]]]}]]];
+
+(* stCGResExpr[i, j, x]: resultant in x of the polynomials i, j (both of positive degree), up to sign.
+   For two linear polynomials a x + b, c x + d this is a d - b c. *)
+stCGResExpr[itI_, j_, itX_] := Module[{ci = stCGCoef[itI, itX], cj = stCGCoef[j, itX]},
+   If[ci[[1]] == 1 && cj[[1]] == 1,
+    ci[[2]] cj[[3]] - ci[[3]] cj[[2]],
+    Resultant[$stCGPolyOfID[itI], $stCGPolyOfID[j], itX]]];
+
+(* stCGResFac[i, j, x]: irreducible factors of the resultant, full factorization (no bound). *)
+stCGResFac[itI_, j_, itX_] := stCGCached[$stCGResCache, {itI, j, itX}, stCGFactorIDs[stCGResExpr[itI, j, itX]]];
+
+(* stCGPtVal[sym, k]: the k-th random integer assigned to the symbol sym; deterministic, with no
+   effect on the session's random state. *)
+stCGPtVal[sym_, itK_] := stCGCached[$stCGPtCache, {sym, itK},
+   BlockRandom[RandomInteger[{10^6, 10^7}], RandomSeeding -> Hash[{sym, itK, "cg"}]]];
+
+(* stCGEvalAt[expr]: values of the polynomial expr at the $stCGK random points. *)
+stCGEvalAt[expr_] := With[{itV = Variables[expr]},
+   Table[expr /. Thread[itV -> (stCGPtVal[#, itK] & /@ itV)], {itK, $stCGK}]];
+
+stCGPolyVal[id_] := stCGCached[$stCGValCache, id, stCGEvalAt[$stCGPolyOfID[id]]];
+stCGCoefVal[id_, itX_] := stCGCached[$stCGCoefValCache, {id, itX},
+   With[{c = stCGCoef[id, itX]}, {stCGEvalAt[c[[2]]], stCGEvalAt[c[[3]]]}]];
+
+(* stCGIntDivQ[r, q]: q divides r as integers, with 0 | 0 true. *)
+stCGIntDivQ[itR_, 0] := itR == 0;
+stCGIntDivQ[itR_, cq_] := Divisible[itR, cq];
+
+(* stCGExactDivQ[{i, j, x}, q]: polynomial q divides the resultant of i, j in x (exact). *)
+stCGExactDivQ[key : {itI_, j_, itX_}, cq_] := stCGCached[$stCGDivCache, {itI, j, itX, cq},
+   Module[{t, itR},
+    {t, itR} = AbsoluteTiming[
+      If[$stCGLastRes[[1]] =!= key, $stCGLastRes = {key, Expand[stCGResExpr[itI, j, itX]]}];
+      ! NumericQ[PolynomialGCD[$stCGLastRes[[2]], $stCGPolyOfID[cq]]]];
+    $stCGStats["exactDivCalls"]++; $stCGStats["exactDivSeconds"] += t;
+    If[! itR, $stCGStats["prefilterRejectedByExact"]++];
+    itR]];
+
+(* stCGDivisorIDs[{i, j, x}, cand]: port of irreducibles({resultant}, {}, bound) with a bound: the
+   members of cand that divide the resultant of i, j in x.  Uses the cached full factorization
+   when there is one. *)
+stCGDivisorIDs[key : {itI_, j_, itX_}, cand_List] := Module[{full, rv, ci, cj, pass},
+   full = $stCGResCache[key];
+   If[! MissingQ[full], Return[Intersection[full, cand]]];
+   If[cand === {}, Return[{}]];
+   $stCGStats["divisorCalls"]++;
+   ci = stCGCoefVal[itI, itX]; cj = stCGCoefVal[j, itX];
+   If[stCGCoef[itI, itX][[1]] == 1 && stCGCoef[j, itX][[1]] == 1,
+    rv = ci[[1]] cj[[2]] - ci[[2]] cj[[1]],
+    rv = stCGEvalAt[stCGResExpr[itI, j, itX]]];
+   (* a vanishing resultant has no factors (X minus {0}) *)
+   If[AllTrue[rv, # == 0 &] && Expand[stCGResExpr[itI, j, itX]] === 0, Return[{}]];
+   pass = Select[cand, Function[cq, With[{qv = stCGPolyVal[cq]},
+       AllTrue[Range[$stCGK], stCGIntDivQ[rv[[#]], qv[[#]]] &]]]];
+   If[$stCGExactDivide, pass = Select[pass, stCGExactDivQ[key, #] &]];
+   pass];
+
+(* ------------------------------------------------------------------------------------------ *)
+(* Edge helpers                                                                               *)
+(* ------------------------------------------------------------------------------------------ *)
+
+stCGCode[itI_, j_] := If[itI < j, itI $stCGB + j, j $stCGB + itI];
+stCGDecode[c_] := QuotientRemainder[c, $stCGB];
+
+(* stCGCart[A, B]: port of cartProd: codes of the edges {a, b}, a in A, b in B, a != b. *)
+stCGCart[A_List, B_List] := If[A === {} || B === {}, {},
+   Module[{t = Transpose[Tuples[{A, B}]], a, b, lo, hi},
+    {a, b} = t; lo = (a + b - Abs[a - b])/2; hi = (a + b + Abs[a - b])/2;
+    Pick[lo $stCGB + hi, Unitize[a - b], 1]]];
+
+(* stCGWithin[A]: codes of all two-element subsets of A (combinat[choose](A, 2)). *)
+stCGWithin[A_List] := If[Length[A] < 2, {},
+   With[{s = Subsets[Sort[A], {2}]}, s[[All, 1]] $stCGB + s[[All, 2]]]];
+
+stCGSkipQ[name_] := MemberQ[$stCGSkipClauses, name];
+
+(* ------------------------------------------------------------------------------------------ *)
+(* One reduction step (cgSingleReductionClique / cgSingleReductionFrancis)                    *)
+(* ------------------------------------------------------------------------------------------ *)
+
+(* stCGStepID[{S, C}, x, rule, bound]
+   S: sorted ids of the vertices, C: sorted edge codes, x: pivot, rule: "Clique" or "Francis",
+   bound: None or a list of ids (upper bound on the new vertex set, Maple's third argument).
+   Returns {Snew, Cnew} or stCGFail["nonlinear", x, polynomials].
+   The numbered comments quote the Maple statements of the two procedures. *)
+stCGStep::rule = "Unknown rule `1`; the rules are \"Clique\" and \"Francis\".";
+stCGStepID[{S_List, C_List}, itX_, rule_String, bound_ : None] :=
+  Module[{deg, nonlin, restrict, sInf, s0, sRes, inC, e1, e2, Snew, allP, P, zero, cnew,
+    adjUp, U, cres},
+   If[! MemberQ[{"Clique", "Francis"}, rule], Message[stCGStep::rule, rule]; Abort[]];
+   deg = AssociationMap[stCGCoef[#, itX][[1]] &, S];
+   nonlin = Select[S, deg[#] > 1 &];
+   If[nonlin =!= {}, Return[stCGFail["nonlinear", itX, $stCGPolyOfID /@ nonlin]]];
+   restrict = If[bound === None, Identity, Intersection[#, bound] &];
+   inC = AssociationThread[C -> True];
+
+   (* s[{infinity,f}] := irreducibles({lcoeff(f,var)},{},bound); s[{0,f}] := irreducibles({coeff(f,var,0)},{},bound) *)
+   sInf = <||>; s0 = <||>;
+   Do[With[{cf = stCGCoefFac[itF, itX]}, sInf[itF] = restrict[cf[[1]]]; s0[itF] = restrict[cf[[2]]]], {itF, S}];
+
+   (* for e in C: s[e] := irreducibles({resultant(e[1],e[2],var)},{},bound) if both depend on var, else {} *)
+   sRes = <||>;
+   Do[{e1, e2} = stCGDecode[itE];
+    sRes[itE] = If[deg[e1] > 0 && deg[e2] > 0,
+      If[bound === None, stCGResFac[e1, e2, itX], stCGDivisorIDs[{e1, e2, itX}, bound]], {}],
+    {itE, C}];
+
+   (* Snew := union of all s[e] *)
+   Snew = Union[Flatten[{Values[sInf], Values[s0], Values[sRes]}]];
+
+   allP = stCGWithin[S];
+   If[rule === "Francis",
+    (* for e in choose(S,2) minus C: s[e] := irreducibles({resultant},{},Snew) *)
+    Do[{e1, e2} = stCGDecode[itE];
+     sRes[itE] = If[deg[e1] > 0 && deg[e2] > 0, stCGDivisorIDs[{e1, e2, itX}, Snew], {}],
+     {itE, Complement[allP, C]}]];
+   P = If[rule === "Francis", allP, C];
+   zero = Select[S, deg[#] == 0 &];
+
+   (* testing hook "complete": every pair of new vertices is compatible; no edge clause runs *)
+   If[stCGSkipQ["complete"], Return[{Snew, stCGWithin[Snew]}]];
+
+   cnew = Reap[
+      (* c := union(seq(choose(s[e],2), e in indices(s))) *)
+      If[! stCGSkipQ["within"],
+       Scan[Sow[stCGWithin[#]] &, Values[sInf]]; Scan[Sow[stCGWithin[#]] &, Values[s0]];
+       Scan[Sow[stCGWithin[#]] &, Values[sRes]]];
+      (* c := c union seq(cartProd(s[{0,f}], s[{infinity,f}]), f in S) *)
+      If[! stCGSkipQ["zeroInf"], Do[Sow[stCGCart[s0[itF], sInf[itF]]], {itF, S}]];
+      (* over e in C (Clique) or e in choose(S,2) (Francis):
+         cartProd(s[{0,e1}], s[{0,e2}]); cartProd(s[{inf,e1}], s[{inf,e2}]);
+         cartProd(s[e], s[{0,e1}] union s[{0,e2}] union s[{inf,e1}] union s[{inf,e2}]) *)
+      Do[{e1, e2} = stCGDecode[itE];
+       If[! stCGSkipQ["zeroZero"], Sow[stCGCart[s0[e1], s0[e2]]]];
+       If[! stCGSkipQ["infInf"], Sow[stCGCart[sInf[e1], sInf[e2]]]];
+       If[! stCGSkipQ["resCoef"] && sRes[itE] =!= {},
+        Sow[stCGCart[sRes[itE], Union[s0[e1], s0[e2], sInf[e1], sInf[e2]]]]],
+       {itE, P}];
+      (* triples u: cartProd(s[{u1,u2}], s[{u1,u3}]) union cartProd(s[{u2,u1}], s[{u2,u3}])
+         union cartProd(s[{u3,u1}], s[{u3,u2}]); Clique: only triangles of C; Francis: all triples *)
+      If[! stCGSkipQ["triangle"],
+       If[rule === "Francis",
+        If[TrueQ[$stCGLiteral],
+         Do[With[{a = sRes[stCGCode[u[[1]], u[[2]]]], b = sRes[stCGCode[u[[1]], u[[3]]]],
+            c = sRes[stCGCode[u[[2]], u[[3]]]]},
+           Sow[stCGCart[a, b]]; Sow[stCGCart[a, c]]; Sow[stCGCart[b, c]]], {u, Subsets[S, {3}]}],
+         (* same edges: with the pairs inside each s[{f,g}], the complete graph on U_f *)
+         Do[U = Union @@ Table[If[g === itF, {}, sRes[stCGCode[itF, g]]], {g, S}];
+          Sow[stCGWithin[U]], {itF, S}]],
+        (* Clique: triangles i < j < k of C *)
+        adjUp = GroupBy[stCGDecode /@ C, First -> Last];
+        Do[{e1, e2} = stCGDecode[itE];
+         Do[With[{a = sRes[itE], b = sRes[stCGCode[e1, itK]], c = sRes[stCGCode[e2, itK]]},
+           Sow[stCGCart[a, b]]; Sow[stCGCart[a, c]]; Sow[stCGCart[b, c]]],
+          {itK, Intersection[Lookup[adjUp, e1, {}], Lookup[adjUp, e2, {}]]}],
+         {itE, C}]]];
+      (* Correction: compatibilities between resultants and var-independent polynomials *)
+      If[! stCGSkipQ["constRes"],
+       If[rule === "Francis",
+        (* e := union(seq(s[f], f in C)); u := var-independent members of S; cartProd(e, u) *)
+        cres = Union @@ (sRes /@ C);
+        Sow[stCGCart[cres, zero]],
+        (* cartProd(s[e], select(f -> degree(f,var)=0 and {f,e1} in C and {f,e2} in C, S)), e in C *)
+        Do[If[sRes[itE] =!= {},
+          {e1, e2} = stCGDecode[itE];
+          Sow[stCGCart[sRes[itE],
+            Select[zero, KeyExistsQ[inC, stCGCode[#, e1]] && KeyExistsQ[inC, stCGCode[#, e2]] &]]]],
+         {itE, C}]]];
+      ][[2]];
+   cnew = Union[Flatten[cnew]];
+   {Snew, cnew}];
+
+(* stCGInitialGraph[polys, compat]: irreducible factors of polys (constants and single
+   indeterminates dropped) with the complete graph (compat = All) or the given pairs. *)
+stCGInitialGraph[polys_List, compat_ : All] := Module[{S, C},
+   S = Union @@ (stCGFactorIDs /@ polys);
+   C = If[compat === All, stCGWithin[S],
+     Union[stCGCode[stCGPolyID[stCGNormalize[#[[1]]]], stCGPolyID[stCGNormalize[#[[2]]]]] & /@ compat]];
+   {S, C}];
+
+Options[stCGStep] = {"Rule" -> "Clique", "Bound" -> None};
+stCGStep[{polys_List, compat_List}, itX_, OptionsPattern[]] := Module[{S, C, H, b},
+   If[! AssociationQ[$stCGPolyOfID], stCGReset[]];
+   S = Union[stCGPolyID[stCGNormalize[#]] & /@ polys];
+   C = Union[stCGCode[stCGPolyID[stCGNormalize[#[[1]]]], stCGPolyID[stCGNormalize[#[[2]]]]] & /@ compat];
+   b = OptionValue["Bound"];
+   If[b =!= None, b = Union[stCGPolyID[stCGNormalize[#]] & /@ b]];
+   H = stCGStepID[{S, C}, itX, OptionValue["Rule"], b];
+   If[Head[H] === stCGFail, H,
+    {$stCGPolyOfID /@ H[[1]], Function[c, $stCGPolyOfID /@ stCGDecode[c]] /@ H[[2]]}]];
+
+(* ------------------------------------------------------------------------------------------ *)
+(* Single paths                                                                               *)
+(* ------------------------------------------------------------------------------------------ *)
+
+stCGTermCount[itP_] := If[Head[itP] === Plus, Length[itP], 1];
+stCGMaxTerms[S_List] := Max[0, stCGTermCount[$stCGPolyOfID[#]] & /@ S];
+stCGMaxDeg[S_List, itX_] := Max[-Infinity, stCGCoef[#, itX][[1]] & /@ S];
+stCGLinearQ[S_List, itX_] := stCGMaxDeg[S, itX] <= 1;
+
+(* stCGAllPairsStepID[S, x]: vertices of the step with every pair compatible: leading and constant
+   coefficients and all pairwise resultants, fully factored.  $progress = {done, total}. *)
+stCGAllPairsStepID[S_List, itX_] := Module[{deg, dep, pairs, acc},
+   deg = AssociationMap[stCGCoef[#, itX][[1]] &, S];
+   If[Max[-Infinity, Values[deg]] > 1,
+    Return[stCGFail["nonlinear", itX, $stCGPolyOfID /@ Select[S, deg[#] > 1 &]]]];
+   dep = Select[S, deg[#] > 0 &];
+   pairs = Subsets[dep, {2}];
+   $progress = {0, Length[pairs]};
+   acc = Flatten[stCGCoefFac[#, itX] & /@ S];
+   acc = Join[acc, Flatten[Table[$progress[[1]]++; stCGResFac[itP[[1]], itP[[2]], itX], {itP, pairs}]]];
+   Union[acc]];
+
+(* stCGPathDriver[{tInit, G0}, order, stepFun, cap, verbose]: common loop of stCGPath and stCGAllPairsPath.
+   tInit is the time spent on the initial graph G0 (factoring the inputs); it is the "seconds" of
+   row 0 and counts toward the total and the cap.  stepFun[G, x] returns the next graph {S, C}
+   or stCGFail[...]. *)
+stCGPathDriver[{tInit_, G0_}, order_List, stepFun_, cap_, verbose_] :=
+  Module[{G = G0, rows, t0 = AbsoluteTime[] - tInit, t, H, itX, n = Length[order], status = "complete",
+    row, remaining, sets},
+   sets = {G[[1]]};
+   row = <|"step" -> 0, "var" -> None, "polys" -> Length[G[[1]]], "pairs" -> Length[G[[2]]],
+     "maxTerms" -> stCGMaxTerms[G[[1]]], "seconds" -> tInit,
+     "linearNext" -> If[n > 0, stCGLinearQ[G[[1]], order[[1]]], Null]|>;
+   rows = {row}; If[verbose, Print[row]];
+   Do[
+    itX = order[[itK]];
+    If[! stCGLinearQ[G[[1]], itX],
+     status = "nonlinear in " <> ToString[itX] <> " (" <>
+       ToString[Count[G[[1]], itF_ /; stCGCoef[itF, itX][[1]] > 1]] <> " of " <> ToString[Length[G[[1]]]] <>
+       " polynomials)";
+     Break[]];
+    remaining = cap - (AbsoluteTime[] - t0);
+    If[remaining <= 0, status = "capped before step " <> ToString[itK]; Break[]];
+    $progress = None;
+    {t, H} = AbsoluteTiming[TimeConstrained[stepFun[G, itX], remaining, $Aborted]];
+    If[H === $Aborted,
+     status = "capped in step " <> ToString[itK] <> " (" <> ToString[itX] <> ") after " <>
+       ToString[Round[t, 0.1]] <> " s" <>
+       If[ListQ[$progress], ", resultants factored " <> ToString[$progress[[1]]] <> " of " <>
+         ToString[$progress[[2]]], ""];
+     Break[]];
+    G = H;
+    row = <|"step" -> itK, "var" -> itX, "polys" -> Length[G[[1]]], "pairs" -> Length[G[[2]]],
+      "maxTerms" -> stCGMaxTerms[G[[1]]], "seconds" -> t,
+      "linearNext" -> If[itK < n, stCGLinearQ[G[[1]], order[[itK + 1]]], Null]|>;
+    AppendTo[rows, row]; AppendTo[sets, G[[1]]]; If[verbose, Print[row]],
+    {itK, n}];
+   <|"Rows" -> rows, "Status" -> status, "Seconds" -> AbsoluteTime[] - t0,
+    "LinearlyReducible" -> (status === "complete"),
+    "FinalPolys" -> ($stCGPolyOfID /@ G[[1]]), "Graph" -> G, "VertexSets" -> sets, "Stats" -> $stCGStats|>];
+
+Options[stCGPath] = {"Rule" -> "Clique", "TimeCap" -> Infinity, "Verbose" -> False,
+   "KeepCache" -> False, "InitialCompat" -> All};
+stCGPath[polys_List, order_List, OptionsPattern[]] := Module[{rule = OptionValue["Rule"]},
+   If[! AssociationQ[$stCGPolyOfID], stCGReset[]];
+   If[! TrueQ[OptionValue["KeepCache"]], stCGClearCaches[]];
+   stCGPathDriver[AbsoluteTiming[stCGInitialGraph[polys, OptionValue["InitialCompat"]]], order,
+    stCGStepID[#1, #2, rule] &, OptionValue["TimeCap"], TrueQ[OptionValue["Verbose"]]]];
+
+Options[stCGAllPairsPath] = {"TimeCap" -> Infinity, "Verbose" -> False, "KeepCache" -> False};
+stCGAllPairsPath[polys_List, order_List, OptionsPattern[]] := (
+   If[! AssociationQ[$stCGPolyOfID], stCGReset[]];
+   If[! TrueQ[OptionValue["KeepCache"]], stCGClearCaches[]];
+   stCGPathDriver[AbsoluteTiming[stCGInitialGraph[polys, All]], order,
+    Function[{G, itX}, With[{S = stCGAllPairsStepID[G[[1]], itX]},
+      If[Head[S] === stCGFail, S, {S, stCGWithin[S]}]]],
+    OptionValue["TimeCap"], TrueQ[OptionValue["Verbose"]]]);
+
+(* ------------------------------------------------------------------------------------------ *)
+(* The table over subsets (cgReduction without a todo list)                                   *)
+(* ------------------------------------------------------------------------------------------ *)
+
+Options[stCGSubsetTable] = {"Rule" -> "Clique", "TimeCap" -> Infinity, "InitialCompat" -> All,
+   "Verbose" -> False, "KeepCache" -> False};
+stCGSubsetTable[polys_List, vars_List, OptionsPattern[]] :=
+  Module[{L, rule = OptionValue["Rule"], cap = OptionValue["TimeCap"],
+    verbose = TrueQ[OptionValue["Verbose"]], t0 = AbsoluteTime[], complete = True, n = Length[vars],
+    pos, key, G, H, dads, cands, degs, dad, t1, lastLevel = 0, res, nsub = 0},
+   If[! AssociationQ[$stCGPolyOfID], stCGReset[]];
+   If[! TrueQ[OptionValue["KeepCache"]], stCGClearCaches[]];
+   pos = AssociationThread[vars -> Range[n]];
+   key[sub_] := SortBy[sub, pos];
+   L = <|{} -> stCGInitialGraph[polys, OptionValue["InitialCompat"]]|>;
+   Catch[
+    Do[
+     Do[
+      If[AbsoluteTime[] - t0 > cap, complete = False; Throw[Null, "cgcap"]];
+      t1 = AbsoluteTime[];
+      (* dads: pivots e with an entry for sub minus {e} that is linear in e (maxDegree = 1);
+         lowest maximal degree first, as in the Maple code *)
+      cands = Select[sub, KeyExistsQ[L, key[DeleteCases[sub, #]]] &];
+      degs = AssociationMap[stCGMaxDeg[L[key[DeleteCases[sub, #]]][[1]], #] &, cands];
+      cands = Select[cands, degs[#] <= 1 &];
+      dads = Join @@ Table[Select[cands, degs[#] === dg &], {dg, {-Infinity, 0, 1}}];
+      G = None;
+      res = TimeConstrained[
+        Do[
+         dad = L[key[DeleteCases[sub, itE]]];
+         (* H := _hyper_reduction_algorithm(L[vars minus {e}], e, `if`(G=0, false, G[1])) *)
+         H = stCGStepID[dad, itE, rule, If[G === None, None, G[[1]]]];
+         (* G := [G[1] intersect H[1], G[2] intersect H[2]] *)
+         G = If[G === None, H, {Intersection[G[[1]], H[[1]]], Intersection[G[[2]], H[[2]]]}],
+         {itE, dads}]; True,
+        Max[cap - (AbsoluteTime[] - t0), 0.01], $Aborted];
+      If[res === $Aborted, complete = False; Throw[Null, "cgcap"]];
+      (* leave the entry unassigned if no information is available *)
+      If[G =!= None, L[key[sub]] = G; nsub++];
+      If[verbose,
+       Print["  ", key[sub], ": dads ", dads, ", ",
+        If[G === None, "no entry", {Length[G[[1]]], Length[G[[2]]], stCGMaxTerms[G[[1]]]}], ", ",
+        Round[AbsoluteTime[] - t1, 0.01], " s, total ", Round[AbsoluteTime[] - t0, 0.1], " s"]],
+      {sub, Subsets[vars, {itK}]}];
+     lastLevel = itK;
+     If[verbose, Print["level ", itK, " done at ", Round[AbsoluteTime[] - t0, 0.1], " s; entries ",
+       Count[Keys[L], s_ /; Length[s] == itK], " of ", Binomial[n, itK]]],
+     {itK, 1, n}],
+    "cgcap"];
+   <|"Table" -> L, "Vars" -> vars, "Rule" -> rule, "Complete" -> complete,
+    "LevelsDone" -> lastLevel, "Seconds" -> AbsoluteTime[] - t0, "Stats" -> $stCGStats|>];
+
+stCGTablePolys[tab_Association] := Map[$stCGPolyOfID /@ #[[1]] &, tab["Table"]];
+stCGGraph[{S_List, C_List}] := {$stCGPolyOfID /@ S, Function[c, $stCGPolyOfID /@ stCGDecode[c]] /@ C};
+
+(* stCGStepLinearQ[L, sub, e]: the entry of sub exists and is linear in e (one step of
+   checkIntegrationOrder). *)
+stCGStepLinearQ[L_, sub_, itE_] := KeyExistsQ[L, sub] && stCGMaxDeg[L[sub][[1]], itE] <= 1;
+
+(* stCGCheckOrder[tab, order]: port of myCheckIntegrationOrder. *)
+stCGCheckOrder[tab_Association, order_List] :=
+  Module[{L = tab["Table"], vars = tab["Vars"], pos, key, sub},
+   pos = AssociationThread[vars -> Range[Length[vars]]];
+   key[s_] := SortBy[s, pos];
+   Catch[
+    Do[sub = key[Take[order, itK - 1]];
+     If[! KeyExistsQ[L, sub], Throw[{False, itK, "no entry for " <> ToString[sub]}]];
+     If[stCGMaxDeg[L[sub][[1]], order[[itK]]] > 1, Throw[{False, itK, "not linear in " <> ToString[order[[itK]]]}]],
+     {itK, Length[order]}];
+    True]];
+
+(* stCGOrderCount[tab]: number of orders of all variables that pass checkIntegrationOrder, by
+   dynamic programming over subsets. *)
+stCGOrderCount[tab_Association] := Module[{L = tab["Table"], vars = tab["Vars"], pos, key, cnt},
+   pos = AssociationThread[vars -> Range[Length[vars]]];
+   key[sub_] := SortBy[sub, pos];
+   cnt[{}] = 1;
+   cnt[sub_] := cnt[sub] =
+     Total[Table[If[stCGStepLinearQ[L, key[DeleteCases[sub, itE]], itE], cnt[key[DeleteCases[sub, itE]]], 0],
+       {itE, sub}]];
+   cnt[key[vars]]];
+
+(* stCGOrders[tab, m]: linearly reducible orders with their score (sum over steps of the number
+   of polynomials before the step), best first; at most m of them. *)
+stCGOrders[tab_Association, m_ : All] :=
+  Module[{L = tab["Table"], vars = tab["Vars"], pos, key, n, found = {}, rec, limit},
+   n = Length[vars];
+   pos = AssociationThread[vars -> Range[n]];
+   key[sub_] := SortBy[sub, pos];
+   limit = If[m === All, Infinity, 200000];
+   rec[prefix_, score_] := If[Length[prefix] == n,
+     AppendTo[found, {score, prefix}]; If[Length[found] >= limit, Throw[Null, "cgord"]],
+     Do[If[stCGStepLinearQ[L, key[prefix], itE],
+       rec[Append[prefix, itE], score + Length[L[key[prefix]][[1]]]]],
+      {itE, Complement[vars, prefix]}]];
+   Catch[rec[{}, 0], "cgord"];
+   found = SortBy[found, First];
+   If[m === All, found, Take[found, UpTo[m]]]];
+
+(* stCGBestOrders[tab, m]: the m orders of lowest score, without enumerating the orders.
+   The score of an order is the sum over its steps of the number of polynomials in the entry
+   of the variables integrated so far, so it depends on the order only through the chain of
+   subsets.  best[sub] holds the m best {score, prefix} among the valid orders of the subset
+   sub; an order of sub is an order of sub minus e followed by e, valid if the entry of
+   sub minus e exists and is linear in e.  Cost: 2^n n m, against n! for stCGOrders.
+   Added 2026-12-14 for the engine validation (stCGOrders[tab, 1] enumerated 200,000 orders on
+   tables in which every order is linearly reducible). *)
+stCGBestOrders[tab_Association, m_Integer : 1] :=
+  Module[{L = tab["Table"], vars = tab["Vars"], pos, key, best, n},
+   n = Length[vars];
+   pos = AssociationThread[vars -> Range[n]];
+   key[sub_] := SortBy[sub, pos];
+   best[{}] = {{0, {}}};
+   best[sub_] := best[sub] = Module[{cands = {}, dad},
+      Do[dad = key[DeleteCases[sub, itE]];
+       If[stCGStepLinearQ[L, dad, itE],
+        cands = Join[cands, {#[[1]] + Length[L[dad][[1]]], Append[#[[2]], itE]} & /@ best[dad]]],
+       {itE, sub}];
+      Take[SortBy[cands, {First, Function[c, pos /@ c[[2]]]}], UpTo[m]]];
+   best[key[vars]]];
+
+(* ------------------------------------------------------------------------------------------ *)
+(* Depth-first search with the single-path reduction                                          *)
+(* ------------------------------------------------------------------------------------------ *)
+
+Options[stCGSearch] = {"Rule" -> "Clique", "TimeCap" -> Infinity, "MaxOrders" -> 1,
+   "Verbose" -> False, "KeepCache" -> False};
+stCGSearch[polys_List, vars_List, OptionsPattern[]] :=
+  Module[{rule = OptionValue["Rule"], cap = OptionValue["TimeCap"],
+    maxOrders = OptionValue["MaxOrders"], verbose = TrueQ[OptionValue["Verbose"]],
+    t0 = AbsoluteTime[], n = Length[vars], pos, key, visited = <||>, found = {}, steps = 0,
+    deadEnds = 0, rec, res, exhausted = False},
+   If[! AssociationQ[$stCGPolyOfID], stCGReset[]];
+   If[! TrueQ[OptionValue["KeepCache"]], stCGClearCaches[]];
+   pos = AssociationThread[vars -> Range[n]];
+   key[sub_] := SortBy[sub, pos];
+   (* rec[prefix, G]: G is the single-path graph after integrating prefix *)
+   rec[prefix_, G_] := Module[{cands, H, sub},
+     If[Length[prefix] == n,
+      AppendTo[found, {prefix, AbsoluteTime[] - t0}];
+      If[verbose, Print["order ", prefix, " at ", Round[AbsoluteTime[] - t0, 0.01], " s"]];
+      If[Length[found] >= maxOrders, Throw[Null, "cgsearch"]];
+      Return[]];
+     cands = Select[Complement[vars, prefix], stCGLinearQ[G[[1]], #] &];
+     If[cands === {}, deadEnds++; Return[]];
+     (* fewest dependent polynomials first *)
+     cands = SortBy[cands, {Function[itX, Count[G[[1]], itF_ /; stCGCoef[itF, itX][[1]] > 0]], pos}];
+     Do[
+      sub = key[Append[prefix, itX]];
+      H = If[Length[prefix] == n - 1, G, steps++; stCGStepID[G, itX, rule]];
+      (* the same graph on the same subset has the same subtree *)
+      If[KeyExistsQ[visited, {sub, H}], Continue[]];
+      visited[{sub, H}] = True;
+      If[verbose, Print[Append[prefix, itX], ": ", Length[H[[1]]], " polys, ", Length[H[[2]]],
+        " pairs, ", Round[AbsoluteTime[] - t0, 0.01], " s"]];
+      rec[Append[prefix, itX], H],
+      {itX, cands}]];
+   res = TimeConstrained[
+     Catch[rec[{}, stCGInitialGraph[polys, All]]; exhausted = True, "cgsearch"], cap, $Aborted];
+   <|"Orders" -> found, "Steps" -> steps, "DeadEnds" -> deadEnds,
+    "StatesVisited" -> Length[visited], "Exhausted" -> exhausted,
+    "Capped" -> (res === $Aborted), "Seconds" -> AbsoluteTime[] - t0, "Rule" -> rule|>];
+
+stCGReset[];
+
+
+(* ::Section:: *)
+(*Undamped subtraction (v2)*)
+
+
+(* The undamped subtraction formula of G. Salvatori, arXiv:2612.17265, in the package's
+   conventions (v2 plan, 2026-12-15).  For a gauge-fixed integrand I in the measure
+   Product dx/x, with outward rays rho of the normal fan of its Newton polytope, tropical
+   values T_rho(eps), and ONE integration order eta (first element integrated first),
+
+       I(eps) = Sum over divergent cones sigma of
+                Vol(sigma) * Reg_{eta|J} Integral over the section V_sigma of I|_sigma ,
+
+   as an identity of Laurent series in eps, with the expansion in eps taken before Reg.
+     * A ray is divergent when T_rho(0) >= 0: logarithmic for T_rho(0) = 0, power-divergent
+       for T_rho(0) = k > 0.  A divergent cone is a cone of the fan all of whose rays are
+       divergent, the zero cone (the bulk term) included.
+     * The section V_sigma sets the coordinates J^c to 1.  The greedy rule scans eta from
+       its LAST element to its first and takes a coordinate when it raises the rank of the
+       ray matrix of sigma restricted to the coordinates taken so far.  J is the rest, and
+       eta|J is eta restricted to J.  The sections and Reg use the same eta, so a term
+       integrated in another order is wrong even if that order is linearly reducible.
+     * Vol(sigma) = |det of the rays restricted to J^c| Product_rho 1/(k_rho - T_rho(eps))
+       for a simplicial cone, and the sum of these over a triangulation by the cone's own
+       rays otherwise (the integral of exp(T - k) over the whole cone).  It is a monomial
+       c eps^(-dim sigma), and a term with c = 0 is dropped.
+     * I|_sigma is the initial form when all rays of sigma are logarithmic: every
+       polynomial factor keeps the monomials that maximize the pairing with the rays.  With
+       power-divergent rays it is the slice of depth k_rho: the coefficient of
+       Product_rho t_rho^(k_rho) in the expansion of I along the extreme rays of sigma, one
+       formal variable per ray, also when the cone is not simplicial.
+     * Proofs: G. Salvatori, "The Tropical Subtraction Scheme: detailed proof, non-simplicial
+       fans, and linear reducibility" and "Subtracting power divergences" (notes of
+       15 December 2026, shared with the collaboration on 2026-12-21).  The second proves the
+       slice formula on a simplicial refinement (its Theorem 1) and on the original fan
+       (Theorem 2), which the builder follows since that date.
+     * Reg is the endpoint finite part, variable by variable in the order eta|J.
+
+   The builder computes cones, sections, volumes and term integrands.  It integrates
+   nothing and searches for no order.  Each guard rejects the candidate (gauge, eta) with
+   a reason.
+
+   Hypotheses.  The formula is for polynomials with positive coefficients on the positive
+   orthant, which keeps every initial form free of zeros there.  The builder rejects a
+   factor with a negative or eps-dependent exponent that has a numerical coefficient which
+   is not positive, and a coefficient that depends on eps.  A coefficient with kinematic
+   symbols cannot be judged here: the route tests it at a Euclidean point.  Numerators
+   (non-negative integer exponents) may have coefficients of any sign.
+
+   The decomposition of the integrand and the tropical data come from the package's v1
+   helpers.  The builder checks both against the integrand (a numerical point, the support
+   function of the polytope), so that a corrupted helper result rejects the candidate.
+
+   No iterator of this section is an exported symbol.  The package exports one-letter
+   symbols (f, i, v, x, ...) for its users, and a Table or Do over such a name would give
+   the user's symbol a value while the integrand is evaluated.
+
+   Interface (private):
+     stUndampedCones[integrand, vars, coeffs]        rays, tropical values, divergent cones
+     stUndampedBuild[integrand, vars, coeffs, order] the terms and the expansion block
+   Public:
+     STUndampedSubtraction[integrand, vars, coeffs, order]
+
+   Tests: scripts/test_undamped.wl. *)
+
+$stUndampedBuilderVersion = 1;
+
+(* "Paper": the section rule of the paper.  "Reversed" scans eta from its first element; it
+   is a deliberately wrong rule that only the control cases of the tests set. *)
+$stUndampedSectionRule = "Paper";
+
+(* stUndampedReject[reason, data] is the tagged rejection that every guard returns. *)
+stUndampedReject[reason_String, data_ : <||>] := <|"Status" -> "rejected", "Reason" -> reason, "Data" -> data|>;
+
+(* stUndampedFactors[integrand, vars, coeffs]
+   Splits an integrand in the measure dx/x into the factors that the formula acts on, with
+   the package's own decomposition (STtoCoeffMonPols).
+   Returns an Association: "Prefactor" (the factors free of vars), "Monomial" (the exponent
+   of each variable), "Bases" and "Exponents" (the polynomial factors), "Supports" and
+   "Coefficients" (the exponent vectors and the coefficients of each base).  $Failed when
+   the integrand is not a monomial times a product of powers of polynomials, and
+   "mismatch" when the product of the factors differs from the integrand at a numerical
+   point (random positive values for vars, coeffs and eps; the check is skipped when the
+   point leaves a symbol, as in a prefactor with a symbol outside coeffs). *)
+stUndampedFactors[integrand_, vars_List, coeffs_List : {}] := Module[{cmp, rules, pt, ratio},
+   cmp = Quiet[STtoCoeffMonPols[integrand, vars]];
+   If[! MatchQ[cmp, {_, _List, {_List, _List}}] || Length[cmp[[2]]] =!= Length[vars] ||
+     Length[cmp[[3, 1]]] =!= Length[cmp[[3, 2]]], Return[$Failed]];
+   If[! AllTrue[cmp[[3, 1]], PolynomialQ[#, vars] &], Return[$Failed]];
+   pt = BlockRandom[SeedRandom[20261215];
+     Thread[DeleteDuplicates[Join[vars, coeffs, {eps}]] -> RandomReal[{1/2, 3/2}, Length[DeleteDuplicates[Join[vars, coeffs, {eps}]]], WorkingPrecision -> 30]]];
+   ratio = Quiet[(integrand /. pt)/((cmp[[1]] (Times @@ (vars^cmp[[2]])) (Times @@ (cmp[[3, 1]]^cmp[[3, 2]]))) /. pt)];
+   If[NumericQ[ratio] && ! TrueQ[Abs[ratio - 1] < 10^-12], Return["mismatch"]];
+   rules = CoefficientRules[#, vars] & /@ cmp[[3, 1]];
+   <|"Prefactor" -> cmp[[1]], "Monomial" -> cmp[[2]], "Bases" -> cmp[[3, 1]], "Exponents" -> cmp[[3, 2]],
+    "Supports" -> rules[[All, All, 1]], "Coefficients" -> rules[[All, All, 2]]|>];
+
+(* stUndampedTrop[fac, v]: the tropical value of the integrand on the vector v, in the
+   measure dx/x: the monomial exponents paired with v plus, for every polynomial factor,
+   its exponent times the largest pairing of v with its monomials. *)
+stUndampedTrop[fac_Association, itV_List] :=
+  fac["Monomial"] . itV + Total[MapThread[#2 Max[#1 . itV] &, {fac["Supports"], fac["Exponents"]}]];
+
+(* stUndampedPrimitive[ray]: the primitive integer vector on a rational ray. *)
+stUndampedPrimitive[ray_List] := Module[{ri = ray (LCM @@ Denominator[ray])}, ri/(GCD @@ ri)];
+
+(* stUndampedAll[list, test]: True only if test gives True on every element.  AllTrue stays
+   unevaluated when a test returns neither True nor False, and a guard written with it would
+   then be skipped. *)
+stUndampedAll[list_List, test_] := TrueQ[AllTrue[list, TrueQ[test[#]] &]];
+
+(* stUndampedSymbols[expr]: the symbols of an expression that are not numeric constants. *)
+stUndampedSymbols[expr_] := Union[Cases[{expr}, undSym_Symbol /; ! NumericQ[undSym], Infinity]];
+
+(* stUndampedCones[integrand, vars, coeffs]
+   The operation "cones" of the backend interface.  integrand is gauge-fixed and in the
+   measure dx/x; coeffs are the kinematic symbols.  An optional fourth argument gives the
+   tropical data instead of the package's (polymake, cached).
+   Returns an Association with "Status" -> "ok" and
+     "Factors"        the result of stUndampedFactors;
+     "Rays"           the outward primitive rays;
+     "TropicalValues" T_rho(eps) for every ray;
+     "LogRays", "PowerRays"  indices of the divergent rays of the two kinds;
+     "Depths"         index -> k_rho = T_rho(0) for the divergent rays;
+     "Regulators"     index -> a_rho, where T_rho(eps) = k_rho + a_rho eps;
+     "Cones"          the divergent cones as sorted lists of ray indices, without the zero
+                      cone, ordered by dimension;
+     "Dims"           their dimensions,
+   or a rejection (stUndampedReject).  Guards: an integrand that is not a product of powers,
+   or whose decomposition fails the numerical check; no polynomial factor; a coefficient
+   that depends on eps; a numerical coefficient that is not positive in a factor with a
+   negative or eps-dependent exponent; tropical data that are not an Association, have a
+   repeated ray, a ray that is not a facet normal, a missing facet, or a fan that is not
+   the normal fan of the Newton polytope of the integrand; an exponent with a symbol other
+   than eps; a polytope that is not full-dimensional; a tropical value that is not
+   real at eps = 0; a divergent ray whose degree is not an integer; a divergent ray whose
+   tropical value is not k + a eps with a nonzero number a (this covers a ray with T = 0
+   identically and a power-divergent ray without a regulator). *)
+stUndampedCones[integrand_, vars_List, coeffs_List, trDataGiven_ : Automatic] := Module[
+   {fac, trData, rays, verts, n = Length[vars], trVals, tr0, div, logRays, powRays, regs, badReg, vOf,
+    faces, frontier, seen, new, cones, dims, ord, faceOf, probes, affDim, maxSet},
+   fac = stUndampedFactors[integrand, vars, coeffs];
+   If[fac === $Failed, Return[stUndampedReject["the integrand is not a monomial times a product of powers of polynomials"]]];
+   If[fac === "mismatch", Return[stUndampedReject["the decomposition of the integrand into factors fails a numerical check"]]];
+   If[fac["Bases"] === {}, Return[stUndampedReject["the integrand has no polynomial factor"]]];
+   If[! FreeQ[fac["Coefficients"], eps],
+    Return[stUndampedReject["a coefficient of a polynomial factor depends on eps"]]];
+   (* positive coefficients keep the initial forms free of zeros on the positive orthant *)
+   (* numerical coefficients: all positive, or all negative under an integer exponent (the
+      v1 decomposition can leave F^(-2) beside (-F)^(-eps)) *)
+   If[AnyTrue[Range[Length[fac["Bases"]]], Function[undFi,
+       With[{undEx = fac["Exponents"][[undFi]], undNum = Select[fac["Coefficients"][[undFi]], NumericQ]},
+        ! (IntegerQ[undEx] && undEx >= 0) &&
+         ! (stUndampedAll[undNum, # > 0 &] || (IntegerQ[undEx] && stUndampedAll[undNum, # < 0 &]))]]],
+    Return[stUndampedReject["a polynomial factor with a negative or eps-dependent exponent has a numerical coefficient that is not positive"]]];
+   trData = If[trDataGiven === Automatic,
+     Block[{Print = Null &}, Quiet[monPolsTropicalData[fac["Monomial"], {fac["Bases"], fac["Exponents"]}, vars, coeffs]]],
+     trDataGiven];
+   If[! AssociationQ[trData] || ! KeyExistsQ[trData, "rays"] || ! KeyExistsQ[trData, "vertices"],
+    Return[stUndampedReject["no tropical data"]]];
+   If[Lookup[trData, "equations", {}] =!= {}, Return[stUndampedReject["the Newton polytope is not full-dimensional"]]];
+   rays = trData["rays"];
+   If[! MatrixQ[rays, (IntegerQ[#] || Head[#] === Rational) &] || Dimensions[rays][[2]] =!= n ||
+     ! MatrixQ[trData["vertices"]] || Dimensions[trData["vertices"]][[2]] =!= n + 1,
+    Return[stUndampedReject["malformed tropical data"]]];
+   rays = stUndampedPrimitive /@ rays;
+   verts = trData["vertices"][[All, 2 ;;]];
+   If[! DuplicateFreeQ[rays], Return[stUndampedReject["the tropical data have a repeated ray"]]];
+   If[stUndampedSymbols[{fac["Monomial"], fac["Exponents"]}] =!= {} && stUndampedSymbols[{fac["Monomial"], fac["Exponents"]}] =!= {eps},
+    Return[stUndampedReject["an exponent depends on a symbol other than eps"]]];
+   trVals = Expand[stUndampedTrop[fac, #] & /@ rays];
+   tr0 = trVals /. eps -> 0;
+   If[! stUndampedAll[tr0, NumericQ[#] && Im[#] == 0 &],
+    Return[stUndampedReject["a tropical value is not a real number at eps = 0", <|"Values" -> tr0|>]]];
+   div = Flatten[Position[tr0, _?(# >= 0 &), {1}, Heads -> False]];
+   If[! stUndampedAll[tr0[[div]], IntegerQ],
+    Return[stUndampedReject["the degree of divergence of a ray is not an integer", <|"Values" -> tr0[[div]]|>]]];
+   logRays = Select[div, tr0[[#]] == 0 &];
+   powRays = Select[div, tr0[[#]] > 0 &];
+   (* T_rho(eps) = k_rho + a_rho eps with a nonzero number a_rho *)
+   regs = Association[Table[itR -> Coefficient[trVals[[itR]], eps, 1], {itR, div}]];
+   badReg = Select[div, ! (Expand[trVals[[#]] - tr0[[#]] - regs[#] eps] === 0 && NumericQ[regs[#]] && regs[#] != 0) &];
+   If[badReg =!= {},
+    Return[stUndampedReject[
+      If[AnyTrue[badReg, trVals[[#]] === 0 &], "the tropical value of a ray vanishes identically",
+       "the tropical value of a divergent ray is not k + a eps with a nonzero number a"],
+      <|"Rays" -> rays[[badReg]], "Values" -> trVals[[badReg]]|>]]];
+   (* vertex sets of the facets; faces = closure of the divergent ones under intersection *)
+   vOf = Table[With[{sc = verts . itR}, Flatten[Position[sc, Max[sc]]]], {itR, rays}];
+   (* every ray is the normal of a facet: its face has dimension n - 1 *)
+   affDim[pts_] := If[Length[pts] <= 1, 0, MatrixRank[(# - First[pts]) & /@ Rest[pts]]];
+   If[! stUndampedAll[vOf, affDim[verts[[#]]] == n - 1 &],
+    Return[stUndampedReject["the tropical data have a ray that is not a facet normal"]]];
+   (* no facet is missing: every vertex is the intersection of the facets through it *)
+   If[! stUndampedAll[Union @@ vOf, Function[undVx, (Intersection @@ Select[vOf, MemberQ[#, undVx] &]) === {undVx}]],
+    Return[stUndampedReject["the tropical data lack a facet of the Newton polytope"]]];
+   (* The fan of the data must be the normal fan of the Newton polytope of the product of
+      the factors.  The data polytope itself may differ from it (the helper drops the
+      multiplicity of a repeated factor), so the test is on the fan.
+      (i) Every ray is a facet normal of the Newton polytope: the faces of the factors that
+          maximize it span dimension n - 1 together.
+      (ii) For random directions q with a unique maximizer in the data and in every factor:
+          q lies in the cone of the rays through the data vertex, and the maximizers of q in
+          the factors lie on the faces of each of these rays.  A fan with a missing facet
+          fails (ii) for the directions in the cone it lacks, so this part is a random test. *)
+   maxSet[undQ_] := Function[undSp, With[{pr = undSp . undQ}, undSp[[Flatten[Position[pr, Max[pr]]]]]]] /@ fac["Supports"];
+   If[! stUndampedAll[rays, Function[undQ, With[{dirs = Join @@ (Function[undPts, (# - First[undPts]) & /@ Rest[undPts]] /@ maxSet[undQ])},
+        If[dirs === {}, 0, MatrixRank[dirs]] === n - 1]]],
+    Return[stUndampedReject["the tropical data do not match the Newton polytope of the integrand"]]];
+   probes = BlockRandom[SeedRandom[20261215]; RandomInteger[{-97, 97}, {4 n + 4, n}]];
+   If[! stUndampedAll[probes, Function[undQ, Module[{top = Flatten[Position[verts . undQ, Max[verts . undQ]]], mq = maxSet[undQ], thru},
+        If[Length[top] =!= 1 || AnyTrue[mq, Length[#] =!= 1 &], True,
+         thru = Flatten[Position[vOf, undVf_ /; MemberQ[undVf, First[top]], {1}, Heads -> False]];
+         thru =!= {} &&
+          AllTrue[thru, Function[undJ, And @@ MapThread[MemberQ[#1, First[#2]] &, {maxSet[rays[[undJ]]], mq}]]] &&
+          Quiet[Check[VectorQ[LinearProgramming[ConstantArray[0, Length[thru]], Transpose[rays[[thru]]], Thread[{undQ, 0}]]], False]]]]]],
+    Return[stUndampedReject["the tropical data do not match the Newton polytope of the integrand"]]];
+   faces = {}; frontier = DeleteDuplicates[Sort /@ vOf[[div]]];
+   seen = Association[(# -> True) & /@ frontier];
+   While[frontier =!= {},
+    faces = Join[faces, frontier];
+    new = {};
+    Do[With[{wv = Intersection[fc, vOf[[dr]]]},
+      If[wv =!= {} && ! KeyExistsQ[seen, wv], seen[wv] = True; AppendTo[new, wv]]], {fc, frontier}, {dr, div}];
+    frontier = new];
+   (* the cone of a face is the set of all facets through it; it is divergent when all are *)
+   cones = Table[Flatten[Position[vOf, undVf_ /; SubsetQ[undVf, fc], {1}, Heads -> False]], {fc, faces}];
+   faceOf = Association[Thread[cones -> faces]];
+   cones = Select[cones, SubsetQ[div, #] &];
+   dims = MatrixRank[rays[[#]]] & /@ cones;
+   (* a face of dimension d has a cone of dimension n - d *)
+   If[! stUndampedAll[Range[Length[cones]], affDim[verts[[faceOf[cones[[#]]]]]] == n - dims[[#]] &],
+    Return[stUndampedReject["the face lattice of the tropical data is inconsistent"]]];
+   ord = Ordering[Transpose[{dims, cones}]];
+   <|"Status" -> "ok", "Factors" -> fac, "Variables" -> vars, "Rays" -> rays, "TropicalValues" -> trVals,
+    "LogRays" -> logRays, "PowerRays" -> powRays, "Depths" -> Association[Thread[div -> tr0[[div]]]],
+    "Regulators" -> regs, "Cones" -> cones[[ord]], "Dims" -> dims[[ord]]|>];
+
+(* stUndampedTriangulate[cone, cones, dimOf]
+   A triangulation of a cone of the fan by its own rays (pulling triangulation): a
+   simplicial cone is its own triangulation; otherwise the first ray is joined to the
+   triangulations of the facets of the cone that do not contain it.  cones is the list of
+   all divergent cones, which contains every face of a divergent cone, and dimOf their
+   dimensions.  Returns a list of lists of ray indices. *)
+stUndampedTriangulate[cone_List, cones_List, dimOf_Association] := Module[{apex, facets},
+   If[Length[cone] == dimOf[cone], Return[{cone}]];
+   apex = First[cone];
+   facets = Select[cones, SubsetQ[cone, #] && dimOf[#] == dimOf[cone] - 1 && ! MemberQ[#, apex] &];
+   Flatten[Table[Sort[Append[#, apex]] & /@ stUndampedTriangulate[ft, cones, dimOf], {ft, facets}], 1]];
+
+(* stUndampedSlice[fac, R, depths, vars]
+   The integrand of the term of a simplicial cone with rays R (rows) and depths k_j, in the
+   measure dx/x and before the section: the coefficient of Product_j t_j^(k_j) in
+
+       x^nu Product_f ( Sum_m c_m x^m Product_j t_j^(M_fj - m.rho_j) )^(e_f) ,
+
+   where M_fj is the largest pairing of the ray rho_j with the monomials of the factor f.
+   At t = 0 a factor is its initial form P0_f.  Writing a factor as P0_f + delta_f, the
+   coefficient is a finite sum over the numbers j_f of factors delta_f:
+
+       Sum_j Product_f Binomial[e_f, j_f] * N_j(x) * x^nu Product_f P0_f^(e_f - j_f) ,
+
+   with N_j the coefficient of t^k in Product_f delta_f^(j_f), a polynomial.  For depths 0
+   this is the product of the initial forms.  For a cone of logarithmic rays that is not
+   simplicial the builder calls the function with one row R (the sum of the rays) and
+   depth 0; with a power-divergent ray it passes all extreme rays with their depths.
+   Returns the list of summands, each a product of powers. *)
+stUndampedSlice[fac_Association, R_?MatrixQ, depths_List, vars_List] := Module[
+   {nf = Length[fac["Bases"]], tpar, tv, drops, p0, dlt, kTot = Total[depths], mono, idx, summands},
+   mono = Times @@ (vars^fac["Monomial"]);
+   drops = Table[With[{pair = fac["Supports"][[itF]] . Transpose[R]}, (Max /@ Transpose[pair] - #) & /@ pair], {itF, nf}];
+   p0 = Table[Total[Pick[fac["Coefficients"][[itF]] (Times @@ (vars^#) & /@ fac["Supports"][[itF]]), Total /@ drops[[itF]], 0]], {itF, nf}];
+   If[kTot == 0, Return[{mono Times @@ (p0^fac["Exponents"])}]];
+   tv = Array[tpar, Length[depths]];
+   (* monomials that can contribute to the coefficient of t^depths *)
+   dlt = Table[Total[MapThread[
+       If[Total[#3] > 0 && And @@ Thread[#3 <= depths], #1 (Times @@ (vars^#2)) (Times @@ (tv^#3)), 0] &,
+       {fac["Coefficients"][[itF]], fac["Supports"][[itF]], drops[[itF]]}]], {itF, nf}];
+   (* all (j_f) with Sum j_f <= kTot *)
+   idx = Join @@ (FrobeniusSolve[ConstantArray[1, nf], #] & /@ Range[0, kTot]);
+   summands = Table[Module[{numer = Expand[Times @@ MapThread[If[#2 == 0, 1, #1^#2] &, {dlt, jf}]], binom},
+      Do[numer = Coefficient[numer, tv[[itI]], depths[[itI]]], {itI, Length[tv]}];
+      binom = Times @@ MapThread[Product[#1 - itI, {itI, 0, #2 - 1}]/#2! &, {fac["Exponents"], jf}];
+      If[numer === 0 || Expand[binom] === 0, Nothing,
+       Factor[binom] numer mono Times @@ (p0^(fac["Exponents"] - jf))]], {jf, idx}];
+   summands];
+
+(* stUndampedBuild[integrand, vars, coeffs, order]
+   The operation "terms" of the backend interface.  integrand is gauge-fixed and in the
+   measure dx/x, vars its integration variables, coeffs the kinematic symbols, and order a
+   permutation of vars (first element integrated first).  An optional fifth argument gives
+   the tropical data.
+   Returns an Association with "Status" -> "ok" and
+     "Prefactor"   the factors of the integrand free of vars (the block prefactor);
+     "Order"       order;
+     "Terms"       one Association per term, the bulk term first, then by dimension:
+                   "Rays" (ray indices), "Dim", "Simplicial", "Power" (True if a ray is
+                   power-divergent), "SectionVariables" (set to 1), "Variables" (eta|J),
+                   "Volume" (c eps^(-Dim)), "Integrand" (list of summands in the measure
+                   dx/x on the section, without the volume);
+     "Dropped"     the cones whose volume or whose slice vanishes, with the reason;
+     "SectionRule" the value of $stUndampedSectionRule that the build used;
+     "Expansion"   {{prefactor, {{{summand, ...}, variables}, ...}}}, the format of
+                   STExpandIntegral: one block, one face per term, flat measure, volumes
+                   included;
+     "Rays", "TropicalValues", "LogRays", "PowerRays", "BuilderVersion",
+   or a rejection.  Guards beyond those of stUndampedCones: an order that is not a
+   permutation of vars; a term with a symbol outside its variables, coeffs and eps. *)
+stUndampedBuild[integrand_, vars_List, coeffs_List, order_List, trDataGiven_ : Automatic] := Module[
+   {cd, fac, rays, regs, depths, cones, dimOf, n = Length[vars], posOf, scan, bulk, terms = {}, dropped = {}, allowed,
+    foreign, rej = None, expansion},
+   If[Sort[order] =!= Sort[vars] || ! DuplicateFreeQ[order],
+    Return[stUndampedReject["the order is not a permutation of the integration variables"]]];
+   cd = stUndampedCones[integrand, vars, coeffs, trDataGiven];
+   If[cd["Status"] =!= "ok", Return[cd]];
+   fac = cd["Factors"]; rays = cd["Rays"]; regs = cd["Regulators"]; depths = cd["Depths"]; cones = cd["Cones"];
+   dimOf = Association[Thread[cones -> cd["Dims"]]];
+   posOf = Association[Thread[vars -> Range[n]]];
+   scan = If[$stUndampedSectionRule === "Reversed", order, Reverse[order]];
+   bulk = <|"Rays" -> {}, "Dim" -> 0, "Simplicial" -> True, "Power" -> False, "SectionVariables" -> {},
+     "Variables" -> order, "Volume" -> 1,
+     "Integrand" -> {(Times @@ (vars^fac["Monomial"])) (Times @@ (fac["Bases"]^fac["Exponents"]))}|>;
+   Do[Module[{R = rays[[fs]], rk = dimOf[fs], Jc = {}, simp, pow, vol, secVars, rem, summands},
+     simp = (rk == Length[fs]);
+     pow = AnyTrue[fs, depths[#] > 0 &];
+     (* section: greedy choice of coordinates along the scan *)
+     Do[With[{col = posOf[itV]}, If[MatrixRank[R[[All, Append[Jc, col]]]] > Length[Jc], AppendTo[Jc, col]]], {itV, scan}];
+     (* volume: sum over a triangulation by the cone's own rays *)
+     vol = Total[(Abs[Det[rays[[#, Jc]]]]/Times @@ (-eps regs /@ #)) & /@ stUndampedTriangulate[fs, cones, dimOf]];
+     vol = Together[vol];
+     If[vol === 0, AppendTo[dropped, <|"Rays" -> fs, "Dim" -> rk, "Reason" -> "zero volume"|>]; Continue[]];
+     If[Length[Jc] =!= rk || ! NumericQ[Together[vol eps^rk]],
+      rej = stUndampedReject["internal: the volume of a cone is not a number times eps^(-dim)", <|"Rays" -> R, "Volume" -> vol|>]; Break[]];
+     secVars = vars[[Jc]];
+     rem = Select[order, ! MemberQ[secVars, #] &];
+     (* the coefficient of the cone: with a power-divergent ray, the simultaneous coefficient at
+        the depths of all extreme rays, one formal variable per ray, also when the cone is not
+        simplicial (the intrinsic resonant coefficient of Theorem 2 of the proof note); for a
+        cone of logarithmic rays that is not simplicial, the initial form *)
+     summands = If[simp || pow, stUndampedSlice[fac, R, depths /@ fs, vars], stUndampedSlice[fac, {Total[R]}, {0}, vars]] /.
+       Thread[secVars -> 1];
+     summands = DeleteCases[summands, _?(PossibleZeroQ[#] &)];
+     (* a slice without a monomial at its depth: the term is zero *)
+     If[summands === {}, AppendTo[dropped, <|"Rays" -> fs, "Dim" -> rk, "Reason" -> "zero slice"|>]; Continue[]];
+     AppendTo[terms, <|"Rays" -> fs, "Dim" -> rk, "Simplicial" -> simp, "Power" -> pow, "SectionVariables" -> secVars,
+       "Variables" -> rem, "Volume" -> vol, "Integrand" -> summands|>]],
+    {fs, cones}];
+   If[rej =!= None, Return[rej]];
+   terms = Prepend[terms, bulk];
+   (* no symbol outside the variables of a term, the kinematic symbols and eps *)
+   allowed = Union[stUndampedSymbols[coeffs], {eps}];
+   foreign = Union @@ (Complement[stUndampedSymbols[#["Integrand"]], allowed, stUndampedSymbols[#["Variables"]]] & /@ terms);
+   If[foreign =!= {},
+    Return[stUndampedReject["a term has a symbol outside the integration variables, the kinematic symbols and eps",
+      <|"Symbols" -> foreign|>]]];
+   expansion = {{fac["Prefactor"],
+      ({#["Volume"] #["Integrand"]/(Times @@ #["Variables"]), #["Variables"]}) & /@ terms}};
+   <|"Status" -> "ok", "BuilderVersion" -> $stUndampedBuilderVersion, "Prefactor" -> fac["Prefactor"], "Order" -> order,
+    "Terms" -> terms, "Dropped" -> dropped, "Expansion" -> expansion,
+    "SectionRule" -> If[$stUndampedSectionRule === "Reversed", "Reversed", "Paper"], "Rays" -> rays,
+    "TropicalValues" -> cd["TropicalValues"], "LogRays" -> cd["LogRays"], "PowerRays" -> cd["PowerRays"]|>];
+
+STUndampedSubtraction::usage = "STUndampedSubtraction[integrand, xvars, coeffs, order] expands an Euler integral by the undamped subtraction formula of arXiv:2612.17265 along one integration order. integrand is gauge-fixed and written for the measure Product dx/x, as STGenerateIntegrand returns it; xvars are its integration variables, coeffs its kinematic symbols, and order a permutation of xvars whose first element is integrated first. The result has the format of STExpandIntegral: {{prefactor, {{{term}, variables}, ...}}} with one block, the bulk term first and one term per divergent cone of the normal fan, each in the flat measure on its coordinate section with its volume included. Every term must be integrated in the order in which its variables are listed, which is order restricted to them, with the expansion in eps taken first and with the endpoint finite part as the meaning of the integral; an integration stage that takes its order from elsewhere must be given the same order. A ray of degree k > 0 contributes through the slice of depth k, also on a cone that is not simplicial. The formula assumes polynomials with positive coefficients: the function rejects a numerical coefficient that is not positive in a factor with a negative or eps-dependent exponent, and kinematic coefficients must be positive at the point of evaluation. STUndampedSubtraction returns $Failed with the message STUndampedSubtraction::rejected when a guard rejects the integrand or the order.";
+STUndampedSubtraction::rejected = "The undamped subtraction formula does not apply: `1`.";
+
+STUndampedSubtraction[integrand_, vars_List, coeffs_List, order_List] := Module[{b},
+   If[vars === {}, Return[{{integrand, {{{1}, {}}}}}]];
+   (* the public function always uses the paper's section rule *)
+   b = Block[{$stUndampedSectionRule = "Paper"}, stUndampedBuild[integrand, vars, coeffs, order]];
+   If[b["Status"] =!= "ok", Message[STUndampedSubtraction::rejected, b["Reason"]]; Return[$Failed]];
+   b["Expansion"]];
+
+
+(* ::Subsection:: *)
+(*Undamped subtraction: orders and certificates (v2)*)
+
+
+(* The order-first search of the undamped route (v2 plan, "Order-first search" and
+   "Certification of every term").  The route fixes the gauge and ONE integration order eta
+   before anything is written to disk, from the letters of the bulk term alone, and then
+   certifies every term of the expansion along eta restricted to its variables.
+
+   Kinds of certificate:
+     "Proven"      the single path of the compatibility-graph reduction with the Clique rule,
+                   from the complete graph, is linear at every step (Proposition 3.6.15 of
+                   E. Panzer's thesis);
+     "TableOnly"   the table over subsets certifies the order and no single path does (the
+                   table has no complete proof);
+     "HyperFLINT"  HyperFLINT's search or verify mode certifies it (no theorem with nonlinear
+                   pivots or quadratic letters);
+     "Trivial"     nothing to integrate or no letter.
+   Tiers of candidates, each computed only when the tiers before it gave none that passes:
+     "Search"      depth-first search for the first orders with a proven certificate;
+     "Table"       the best orders of the table over subsets;
+     "HyperFLINT"  HyperFLINT's search with rational letters;
+     "Quadratic"   HyperFLINT's search with quadratic letters.
+   Every HyperFLINT call of this layer is a child process (command-line binary) with a budget
+   and a kill time: a call into the library cannot be interrupted.
+
+   Interface (private):
+     stUndampedLetters[summands, vars]            the letters the "Fast" filter writes to polys.m
+     stUndampedCertify[letters, order, opts]      the certificate of one term
+     stUndampedOrders[tier, letters, vars, lim]   the candidates of a tier for one gauge
+     stUndampedCandidate[integrand, vars, coeffs, cand, opts]   build and certify every term
+     stUndampedChoose[gauges, opts]               the candidate loop over gauges and tiers *)
+
+(* Limits in seconds, per gauge for the tiers and per term for certificates.  The plan takes
+   the defaults from the engine validation: the depth-first search has a median of 7 ms and
+   the table 11 s at nine variables.
+   HyperFLINT's search either ends within seconds or not within minutes (engine validation,
+   section 4: a median of 0.10 s for the searches that end at six variables, 3.9 s at
+   eight; of 40 searches drawn from those at a 30 s cap, 38 were at a 60 s cap as well; the
+   number of threads made no difference).  Half of the class-N library entries up to two
+   loops have no order at all, so a long budget is mostly the time spent before the route
+   gives up: "HFSeconds" is 30, after a first pass of "HFQuickSeconds" = 10 over all gauges.
+   A search that passes its budget is killed "HFMargin" seconds later; a search that hangs
+   in one step does not return at its budget, so the margin is short. *)
+$stUndampedLimits = <|"SearchSeconds" -> 60, "SearchOrders" -> 4, "TableSeconds" -> 120, "TableOrders" -> 4,
+   "HFSeconds" -> 30, "HFQuickSeconds" -> 10, "HFMargin" -> 5, "HFThreads" -> 2, "PathSeconds" -> 30, "TermTableSeconds" -> 60,
+   "HFVerifySeconds" -> 60, "CandidateSeconds" -> 600, "LoopSeconds" -> 3600,
+   (* memory in MB of this kernel's own evaluation: a search of the reduction on one gauge (one
+      per parallel kernel), and the builder with the certificates of one candidate *)
+   "SearchMemoryMB" -> 2000, "CandidateMemoryMB" -> 4000,
+   (* the default output simplification of the route (stUndampedSimplify): the largest
+      coefficient, in leaves, that it hands to Simplify, and the time it gives Simplify on
+      one coefficient *)
+   "SimplifyLeaves" -> 50000, "SimplifySeconds" -> 600,
+   (* the class-G fast path (plan amendment of 2026-12-21): one budget in seconds per call
+      for its search, and the same again for the certificates of its candidates *)
+   "ClassGSeconds" -> 20|>;
+
+(* The options that steer the damped route's own order search, its gauge choice, its
+   resources or its faces.  A class-G call that gives one of them a value other than its
+   default keeps the damped route (stUndampedSteered).  "Gauge", "IncludeGauges" and
+   "ScanGauges" are not in the list: the route takes its candidate gauges from them (the
+   propagator form itself adds "ScanGauges" -> False to a call with an explicit gauge).
+   "IntegrationOrder" is not in the list either: a user's order is a condition of its own,
+   and Automatic there means None.  "CheckDivergences" steers only with True (False is what
+   Automatic means for a graph, and the route integrates without the scan). *)
+$stUndampedSteering = {"FindRoots", "Rationalize", "Carry", "AutoRationalize", "MethodLR", "LROrderBackend",
+   "IntegrationOrderVerify", "CertifyOrder", "MethodPolysAndPairs", "CheckDivergences", "Parallelization",
+   "SelectFaces", "ScorePruneFactor", "EulerFilter", "SolverBound", "Heuristic", "ScanScoreInterval", "TimeUpperBound",
+   "ScoreInParallel", "ScoringMemoryFraction", "MemoryPercentCutOff", "SetupInParallel", "GaugeStrategy", "MemoryBudget"};
+(* stUndampedSteered[flat, kind]
+   The names in $stUndampedSteering that the flat option list flat gives with a value other
+   than the default of the evaluator of the call ("Graph" or "Euler"; the two differ in the
+   default of "FindRoots").  An option at its default does not count: the UI passes
+   its whole option list with every call.  Names are compared as strings, so that the symbol
+   options (SolverBound, Rationalize) and their string forms are one name. *)
+stUndampedSteered[flat_List, kind_ : "Graph"] := Module[{defs = If[kind === "Euler", Options[STEvaluateEulerIntegral], Options[STEvaluateGraph]], undNmOf},
+   undNmOf[undKy_] := Which[StringQ[undKy], undKy, Head[undKy] === Symbol, SymbolName[undKy], True, ToString[undKy]];
+   Select[$stUndampedSteering, Function[undNm,
+     With[{val = FirstCase[flat, (Rule | RuleDelayed)[undKy_, undVl_] /; undNmOf[undKy] === undNm :> undVl, Missing["NotGiven"]],
+       def = FirstCase[defs, (Rule | RuleDelayed)[undKy_, undVl_] /; undNmOf[undKy] === undNm :> undVl, Missing["NoOption"]]},
+      ! MissingQ[val] && ! MissingQ[def] && If[undNm === "CheckDivergences", val === True, val =!= def]]]]];
+
+(* class-G integrals on which the fast path failed in this session, by the hash of their
+   gauge-fixed integrands with the budget and the number of search rounds, each with the
+   reason (no certified order on the search tier within the budget, or a failed
+   integration): a later call goes to the damped route without a search *)
+$stUndampedClassGNoOrder = <||>;
+
+(* stUndampedWithin[expr, megabytes, fail]: expr under a memory limit, fail if it is passed *)
+SetAttributes[stUndampedWithin, HoldAll];
+stUndampedWithin[expr_, mb_, fail_] := With[{lm = mb}, If[NumericQ[lm] && 0 < lm < Infinity, MemoryConstrained[expr, Ceiling[lm 2^20], fail], expr]];
+
+(* stUndampedLetters[summands, vars]
+   The polynomial factors of the summands whose exponent contains eps or is negative: the
+   filter of STsetupDirectorySubtraction under "MethodPolysAndPairs" -> "Fast".  Numerators
+   are not letters. *)
+stUndampedLetters[summands_List, vars_List] := If[vars === {}, {},
+   DeleteDuplicates[Flatten[Function[undCt,
+       With[{cmp = Quiet[STtoCoeffMonPols[undCt, vars]]},
+        If[! MatchQ[cmp, {_, _List, {_List, _List}}], {},
+         Pick[cmp[[3, 1]], (! FreeQ[#, eps] || TrueQ[# < 0]) & /@ cmp[[3, 2]]]]]] /@ summands]]];
+
+(* ------------------------------------------------------------------------------------------ *)
+(* The reduction in HyperFLINT (stage 9 of the v2 plan, 2026-12-29)                           *)
+(* ------------------------------------------------------------------------------------------ *)
+(* The compatibility-graph reduction also exists in the engine (HyperFLINT/src/integrator/
+   cg_reduction.cpp, operations cg_path, cg_table, cg_search, cg_batch of the command-line
+   binary; contract in HyperFLINT/docs/op-contracts.md).  With
+     $stCGBackend = "HyperFLINT"
+   the three functions of the route that use the reduction (stUndampedScore,
+   stUndampedCertify, stUndampedOrders) send their work there.  Every decision stays here:
+   the tiers, the kinds of certificate, the reason strings, the trivial cases.  The module
+   stCG... above is the reference and the fallback.
+
+   Failure of a call (plan, "The wrapper and the switch"):
+     - no binary, a binary without these operations or of another version, a defect that the
+       engine reports about itself, an order of its search that its own single path does not
+       confirm: the Mathematica module from then on ($stCGUnavailable holds the reason until
+       the next route call), with one message;
+     - no response for a request, a response with another id, other counts, another order,
+       a path that calls itself complete without its rows, an error line: that request goes
+       once to the Mathematica module;
+     - a cap of the engine is not a failure: it is what a cap of the module is.  A request
+       that overran its limit inside one computation, so that the engine ended its process,
+       counts as capped, and the requests after it are sent again without it.
+   With $stCGFallback = False (strict mode, for the tests) nothing falls back: a failed
+   request gives $Failed, which no caller reads as a certificate.
+   $stCGCounts counts the requests sent and answered and the fallbacks, by reason. *)
+$stCGBackend = "Mathematica";
+$stCGFallback = True;
+$stCGSchema = 1;
+$stCGUnavailable = None;
+$stCGCounts = <|"Sent" -> 0, "Answered" -> 0, "Fallback" -> 0, "Failed" -> 0, "Reasons" -> <||>|>;
+$stCGSession = <|"Sent" -> 0, "Answered" -> 0, "Fallback" -> 0, "Failed" -> 0|>;
+$stCGSessionReasons = <||>;
+stCGHFCountsReset[] := (
+   $stCGSession = Merge[{$stCGSession, KeyTake[$stCGCounts, {"Sent", "Answered", "Fallback", "Failed"}]}, Total];
+   $stCGSessionReasons = Merge[{$stCGSessionReasons, Lookup[$stCGCounts, "Reasons", <||>]}, Total];
+   $stCGUnavailable = None;
+   $stCGCounts = <|"Sent" -> 0, "Answered" -> 0, "Fallback" -> 0, "Failed" -> 0, "Reasons" -> <||>|>;
+   $stCGBinaryHash = If[$stCGBackend === "HyperFLINT", stCGHFHash[], None];);
+$stCGBinaryHash = None;
+stCGHFHash[] := Quiet[Check[If[StringQ[$STHyperFlintPath] && FileExistsQ[$STHyperFlintPath], FileHash[$STHyperFlintPath, "SHA256", All, "HexString"], None], None]];
+(* stCGHFSessionCounts[]: the requests of this kernel session, the current route call included *)
+stCGHFSessionCounts[] := Append[Merge[{$stCGSession, KeyTake[$stCGCounts, {"Sent", "Answered", "Fallback", "Failed"}]}, Total],
+   "Reasons" -> Merge[{$stCGSessionReasons, Lookup[$stCGCounts, "Reasons", <||>]}, Total]];
+stCGHFActiveQ[] := $stCGBackend === "HyperFLINT" && ($stCGUnavailable === None || $stCGFallback === False);
+STIntegrate::cgbackend = "The reduction in HyperFLINT is not used: `1`. The Mathematica module takes its place.";
+(* the time at which the enclosing candidate runs out (AbsoluteTime), set by stUndampedChoose:
+   no batch gets more than the time that is left *)
+$stCGDeadline = Infinity;
+
+(* stCGHFNote[reason]: one request that the engine did not answer usably.  Returns True if
+   the Mathematica module is to answer it (fallback), False in strict mode. *)
+stCGHFNote[reason_String] := (
+   $stCGCounts["Reasons"] = Append[$stCGCounts["Reasons"], reason -> Lookup[$stCGCounts["Reasons"], reason, 0] + 1];
+   If[$stCGFallback === False, $stCGCounts["Failed"]++; False, $stCGCounts["Fallback"]++; True]);
+stCGHFSkip[] := If[$stCGBackend === "HyperFLINT", stCGHFNote["a binary that is not usable"]];
+stCGHFDown[reason_String] := (If[$stCGUnavailable === None, $stCGUnavailable = reason; Message[STIntegrate::cgbackend, reason]];);
+stCGHFCountsAdd[undA_Association] := (
+   Do[$stCGCounts[undK] += Lookup[undA, undK, 0], {undK, {"Sent", "Answered", "Fallback", "Failed"}}];
+   $stCGCounts["Reasons"] = Merge[{$stCGCounts["Reasons"], Lookup[undA, "Reasons", <||>]}, Total];);
+stCGHFCountsSince[undA_Association] := <|
+   Sequence @@ ((# -> ($stCGCounts[#] - Lookup[undA, #, 0])) & /@ {"Sent", "Answered", "Fallback", "Failed"}),
+   "Reasons" -> DeleteCases[Merge[{$stCGCounts["Reasons"], -Lookup[undA, "Reasons", <||>]}, Total], 0], "Unavailable" -> $stCGUnavailable|>;
+(* stCGHFRecord[]: what the route record says about the reduction *)
+stCGHFRecord[] := Join[<|"Backend" -> $stCGBackend|>,
+   If[$stCGBackend === "HyperFLINT",
+    <|"Binary" -> $STHyperFlintPath,
+     "BinarySHA256" -> $stCGBinaryHash,
+     "Strict" -> ($stCGFallback === False), "Unavailable" -> $stCGUnavailable|>, <||>],
+   $stCGCounts];
+
+(* stCGHFInputs[letters, vars]
+   The polynomials and the variables as the engine takes them, or $Failed.  Every variable
+   gets a name of this function's own (cgv1, cgv2, ...: integration variables first, in the
+   order of vars, then the other symbols), so that no name of the user reaches the engine,
+   and every polynomial is written term by term with rational coefficients.  A letter that
+   is not a polynomial with rational coefficients in symbols (plain or indexed) fails. *)
+stCGHFInputs[letters_List, vars_List] := Module[{others, all, names, text},
+   others = Quiet[Check[Complement[Variables[letters], vars], $Failed]];
+   If[! ListQ[others] || ! DuplicateFreeQ[vars] || ! AllTrue[Join[vars, others], MatchQ[#, _Symbol | _Symbol[__Integer]] &] ||
+     ! AllTrue[others, FreeQ[#, Alternatives @@ vars] &], Return[$Failed]];
+   all = Join[vars, others];
+   names = ("cgv" <> ToString[#]) & /@ Range[Length[all]];
+   text[undP_] := Module[{undR = Quiet[Check[CoefficientRules[undP, all], $Failed]]},
+     If[! MatchQ[undR, {(_List -> (_Integer | _Rational)) ..}], Throw[$Failed, "stCGHFText"]];
+     StringJoin[Function[undT,
+        If[undT[[2]] < 0, "-", "+"] <> ToString[Abs[Numerator[undT[[2]]]]] <> "/" <> ToString[Denominator[undT[[2]]]] <>
+         StringJoin[MapThread[If[#2 === 0, "", "*" <> #1 <> "^" <> ToString[#2]] &, {names, undT[[1]]}]]] /@ undR]];
+   Catch[<|"xvars" -> Take[names, Length[vars]], "coeff_vars" -> Drop[names, Length[vars]], "polys" -> (text /@ letters),
+      "NameOf" -> AssociationThread[vars -> Take[names, Length[vars]]],
+      "VarOf" -> AssociationThread[Take[names, Length[vars]] -> vars]|>, "stCGHFText"]];
+
+(* stCGHFRun[bin, requests, cap, margin]: one process of the engine with one cg_batch.
+   {rows, finished}: the lines of its output that are JSON objects, and whether the last
+   line {"done": n} came; $Failed if the process gave no output within its time. *)
+stCGHFRun[bin_String, requests_List, cap_, margin_] := Module[{proc, rows},
+   proc = Quiet[Check[
+      TimeConstrained[
+       RunProcess[{bin, "eval-json"}, All,
+        ExportString[<|"op" -> "cg_batch", "requests" -> requests, "total_cap_s" -> cap, "kill_margin_s" -> margin|>, "RawJSON", "Compact" -> True],
+        ProcessEnvironment -> Association[Sequence @@ stHFCliBaseEnv[], "OMP_NUM_THREADS" -> "1"]],
+       If[cap > 0, cap + margin + 10, Infinity], $TimedOut], $Failed]];
+   If[! AssociationQ[proc] || ! StringQ[proc["StandardOutput"]], Return[$Failed]];
+   rows = Select[(Quiet[Check[ImportString[#, "RawJSON"], $Failed]] &) /@ Select[StringSplit[proc["StandardOutput"], "\n"], StringStartsQ[#, "{"] &], AssociationQ];
+   {rows, AnyTrue[rows, KeyExistsQ[#, "done"] &]}];
+
+(* stCGHFBatch[requests, totalCap]
+   Sends the requests (Associations with "id") to the command-line binary as a cg_batch and
+   returns <|id -> response, ...|> with the responses that arrived.  A request without a
+   usable response has no entry.  The engine answers in the order of the requests.  If its
+   process ends early, the first request without a line is the one that ended it: it stays
+   unanswered (or it has a line with the error_kind "overrun"), and the requests after it
+   are sent again, at most eight times.  totalCap (0: none) and the time that is left of
+   the enclosing candidate bound the whole. *)
+stCGHFBatch[requests_List, totalCap_] := Module[{bin, run, rows, got = <||>, seen = <||>, margin, todo, cap, end, left, id, mine, version, missing, tries = 0},
+   If[requests === {} || $stCGUnavailable =!= None, Return[<||>]];
+   bin = If[StringQ[$STHyperFlintPath] && $STHyperFlintPath =!= "", ExpandFileName[$STHyperFlintPath], ""];
+   If[bin === "" || ! FileExistsQ[bin], stCGHFDown["no command-line binary of HyperFLINT"]; Return[<||>]];
+   margin = Lookup[$stUndampedLimits, "HFMargin", 5];
+   end = Min[If[NumericQ[totalCap] && 0 < totalCap < Infinity, AbsoluteTime[] + totalCap, Infinity], If[NumericQ[$stCGDeadline], $stCGDeadline, Infinity]];
+   todo = requests;
+   While[todo =!= {} && tries < 9,
+    tries++;
+    left = end - AbsoluteTime[];
+    cap = If[left === Infinity, 0, Max[left, 10.^-3]];
+    run = stCGHFRun[bin, todo, cap, margin];
+    If[run === $Failed, Break[]];
+    rows = run[[1]];
+    (* a binary of another make: it does not know the operation, or states another schema
+       number or version *)
+    If[AnyTrue[rows, Lookup[#, "error", None] === "unknown op" &] || AnyTrue[rows, KeyExistsQ[#, "schema"] && #["schema"] =!= $stCGSchema &],
+     stCGHFDown["the command-line binary of HyperFLINT does not have the operations of the reduction with the schema number " <> ToString[$stCGSchema]];
+     Return[<||>, Module]];
+    version = SelectFirst[Lookup[#, "hf_version", None] & /@ rows, StringQ, None];
+    If[StringQ[version] && version =!= $SubTropicaVersion,
+     stCGHFDown["the command-line binary of HyperFLINT has the version " <> version <> ", and the package " <> $SubTropicaVersion];
+     Return[<||>, Module]];
+    mine = #["id"] & /@ todo;
+    Do[
+     id = Lookup[undRow, "id", None];
+     If[StringQ[id] && MemberQ[mine, id], seen[id] = Lookup[seen, id, 0] + 1; got[id] = undRow],
+     {undRow, rows}];
+    If[run[[2]], Break[]];                                  (* the engine finished the batch *)
+    missing = SelectFirst[Range[Length[todo]], ! KeyExistsQ[got, mine[[#]]] &, None];
+    If[missing === None, Break[]];
+    (* after an overrun the first request without a line was never started; after any other
+       end it is the one during which the process ended *)
+    todo = Drop[todo, If[missing > 1 && Lookup[got[mine[[missing - 1]]], "error_kind", None] === "overrun", missing - 1, missing]]];
+   $stCGCounts["Sent"] += Length[requests];
+   (* an id that was answered twice is not answered *)
+   KeySelect[got, seen[#] === 1 &]];
+
+(* stCGHFUsable[response, request]: the response exists, is not an error line, repeats the
+   operation, the rule and the counts of the request, and ran without test hooks.  An error
+   line about a defect of the engine (a failed factorization or factor identity, a violated
+   check on the resultants) ends its use for the route call. *)
+stCGHFUsable[undResp_, undReq_Association] := Which[
+   ! AssociationQ[undResp], False,
+   KeyExistsQ[undResp, "error"],
+   If[MemberQ[{"factor_identity", "s1", "factor"}, Lookup[undResp, "error_kind", ""]],
+    stCGHFDown["it reported a defect of its own (" <> undResp["error_kind"] <> ": " <> StringTake[ToString[undResp["error"]], UpTo[200]] <> "); please report this message"]]; False,
+   True, Lookup[undResp, "op", None] === undReq["op"] && Lookup[undResp, "rule", None] === undReq["rule"] && Lookup[undResp, "skip_clauses", None] === {} &&
+    Lookup[undResp, "n_polys", None] === Length[undReq["polys"]] && Lookup[undResp, "n_xvars", None] === Length[undReq["xvars"]]];
+stCGHFOverranQ[undResp_] := AssociationQ[undResp] && Lookup[undResp, "error_kind", None] === "overrun";
+stCGHFWhy[undResp_] := Which[! AssociationQ[undResp], "no response", KeyExistsQ[undResp, "error"], "error line (" <> ToString[Lookup[undResp, "error_kind", "?"]] <> ")",
+   True, "a response that does not fit its request"];
+
+$stCGHFSerial = 0;
+stCGHFRequest[op_String, inp_Association, more_Association] := Join[
+   <|"op" -> op, "id" -> (ToString[$KernelID] <> "-" <> ToString[$SessionID] <> "-" <> ToString[++$stCGHFSerial]),
+    "xvars" -> inp["xvars"], "coeff_vars" -> inp["coeff_vars"], "polys" -> inp["polys"], "rule" -> "Clique"|>, more];
+(* the memory limit of a request in MB, 0 for none.  Automatic: the limit of a candidate,
+   which MemoryConstrained cannot impose on a child process. *)
+stCGHFMemory[mb_] := With[{v = If[mb === Automatic, Lookup[$stUndampedLimits, "CandidateMemoryMB", Infinity], mb]},
+   Which[v === Infinity, 0, NumericQ[v] && v > 0, N[v], NumericQ[v], 10.^-6, True, 0]];
+(* the limit of a request in seconds: 0 stands for none (Infinity here), and a limit of zero
+   or less here is a deadline that has passed, as it is for TimeConstrained *)
+stCGHFCap[seconds_] := Which[seconds === Infinity, 0, NumericQ[seconds] && seconds > 0, N[seconds], NumericQ[seconds], 10.^-6, True, 0];
+
+(* stCGHFPathValue[response, request, inputs]: the value of stUndampedScore from the
+   response of cg_path, {score, "complete"} or {Infinity, status}, or $Failed for a response
+   that is not a path along the order of the request.  The rows are numbered from 0, row k
+   names the k-th variable of the order, and each row says whether its graph is linear in
+   the next variable.  A complete path has the rows 0 to n, all linear in the next variable,
+   and its score is the sum of the numbers of polynomials of the rows before each step.  A
+   path that is not linear in variable k has the rows 0 to k - 1, the last one not linear.
+   The status strings are those of stCGPathDriver. *)
+stCGHFPathValue[undResp_Association, undReq_Association, inp_Association] := Module[
+   {n = Length[undReq["order"]], rows = Lookup[undResp, "rows", None], st = Lookup[undResp, "status", None], var, k, m, rowsOK, linear},
+   If[Lookup[undResp, "order", None] =!= undReq["order"] || Lookup[undResp, "n_steps", None] =!= n || ! MatchQ[rows, {___Association}] ||
+     Lookup[undResp, "complete", None] =!= (st === "complete") || KeyExistsQ[undResp, "score"] =!= (st === "complete") ||
+     TrueQ[Lookup[undResp, "capped", False]] =!= (st === "capped"), Return[$Failed]];
+   m = Length[rows];
+   rowsOK = m <= n + 1 && (Lookup[#, "step", None] & /@ rows) === Range[0, m - 1] && AllTrue[rows, MatchQ[Lookup[#, "polys", None], _Integer?NonNegative] &] &&
+     (Lookup[#, "var", None] & /@ rows) === Take[Prepend[undReq["order"], Null], m];
+   If[! rowsOK, Return[$Failed]];
+   linear = Lookup[#, "linear_next", None] & /@ rows;
+   k = Lookup[undResp, "stop_step", None];
+   var = Lookup[inp["VarOf"], Lookup[undResp, "stop_var", None], None];
+   Which[
+    st === "complete",
+    If[m === n + 1 && linear === Append[ConstantArray[True, n], Null] && undResp["score"] === Total[#["polys"] & /@ Most[rows]],
+     {undResp["score"], "complete"}, $Failed],
+    st === "nonlinear",
+    If[IntegerQ[k] && 1 <= k <= n && m === k && Lookup[undResp, "stop_var", None] === undReq["order"][[k]] && linear === Append[ConstantArray[True, k - 1], False] &&
+      MatchQ[Lookup[undResp, "n_nonlinear", None], _Integer?Positive] && Lookup[undResp, "n_polys_at_stop", None] === Last[rows]["polys"],
+     {Infinity, "nonlinear in " <> ToString[var] <> " (" <> ToString[undResp["n_nonlinear"]] <> " of " <> ToString[undResp["n_polys_at_stop"]] <> " polynomials)"}, $Failed],
+    st === "capped",
+    (* a path that was capped while the inputs were factored has no row and stops at step 0 *)
+    If[IntegerQ[k] && m === k,
+     {Infinity, If[TrueQ[Lookup[undResp, "cap_in_step", False]],
+       "capped in step " <> ToString[k] <> " (" <> ToString[var] <> ") after " <> ToString[Round[Lookup[undResp, "cap_step_seconds", 0.], 0.1]] <> " s",
+       "capped before step " <> ToString[k]] <> If[Lookup[undResp, "cap_cause", "time"] === "memory", " (memory)", ""]}, $Failed],
+    True, $Failed]];
+
+(* stCGHFScores[pairs, seconds]: the single paths of the pairs {letters, order} in one
+   batch.  For each pair the value of stUndampedScore, or Missing["Fallback"] (the caller
+   asks the Mathematica module), or $Failed (strict mode). *)
+stCGHFScores[pairs_List, seconds_, memoryMB_ : Automatic] := Module[{inps, reqs, live, got, cap = stCGHFCap[seconds]},
+   inps = stCGHFInputs[#[[1]], #[[2]]] & /@ pairs;
+   reqs = MapThread[If[AssociationQ[#1],
+       stCGHFRequest["cg_path", #1, <|"order" -> (#1["NameOf"] /@ #2[[2]]), "time_cap_s" -> cap, "memory_mb" -> stCGHFMemory[memoryMB]|>], None] &, {inps, pairs}];
+   live = Select[reqs, AssociationQ];
+   got = stCGHFBatch[live, If[cap > 0, cap Length[live] + 2, 0]];
+   MapThread[Function[{undReq, undInp},
+      Module[{undResp, undVal},
+       If[! AssociationQ[undReq], Return[If[stCGHFNote["letters that the engine does not take"], Missing["Fallback"], $Failed], Module]];
+       undResp = Lookup[got, undReq["id"], None];
+       If[$stCGUnavailable =!= None, Return[If[stCGHFNote["a binary that is not usable"], Missing["Fallback"], $Failed], Module]];
+       If[stCGHFOverranQ[undResp], $stCGCounts["Answered"]++; Return[{Infinity, "capped inside one computation of the engine"}, Module]];
+       If[! stCGHFUsable[undResp, undReq], Return[If[stCGHFNote[stCGHFWhy[undResp]], Missing["Fallback"], $Failed], Module]];
+       undVal = stCGHFPathValue[undResp, undReq, undInp];
+       If[undVal === $Failed, Return[If[stCGHFNote["a path response of another form"], Missing["Fallback"], $Failed], Module]];
+       $stCGCounts["Answered"]++;
+       undVal]], {reqs, inps}]];
+
+(* stCGHFTables[items, seconds]: the tables of the items {letters, vars, nBest, orders to
+   check} in one batch.  For each item <|"Complete", "Capped", "Memory", "Count",
+   "Best" -> {{score, order}, ...}, "Checks" -> {True | False, ...}|>, or Missing["Fallback"],
+   or $Failed (strict mode). *)
+stCGHFTables[items_List, seconds_, memoryMB_ : Automatic] := Module[{inps, reqs, live, got, cap = stCGHFCap[seconds]},
+   inps = stCGHFInputs[#[[1]], #[[2]]] & /@ items;
+   reqs = MapThread[If[AssociationQ[#1],
+       stCGHFRequest["cg_table", #1, <|"vars" -> #1["xvars"], "time_cap_s" -> cap, "order_count" -> True, "best" -> #2[[3]],
+         "check_orders" -> (Function[undO, #1["NameOf"] /@ undO] /@ #2[[4]]),
+         "memory_mb" -> stCGHFMemory[memoryMB]|>], None] &, {inps, items}];
+   live = Select[reqs, AssociationQ];
+   got = stCGHFBatch[live, If[cap > 0, cap Length[live] + 2, 0]];
+   MapThread[Function[{undReq, undInp, undItem},
+      Module[{undResp, best, checks, perm},
+       If[! AssociationQ[undReq], Return[If[stCGHFNote["letters that the engine does not take"], Missing["Fallback"], $Failed], Module]];
+       undResp = Lookup[got, undReq["id"], None];
+       If[$stCGUnavailable =!= None, Return[If[stCGHFNote["a binary that is not usable"], Missing["Fallback"], $Failed], Module]];
+       If[stCGHFOverranQ[undResp], $stCGCounts["Answered"]++; Return[<|"Complete" -> False, "Capped" -> True, "Memory" -> False|>, Module]];
+       If[! stCGHFUsable[undResp, undReq] || Lookup[undResp, "vars", None] =!= undReq["vars"],
+        Return[If[stCGHFNote[stCGHFWhy[undResp]], Missing["Fallback"], $Failed], Module]];
+       If[! TrueQ[Lookup[undResp, "complete", False]],
+        (* a table that did not finish: no count, no orders, no checks *)
+        If[! TrueQ[Lookup[undResp, "capped", False]] || AnyTrue[{"order_count", "best", "check_orders"}, KeyExistsQ[undResp, #] &],
+         Return[If[stCGHFNote["a table response of another form"], Missing["Fallback"], $Failed], Module]];
+        $stCGCounts["Answered"]++;
+        Return[<|"Complete" -> False, "Capped" -> True, "Memory" -> (Lookup[undResp, "cap_cause", ""] === "memory")|>, Module]];
+       perm = Function[undO, ListQ[undO] && Sort[undO] === Sort[undReq["xvars"]]];
+       (* entry by entry below: Lookup[{}, key, None] is None and not {} *)
+       best = Lookup[undResp, "best", {}];
+       checks = Lookup[undResp, "check_orders", {}];
+       If[! (MatchQ[best, {___Association}] && AllTrue[best, MatchQ[Lookup[#, "score", None], _Integer?NonNegative] && perm[Lookup[#, "order", None]] &] &&
+           MatchQ[Lookup[undResp, "order_count", None], _Integer?NonNegative] && Length[best] === Min[undResp["order_count"], undItem[[3]]] &&
+           DuplicateFreeQ[Lookup[#, "order", None] & /@ best] && OrderedQ[Lookup[#, "score", None] & /@ best] &&
+           Lookup[undResp, "levels_done", None] === Length[undReq["xvars"]] && ! KeyExistsQ[undResp, "capped"] &&
+           MatchQ[checks, {___Association}] && Length[checks] === Length[undItem[[4]]] &&
+           (Lookup[#, "order", None] & /@ checks) === undReq["check_orders"] && AllTrue[checks, BooleanQ[Lookup[#, "ok", None]] &] &&
+           (undResp["order_count"] > 0 || ! AnyTrue[checks, #["ok"] &])),
+        Return[If[stCGHFNote["a table response of another form"], Missing["Fallback"], $Failed], Module]];
+       $stCGCounts["Answered"]++;
+       <|"Complete" -> True, "Capped" -> False, "Memory" -> False, "Count" -> undResp["order_count"],
+        "Best" -> ({#["score"], undInp["VarOf"] /@ #["order"]} & /@ best), "Checks" -> (#["ok"] & /@ checks)|>]], {reqs, inps, items}]];
+
+(* stCGHFSearch[letters, vars, seconds, maxOrders, memoryMB]: the depth-first search.
+   <|"Orders" -> {{order, score}, ...} in the order of discovery, "Exhausted", "Capped",
+   "Memory"|>, or Missing["Fallback"], or $Failed (strict mode).  A capped search returns the
+   orders that it found before the cap. *)
+stCGHFSearch[letters_List, vars_List, seconds_, maxOrders_Integer, memoryMB_ : Infinity] := Module[{inp, req, got, resp, orders, cap = stCGHFCap[seconds]},
+   inp = stCGHFInputs[letters, vars];
+   If[! AssociationQ[inp], Return[If[stCGHFNote["letters that the engine does not take"], Missing["Fallback"], $Failed]]];
+   req = stCGHFRequest["cg_search", inp, <|"vars" -> inp["xvars"], "max_orders" -> maxOrders, "time_cap_s" -> cap,
+      "memory_mb" -> stCGHFMemory[memoryMB]|>];
+   got = stCGHFBatch[{req}, If[cap > 0, cap + 2, 0]];
+   If[$stCGUnavailable =!= None, Return[If[stCGHFNote["a binary that is not usable"], Missing["Fallback"], $Failed]]];
+   resp = Lookup[got, req["id"], None];
+   If[stCGHFOverranQ[resp], $stCGCounts["Answered"]++; Return[<|"Orders" -> {}, "Exhausted" -> False, "Capped" -> True, "Memory" -> False|>]];
+   orders = If[AssociationQ[resp], Lookup[resp, "orders", None], None];
+   If[! stCGHFUsable[resp, req] || Lookup[resp, "vars", None] =!= req["vars"] || ! MatchQ[orders, {___Association}] ||
+     ! AllTrue[orders, MatchQ[Lookup[#, "score", None], _Integer?NonNegative] && ListQ[Lookup[#, "order", None]] && Sort[#["order"]] === Sort[req["xvars"]] &] ||
+     ! DuplicateFreeQ[Lookup[#, "order", None] & /@ orders] || ! BooleanQ[Lookup[resp, "exhausted", None]] || ! BooleanQ[Lookup[resp, "capped", None]] ||
+     (* a search ends exhausted, or at its cap, or with the number of orders that was asked for *)
+     (resp["exhausted"] && resp["capped"]) || (maxOrders > 0 && If[resp["exhausted"] || resp["capped"], Length[orders] >= maxOrders, Length[orders] =!= maxOrders]) ||
+     (maxOrders === 0 && ! resp["exhausted"] && ! resp["capped"]),
+    Return[If[stCGHFNote[If[stCGHFUsable[resp, req], "a search response of another form", stCGHFWhy[resp]]], Missing["Fallback"], $Failed]]];
+   $stCGCounts["Answered"]++;
+   <|"Orders" -> ({inp["VarOf"] /@ #["order"], #["score"]} & /@ orders), "Exhausted" -> resp["exhausted"], "Capped" -> resp["capped"],
+    "Memory" -> (Lookup[resp, "cap_cause", ""] === "memory")|>];
+
+(* The callers of the reduction fail closed (stage 9, step 0; 2026-12-28).  A score or a
+   certificate counts only if it has the form that the reduction gives for a certified
+   order.  Before, the callers tested "=!= Infinity" and "=== None", so that Null, $Failed,
+   Missing[...] or a list that is too short would have passed as a certificate.  The
+   Mathematica module never returns such values; a backend in a child process can.
+   stUndampedScoreQ[sc]: sc is the result of stUndampedScore for a path that is linear at
+     every step, {non-negative integer, "complete"}.
+   stUndampedCertifiedQ[c]: c is one of the kinds of certificate.
+   stUndampedOrderQ[o, vars]: o is an order of exactly the variables vars. *)
+$stUndampedCertificateKinds = {"Trivial", "Proven", "TableOnly", "HyperFLINT"};
+stUndampedScoreQ[sc_] := MatchQ[sc, {_Integer?NonNegative, "complete"}];
+stUndampedCertifiedQ[undC_] := MemberQ[$stUndampedCertificateKinds, undC];
+stUndampedOrderQ[undO_, vars_List] := ListQ[undO] && Sort[undO] === Sort[vars];
+(* stUndampedCappedQ[sc]: the path stopped at a limit.  The test is on the beginning of the
+   status, since "nonlinear in <variable> (...)" contains a name that the user chose. *)
+stUndampedCappedQ[sc_] := MatchQ[sc, {Infinity, _String}] && StringStartsQ[sc[[2]], "capped"];
+
+(* stUndampedScore[letters, order]: HyperInt's score of an order, the sum over the steps of the
+   single path of the number of polynomials before the step; Infinity when the path is not
+   linear.  A second value: the path's status. *)
+stUndampedScore[letters_List, order_List, seconds_ : Infinity] := Module[{pp, hf},
+   If[letters === {} || order === {}, Return[{0, "complete"}]];
+   (* the reduction in HyperFLINT; a request that it does not answer comes back as
+      Missing["Fallback"], and the module below answers it *)
+   If[stCGHFActiveQ[],
+    hf = First[stCGHFScores[{{letters, order}}, seconds]];
+    If[! MissingQ[hf], Return[hf]],
+    stCGHFSkip[]];
+   pp = stCGPath[letters, order, "Rule" -> "Clique", "TimeCap" -> seconds];
+   If[AssociationQ[pp] && TrueQ[pp["LinearlyReducible"]],
+    {Total[#["polys"] & /@ Most[pp["Rows"]]], "complete"}, {Infinity, If[AssociationQ[pp], pp["Status"], "failed"]}]];
+
+(* stUndampedHF[letters, vars, mode, roots, seconds]
+   One call of HyperFLINT's order search (mode "Search") or of its verify mode (mode = an
+   order) on the command-line binary: the library handle is blocked, the budget is the
+   engine's own, and the process is killed "HFMargin" seconds after it.  The flags of the v1
+   search are isolated.  Returns an Association: "Verdict" -> "LR" | "NotLR" | "Inconclusive"
+   | "Timeout" | "Failed", "Order", "Score", "QuadraticLetters", "Seconds". *)
+stUndampedHF[letters_List, vars_List, mode_, roots_, seconds_] := Module[{raw, tm, quad = {}, lim = $stUndampedLimits, trip},
+   {tm, {raw, trip}} = AbsoluteTiming[
+     (* $STHyperFlintUseLibraryLink = True keeps the lazy loader of STFindLROrdersHF from
+        loading the library into the blocked handle (it tries whenever the switch is not
+        True); with the handle None the call then takes the command-line binary. *)
+     (* The counters of budget trips and of incomplete searches belong to the order search of
+        the damped route, which gathers them from every kernel and reports them in a message;
+        the searches of this route must not count there. *)
+     Block[{$STHFLibFindLROrders = None, $STHyperFlintUseLibraryLink = True, $STHyperFlintAllowCLI = True,
+       $stHFBudgetTrip = False, $stHFBudgetTripCount = 0, $stHFBudgetTripFaces = {},
+       $stHFSearchIncomplete = False, $stHFSearchIncompleteCount = 0, $stHFSearchIncompleteFaces = {},
+       $stHFSearchIncompleteSkipped = 0, $stHFSearchIncompletePrunedCalls = 0, $stHFLastSearchSkippedPaths = 0},
+      {Quiet[STFindLROrdersHF[{Join[letters, vars]}, vars, "FindRoots" -> TrueQ[roots], "Threads" -> lim["HFThreads"],
+         "TimeBudget" -> seconds, "TimeConstraint" -> seconds + lim["HFMargin"],
+         Sequence @@ If[mode === "Search", {}, {"VerifyOrder" -> mode}]]],
+       {TrueQ[$stHFBudgetTrip], TrueQ[$stHFSearchIncomplete]}}]];
+   If[mode =!= "Search",
+    Return[<|"Verdict" -> Which[
+        AssociationQ[raw] && TrueQ[raw["OrderIsLR"]], "LR",
+        AssociationQ[raw] && TrueQ[raw["Inconclusive"]], "Inconclusive",
+        AssociationQ[raw], "NotLR",
+        trip[[1]] || tm >= seconds, "Timeout",
+        True, "Failed"], "Order" -> mode, "Seconds" -> tm|>]];
+   (* search: with quadratic letters the return is {{order, score}, letters} *)
+   If[MatchQ[raw, {{_, _}, _List}], quad = raw[[2]]; raw = raw[[1]]];
+   Which[
+    MatchQ[raw, {_List, _?NumericQ}] && Sort[raw[[1]]] === Sort[vars],
+    <|"Verdict" -> "LR", "Order" -> raw[[1]], "Score" -> raw[[2]], "QuadraticLetters" -> quad, "Seconds" -> tm|>,
+    MatchQ[raw, {_Symbol, _}] && SymbolName[raw[[1]]] === "NOLR",
+    <|"Verdict" -> If[trip[[2]] || trip[[1]], "Inconclusive", "NotLR"], "Seconds" -> tm|>,
+    True, <|"Verdict" -> If[trip[[1]] || tm >= seconds, "Timeout", "Failed"], "Seconds" -> tm|>]];
+
+(* stUndampedCertify[letters, order, opts]
+   The certificate of the letters of one term along order (first element integrated first).
+   Options: "Table" -> True | False (admit a table-only certificate), "HyperFLINT" -> False |
+   "Rational" | "Quadratic" (admit HyperFLINT's verify mode, tried last).
+   Returns <|"Certificate" -> "Trivial" | "Proven" | "TableOnly" | "HyperFLINT" | None,
+   "Reason" -> why the stronger kinds failed, "Quadratic" -> True when HyperFLINT's verify
+   mode needed quadratic letters, "PathCapped" -> True when the single path stopped at its
+   time limit, so that a weaker certificate does not mean that no proof exists|>. *)
+Options[stUndampedCertify] = {"Table" -> True, "HyperFLINT" -> False};
+stUndampedCertify[letters_List, order_List, OptionsPattern[]] := Module[{lim = $stUndampedLimits, sc},
+   If[order === {} || letters === {}, Return[<|"Certificate" -> "Trivial"|>]];
+   stCGReset[];
+   sc = stUndampedScore[letters, order, lim["PathSeconds"]];
+   stUndampedCertifyWith[letters, order, sc, Automatic, TrueQ[OptionValue["Table"]], OptionValue["HyperFLINT"]]];
+
+(* stUndampedTableVerdict[letters, order, seconds]
+   Whether the table over the subsets of the variables of order certifies order:
+   "certified", "not certified", "unfinished" (the table did not finish in its time), or
+   "failed" (strict mode of the HyperFLINT backend: no answer). *)
+stUndampedTableVerdict[letters_List, order_List, seconds_] := Module[{tab, hf},
+   If[stCGHFActiveQ[],
+    hf = First[stCGHFTables[{{letters, order, 0, {order}}}, seconds]];
+    If[hf === $Failed, Return["failed"]];
+    If[AssociationQ[hf], Return[Which[! TrueQ[hf["Complete"]], "unfinished", hf["Checks"] === {True}, "certified", True, "not certified"]]],
+    stCGHFSkip[]];
+   stCGReset[];
+   tab = stCGSubsetTable[letters, order, "Rule" -> "Clique", "TimeCap" -> seconds];
+   Which[! (AssociationQ[tab] && TrueQ[tab["Complete"]]), "unfinished", stCGCheckOrder[tab, order] === True, "certified", True, "not certified"]];
+
+(* stUndampedCertifyWith[letters, order, sc, tv, tableQ, hfMode]
+   The certificate of a term from the value sc of stUndampedScore along order and, if a
+   table certificate is admitted (tableQ), the verdict tv of stUndampedTableVerdict
+   (Automatic: computed here when it is needed).  hfMode as the option "HyperFLINT" of
+   stUndampedCertify. *)
+stUndampedCertifyWith[letters_List, order_List, sc_, tvGiven_, tableQ_, hfMode_] := Module[{lim = $stUndampedLimits, why, hf, capped, tv},
+   If[stUndampedScoreQ[sc], Return[<|"Certificate" -> "Proven", "Score" -> sc[[1]]|>]];
+   why = "single path: " <> If[MatchQ[sc, {_, _String}], sc[[2]], "no result"];
+   capped = stUndampedCappedQ[sc];
+   If[TrueQ[tableQ],
+    tv = If[tvGiven === Automatic, stUndampedTableVerdict[letters, order, lim["TermTableSeconds"]], tvGiven];
+    If[tv === "certified",
+     Return[<|"Certificate" -> "TableOnly", "Reason" -> why, "PathCapped" -> capped|>]];
+    why = why <> "; table: " <> Switch[tv, "not certified", "order not certified", "unfinished", "not finished in its time", _, "no result"]];
+   (* HyperFLINT's verify mode: rational letters first, quadratic letters if admitted *)
+   If[MemberQ[{"Rational", "Quadratic"}, hfMode],
+    hf = stUndampedHF[letters, order, order, False, lim["HFVerifySeconds"]];
+    If[hf["Verdict"] === "LR", Return[<|"Certificate" -> "HyperFLINT", "Quadratic" -> False, "Reason" -> why, "PathCapped" -> capped|>]];
+    why = why <> "; HyperFLINT verify: " <> hf["Verdict"];
+    If[hfMode === "Quadratic",
+     hf = stUndampedHF[letters, order, order, True, lim["HFVerifySeconds"]];
+     If[hf["Verdict"] === "LR", Return[<|"Certificate" -> "HyperFLINT", "Quadratic" -> True, "Reason" -> why, "PathCapped" -> capped|>]];
+     why = why <> "; with quadratic letters: " <> hf["Verdict"]]];
+   <|"Certificate" -> None, "Reason" -> why, "PathCapped" -> capped|>];
+
+(* stUndampedCertifyTerms[pairs, tableQ, hfMode]
+   The certificates of the terms of a chart, pairs = {{letters, order}, ...}, one for each
+   pair and in their order.  With the Mathematica module, term by term (stUndampedCertify).
+   With the reduction in HyperFLINT, the single paths of all terms go in one batch, then the
+   tables of the terms whose path did not certify, if table certificates are admitted, and
+   every term is then decided as stUndampedCertify decides it.  A request that the engine
+   does not answer goes to the Mathematica module, term by term. *)
+stUndampedCertifyTerms[pairs_List, tableQ_, hfMode_] := Module[{lim = $stUndampedLimits, live, scores, need, tvs},
+   If[! stCGHFActiveQ[],
+    Return[stUndampedCertify[#[[1]], #[[2]], "Table" -> tableQ, "HyperFLINT" -> hfMode] & /@ pairs]];
+   live = Select[Range[Length[pairs]], pairs[[#, 1]] =!= {} && pairs[[#, 2]] =!= {} &];
+   scores = AssociationThread[live -> stCGHFScores[pairs[[live]], lim["PathSeconds"]]];
+   scores = Association[KeyValueMap[#1 -> If[MissingQ[#2],
+         Block[{$stCGBackend = "Mathematica"}, stCGReset[]; stUndampedScore[pairs[[#1, 1]], pairs[[#1, 2]], lim["PathSeconds"]]], #2] &, scores]];
+   need = If[TrueQ[tableQ], Select[live, ! stUndampedScoreQ[scores[#]] &], {}];
+   tvs = If[need === {}, <||>, AssociationThread[need -> stCGHFTables[{#[[1]], #[[2]], 0, {#[[2]]}} & /@ pairs[[need]], lim["TermTableSeconds"]]]];
+   tvs = Association[KeyValueMap[#1 -> Which[
+         MissingQ[#2], Block[{$stCGBackend = "Mathematica"}, stUndampedTableVerdict[pairs[[#1, 1]], pairs[[#1, 2]], lim["TermTableSeconds"]]],
+         ! AssociationQ[#2], "failed",
+         ! TrueQ[#2["Complete"]], "unfinished",
+         #2["Checks"] === {True}, "certified",
+         True, "not certified"] &, tvs]];
+   Function[undK, If[! MemberQ[live, undK], <|"Certificate" -> "Trivial"|>,
+      stUndampedCertifyWith[pairs[[undK, 1]], pairs[[undK, 2]], scores[undK], Lookup[tvs, undK, Automatic], tableQ, hfMode]]] /@ Range[Length[pairs]]];
+
+(* The candidates of the tiers "Search" and "Table" as {candidates, decided, extra}: from
+   the Mathematica module (...WL) or from the reduction in HyperFLINT (...HF, which returns
+   Missing["Fallback"] if the engine did not answer and $Failed in strict mode). *)
+stUndampedSearchWL[letters_List, vars_List, lim_Association] := Module[{sr, cands},
+   stCGReset[];
+   sr = stUndampedWithin[stCGSearch[letters, vars, "Rule" -> "Clique", "TimeCap" -> lim["SearchSeconds"], "MaxOrders" -> lim["SearchOrders"]],
+     Lookup[lim, "SearchMemoryMB", Infinity], $Aborted];
+   If[! AssociationQ[sr], stCGReset[]; Return[{{}, False, <|"Capped" -> True, "Memory" -> True|>}]];
+   (* a search result of another form decides nothing *)
+   If[! MatchQ[Lookup[sr, "Orders", None], {{_List, _} ...}], stCGReset[]; Return[{{}, False, <|"Failed" -> True|>}]];
+   (* an order counts only with a complete single path along all the variables *)
+   cands = Function[undO, With[{undSc = stUndampedScore[letters, undO[[1]], lim["PathSeconds"]]},
+        If[stUndampedOrderQ[undO[[1]], vars] && stUndampedScoreQ[undSc],
+         <|"Order" -> undO[[1]], "Score" -> First[undSc], "Certificate" -> "Proven"|>, Nothing]]] /@ sr["Orders"];
+   cands = SortBy[cands, #["Score"] &];
+   {cands, TrueQ[sr["Exhausted"]] || cands =!= {}, <|"Capped" -> TrueQ[sr["Capped"]]|>}];
+
+stUndampedSearchHF[letters_List, vars_List, lim_Association] := Module[{hf, cands, bad = False},
+   hf = stCGHFSearch[letters, vars, lim["SearchSeconds"], lim["SearchOrders"], Lookup[lim, "SearchMemoryMB", Infinity]];
+   If[! AssociationQ[hf], Return[hf]];
+   (* The second look: each order of the search along its single path.  The path confirms
+      the order with the score of the search, or it is capped, and then the search, which
+      went through the same steps, stands.  Anything else is a failure of the call. *)
+   cands = Function[undO, With[{undSc = stUndampedScore[letters, undO[[1]], lim["PathSeconds"]]},
+        Which[
+         stUndampedScoreQ[undSc] && undSc[[1]] === undO[[2]], <|"Order" -> undO[[1]], "Score" -> undO[[2]], "Certificate" -> "Proven"|>,
+         stUndampedCappedQ[undSc], <|"Order" -> undO[[1]], "Score" -> undO[[2]], "Certificate" -> "Proven"|>,
+         True, bad = True; Nothing]]] /@ hf["Orders"];
+   If[bad,
+    stCGHFDown["an order of its search is not confirmed by its single path; please report this message"];
+    Return[If[stCGHFNote["an order of the search that its single path does not confirm"], Missing["Fallback"], $Failed]]];
+   cands = SortBy[cands, #["Score"] &];
+   {cands, TrueQ[hf["Exhausted"]] || cands =!= {}, Join[<|"Capped" -> TrueQ[hf["Capped"]]|>, If[TrueQ[hf["Memory"]], <|"Memory" -> True|>, <||>]]}];
+
+stUndampedTableWL[letters_List, vars_List, lim_Association] := Module[{tab, best, cands},
+   stCGReset[];
+   tab = stUndampedWithin[stCGSubsetTable[letters, vars, "Rule" -> "Clique", "TimeCap" -> lim["TableSeconds"]],
+     Lookup[lim, "SearchMemoryMB", Infinity], $Aborted];
+   If[! AssociationQ[tab], stCGReset[]];
+   If[! (AssociationQ[tab] && TrueQ[tab["Complete"]]), Return[{{}, False, <||>}]];
+   best = stCGBestOrders[tab, lim["TableOrders"]];
+   (* a ranking of another form decides nothing *)
+   If[! (MatchQ[best, {{_Integer?NonNegative, _List} ...}] && AllTrue[best, stUndampedOrderQ[#[[2]], vars] &]), Return[{{}, False, <|"Failed" -> True|>}]];
+   (* an order of the table that a single path certifies as well is a proven one *)
+   cands = Function[undO, <|"Order" -> undO[[2]], "Score" -> undO[[1]],
+        "Certificate" -> If[stUndampedScoreQ[stUndampedScore[letters, undO[[2]], lim["PathSeconds"]]], "Proven", "TableOnly"]|>] /@ best;
+   {cands, True, <||>}];
+
+stUndampedTableHF[letters_List, vars_List, lim_Association] := Module[{hf, cands},
+   hf = First[stCGHFTables[{{letters, vars, lim["TableOrders"], {}}}, lim["TableSeconds"], Lookup[lim, "SearchMemoryMB", Infinity]]];
+   If[! AssociationQ[hf], Return[hf]];
+   If[! TrueQ[hf["Complete"]], Return[{{}, False, <||>}]];
+   cands = Function[undO, <|"Order" -> undO[[2]], "Score" -> undO[[1]],
+        "Certificate" -> If[stUndampedScoreQ[stUndampedScore[letters, undO[[2]], lim["PathSeconds"]]], "Proven", "TableOnly"]|>] /@ hf["Best"];
+   {cands, True, <||>}];
+
+stUndampedTierCG[tier_String, letters_List, vars_List, lim_Association] := Module[{hf},
+   hf = If[stCGHFActiveQ[], If[tier === "Search", stUndampedSearchHF, stUndampedTableHF][letters, vars, lim], stCGHFSkip[]; Missing["Fallback"]];
+   Which[
+    MatchQ[hf, {_List, True | False, _Association}], hf,
+    hf === $Failed, {{}, False, <|"Failed" -> True|>},
+    True, Block[{$stCGBackend = "Mathematica"}, If[tier === "Search", stUndampedSearchWL, stUndampedTableWL][letters, vars, lim]]]];
+
+(* stUndampedOrders[tier, letters, vars, lim]
+   The operation "orders" of the backend interface for one gauge: the candidates of a tier
+   from the bulk letters.  Returns <|"Tier", "Candidates" -> {<|"Order", "Score",
+   "Certificate"|>, ...} (best first), "Decided" -> whether the tier finished, "Seconds"|>.
+   A search that ends without an order decides nothing about the table. *)
+stUndampedOrders[tier_String, letters_List, vars_List, limGiven_ : Automatic] := Module[{t0 = AbsoluteTime[], out, counts0 = $stCGCounts,
+    lim = If[AssociationQ[limGiven], limGiven, $stUndampedLimits]},   (* read at call time, so that a Block of the limits applies *)
+   (* "Backend": the requests of this call to the reduction in HyperFLINT, for the kernel that
+      collects the results of the parallel kernels *)
+   out[cands_, decided_, extra_ : <||>] := Join[<|"Tier" -> tier, "Candidates" -> cands, "Decided" -> decided,
+      "Seconds" -> AbsoluteTime[] - t0|>, extra, If[$stCGBackend === "HyperFLINT", <|"Backend" -> stCGHFCountsSince[counts0]|>, <||>]];
+   If[vars === {} || letters === {},
+    Return[out[If[tier === "Search", {<|"Order" -> vars, "Score" -> 0, "Certificate" -> "Trivial"|>}, {}], True]]];
+   Switch[tier,
+    "Search" | "Table",
+    out @@ stUndampedTierCG[tier, letters, vars, lim],
+    "HyperFLINT" | "Quadratic",
+    Module[{hf = stUndampedHF[letters, vars, "Search", tier === "Quadratic", lim["HFSeconds"]]},
+     If[hf["Verdict"] === "LR",
+      out[{<|"Order" -> hf["Order"], "Score" -> hf["Score"], "Certificate" -> "HyperFLINT",
+         "Quadratic" -> (tier === "Quadratic"), "QuadraticLetters" -> hf["QuadraticLetters"]|>}, True],
+      out[{}, hf["Verdict"] === "NotLR", <|"Verdict" -> hf["Verdict"]|>]]],
+    _, out[{}, False]]];
+
+(* stUndampedCandidate[integrand, vars, coeffs, cand, opts]
+   Builds the expansion of one candidate (gauge-fixed integrand, order cand["Order"]) in
+   memory and certifies every term along eta restricted to its variables.  The bulk term has
+   the certificate of the candidate.  Options: "Table" (admit table-only certificates of
+   terms) and "HyperFLINT" as in stUndampedCertify; "Certify" -> False skips the term
+   certificates (a pinned order at the user's risk).
+   Returns <|"Status" -> "ok" | "rejected", "Reason", "Build", "TermCertificates" (one per
+   term, bulk first), "Certificate" -> "Proven" | "TableOnly" | "HyperFLINT" | None (None:
+   not certified, with "Certify" -> False), "Seconds"|>.  "Certificate" is "Proven" only if
+   the bulk and every term have a proven or trivial certificate; otherwise "HyperFLINT" if
+   some certificate is of that kind, and "TableOnly" if not.  "Quadratic" is True when the
+   bulk order or a term needed quadratic letters. *)
+Options[stUndampedCandidate] = {"Table" -> True, "HyperFLINT" -> False, "Certify" -> True};
+stUndampedCandidate[integrand_, vars_List, coeffs_List, cand_Association, OptionsPattern[]] := Module[
+   {t0 = AbsoluteTime[], bd, full, certs, bad, kinds, overall},
+   bd = stUndampedBuild[integrand, vars, coeffs, cand["Order"]];
+   If[bd["Status"] =!= "ok",
+    Return[<|"Status" -> "rejected", "Reason" -> "builder: " <> bd["Reason"], "Seconds" -> AbsoluteTime[] - t0|>]];
+   If[! TrueQ[OptionValue["Certify"]],
+    Return[<|"Status" -> "ok", "Build" -> bd, "TermCertificates" -> ConstantArray[None, Length[bd["Terms"]]],
+      "Certificate" -> None, "Seconds" -> AbsoluteTime[] - t0|>]];
+   full = stUndampedCertifyTerms[{stUndampedLetters[#["Integrand"], #["Variables"]], #["Variables"]} & /@ Rest[bd["Terms"]],
+     TrueQ[OptionValue["Table"]], OptionValue["HyperFLINT"]];
+   (* one certificate for each term: a list of another length certifies nothing *)
+   If[! (ListQ[full] && Length[full] === Length[bd["Terms"]] - 1),
+    Return[<|"Status" -> "rejected", "Reason" -> "the certificates of the terms are incomplete", "Seconds" -> AbsoluteTime[] - t0|>]];
+   certs = Prepend[If[AssociationQ[#], Lookup[#, "Certificate", None], None] & /@ full, Lookup[cand, "Certificate", None]];
+   (* a term is certified only by one of the kinds of certificate: anything else is none *)
+   bad = Flatten[Position[certs, _?(! stUndampedCertifiedQ[#] &), {1}, Heads -> False]];
+   If[bad =!= {},
+    Return[<|"Status" -> "rejected", "Reason" -> "no certificate for " <> ToString[Length[bad]] <> " of " <>
+        ToString[Length[certs]] <> " terms (first: the term of the rays " <> ToString[bd["Rays"][[bd["Terms"][[First[bad]]]["Rays"]]]] <> ")",
+      "TermCertificates" -> certs, "Seconds" -> AbsoluteTime[] - t0|>]];
+   kinds = DeleteCases[certs, "Trivial"];
+   overall = Which[MemberQ[kinds, "HyperFLINT"], "HyperFLINT", MemberQ[kinds, "TableOnly"], "TableOnly",
+     AllTrue[kinds, # === "Proven" &], "Proven", True, None];
+   If[overall === None,
+    Return[<|"Status" -> "rejected", "Reason" -> "a certificate of an unknown kind", "TermCertificates" -> certs, "Seconds" -> AbsoluteTime[] - t0|>]];
+   <|"Status" -> "ok", "Build" -> bd, "TermCertificates" -> certs, "Certificate" -> overall,
+    "Quadratic" -> (TrueQ[Lookup[cand, "Quadratic", False]] || AnyTrue[full, TrueQ[Lookup[#, "Quadratic", False]] &]),
+    "Seconds" -> AbsoluteTime[] - t0|>];
+
+(* stUndampedTierOrders[tier, gds, letters, lim]
+   The candidates of one tier for the gauges gds: the list of the results of
+   stUndampedOrders, in the order of gds.  With at least two gauges and two parallel
+   kernels the searches run on the kernels, one evaluation per gauge, each under the limit
+   of its tier, and all are awaited (no evaluation is cancelled, so the result does not
+   depend on which search ends first).  The threads of a HyperFLINT search are then divided
+   among the concurrent searches.  A kernel that does not return a result leaves its gauge
+   to this kernel.  Inside the route a cache keeps the results for a later attempt
+   ($stUndampedOrdersCache, an Association in the route's Block, None elsewhere). *)
+$stUndampedParallel = True;
+$stUndampedOrdersCache = None;
+stUndampedTierOrders[tier_String, gds_List, letters_Association, lim_Association] := Module[
+   {keys, got, todo, res, lim2, subs},
+   keys = {tier, #["Gauge"], lim["HFSeconds"]} & /@ gds;
+   got = If[AssociationQ[$stUndampedOrdersCache], Lookup[$stUndampedOrdersCache, Key[#], None] & /@ keys, ConstantArray[None, Length[gds]]];
+   todo = Flatten[Position[got, None, {1}, Heads -> False]];
+   If[todo === {}, Return[got]];
+   res = If[TrueQ[$stUndampedParallel] && Length[todo] >= 2 && Length[Kernels[]] >= 2,
+     lim2 = Append[lim, "HFThreads" -> Max[1, Min[lim["HFThreads"], Floor[$ProcessorCount/Min[Length[todo], Length[Kernels[]]]]]]];
+     subs = Function[undGd, With[{tr = tier, lt = letters[undGd["Gauge"]], vs = undGd["Vars"], lm = lim2,
+           undBe = $stCGBackend, undFb = $stCGFallback,
+           undHp = If[StringQ[$STHyperFlintPath] && $STHyperFlintPath =!= "", ExpandFileName[$STHyperFlintPath], $STHyperFlintPath]},
+          ParallelSubmit[Block[{Print = Null &, $stUndampedLimits = lm, $stCGBackend = undBe, $stCGFallback = undFb, $STHyperFlintPath = undHp, $stCGUnavailable = None},
+            Quiet[stUndampedOrders[tr, lt, vs, lm]]]]]] /@ gds[[todo]];
+     With[{undRes = Quiet[WaitAll[subs]]},
+      (* the requests that the parallel kernels sent to the reduction in HyperFLINT *)
+      If[ListQ[undRes], Scan[If[AssociationQ[#] && AssociationQ[Lookup[#, "Backend", None]], stCGHFCountsAdd[#["Backend"]]; If[StringQ[Lookup[#["Backend"], "Unavailable", None]], stCGHFDown[#["Backend"]["Unavailable"]]]] &, undRes]];
+      undRes],
+     Function[undGd, stUndampedOrders[tier, letters[undGd["Gauge"]], undGd["Vars"], lim]] /@ gds[[todo]]];
+   If[! ListQ[res] || Length[res] =!= Length[todo], res = ConstantArray[$Failed, Length[todo]]];
+   res = MapThread[If[AssociationQ[#1] && KeyExistsQ[#1, "Candidates"], #1,
+       stUndampedOrders[tier, letters[#2["Gauge"]], #2["Vars"], lim]] &, {res, gds[[todo]]}];
+   got = ReplacePart[got, Thread[todo -> res]];
+   If[AssociationQ[$stUndampedOrdersCache], AssociateTo[$stUndampedOrdersCache, Thread[keys[[todo]] -> res]]];
+   got];
+
+(* stUndampedChoose[gauges, opts]
+   The candidate loop.  gauges is a list of Associations <|"Gauge" -> label, "Integrand"
+   (gauge-fixed, measure dx/x), "Vars", "Coeffs"|>, in the order of preference for ties.
+   The loop goes through the tiers in turn, computes the candidates of a tier only when the
+   tiers before it have none that passes, and stops at the first candidate that passes.
+   On the search and table tiers the candidates of all gauges are tried by score, with ties
+   to the first gauge.  On the search tier a first round requires a proven certificate for
+   every term, and a second round admits table-only certificates of terms.
+   The two HyperFLINT tiers cost up to their limit per gauge and give one order per gauge,
+   so they make two passes: every gauge with the short budget "HFQuickSeconds", then the
+   gauges that this left undecided with the full budget "HFSeconds".  After each pass the
+   candidates are tried in the order of the gauges; scores are not compared between gauges
+   there.  A term that the reduction does not certify goes to HyperFLINT's verify mode.
+   The searches of a tier run on the parallel kernels (stUndampedTierOrders).
+   Options: "Tiers" (default all four; the route removes "Quadratic" for "FindRoots" -> False
+   and both HyperFLINT tiers when no binary is available); "Order" -> None | a user's order
+   with the label of its gauge, {gauge, order}, which replaces the search and is the only
+   candidate; "Certify" -> False (with "Order": skip the certificates); "Exclude" -> a list
+   of {gauge, order} that are not tried (candidates whose integration failed); "ProvenOnly"
+   -> True: on the search tier only the round that requires a proven certificate of every
+   term.
+   Returns <|"Status" -> "ok" | "none", "Gauge", "Order", "Tier", "Rung" -> "Rational" |
+   "HyperFLINT" | "Quadratic", "Certificate", "Candidate" (the result of
+   stUndampedCandidate), "Record" -> the rejected candidates and undecided gauges with their
+   reasons, "Seconds"|>.  The limit "LoopSeconds" bounds the trials: no candidate starts
+   after it, and a trial gets at most the time that is left. *)
+Options[stUndampedChoose] = {"Tiers" -> {"Search", "Table", "HyperFLINT", "Quadratic"}, "Order" -> None, "Certify" -> True, "Exclude" -> {}, "ProvenOnly" -> False};
+stUndampedChoose[gauges_List, OptionsPattern[]] := Module[
+   {lim = $stUndampedLimits, t0 = AbsoluteTime[], record = {}, letters, chosen = None, tryOne, rungOf, pos, userOrder = OptionValue["Order"],
+    exclude = OptionValue["Exclude"], left, outOfTime, noted = False},
+   letters = Association[Table[undG["Gauge"] -> stUndampedLetters[{undG["Integrand"]}, undG["Vars"]], {undG, gauges}]];
+   pos = Association[MapIndexed[#1["Gauge"] -> First[#2] &, gauges]];
+   rungOf = <|"Search" -> "Rational", "Table" -> "Rational", "HyperFLINT" -> "HyperFLINT", "Quadratic" -> "Quadratic", "User" -> "Rational"|>;
+   left[] := lim["LoopSeconds"] - (AbsoluteTime[] - t0);
+   (* True once the limit of the loop is reached, with one line in the record *)
+   outOfTime[tier_] := If[left[] <= 0,
+     If[! noted, noted = True; AppendTo[record, <|"Tier" -> tier, "Reason" -> "time limit of the candidate loop"|>]]; True,
+     False];
+   (* one candidate under the options of a round; the result or None, with a line in the record *)
+   tryOne[gd_, cand_, tier_, round_, copts_] := Module[{res},
+     If[MemberQ[exclude, {gd["Gauge"], cand["Order"]}],
+      AppendTo[record, <|"Gauge" -> gd["Gauge"], "Order" -> cand["Order"], "Tier" -> tier, "Round" -> round, "Reason" -> "excluded: its integration failed"|>];
+      None,
+      res = stUndampedWithin[
+        TimeConstrained[
+         Block[{$stCGDeadline = AbsoluteTime[] + Min[lim["CandidateSeconds"], Max[left[], 10^-3]]},
+          stUndampedCandidate[gd["Integrand"], gd["Vars"], gd["Coeffs"], cand, Sequence @@ copts]],
+         Min[lim["CandidateSeconds"], Max[left[], 10^-3]], <|"Status" -> "rejected", "Reason" -> "time limit of a candidate"|>],
+        Lookup[lim, "CandidateMemoryMB", Infinity], <|"Status" -> "rejected", "Reason" -> "memory limit of a candidate"|>];
+      If[res["Status"] === "ok",
+       <|"Status" -> "ok", "Gauge" -> gd["Gauge"], "Order" -> cand["Order"], "Tier" -> tier,
+        "Rung" -> Which[tier === "Quadratic" || TrueQ[Lookup[res, "Quadratic", False]], "Quadratic",
+          res["Certificate"] === "HyperFLINT", "HyperFLINT", True, rungOf[tier]],
+        "Certificate" -> res["Certificate"], "QuadraticLetters" -> Lookup[cand, "QuadraticLetters", {}], "Candidate" -> res|>,
+       AppendTo[record, <|"Gauge" -> gd["Gauge"], "Order" -> cand["Order"], "Tier" -> tier, "Round" -> round, "Reason" -> res["Reason"]|>];
+       stCGReset[];   (* a candidate stopped by a limit leaves the caches of the reduction filled *)
+       None]]];
+   (* a user's order is the only candidate: single path, then the table, then HyperFLINT's verify mode *)
+   If[userOrder =!= None,
+    Module[{gd = SelectFirst[gauges, #["Gauge"] === userOrder[[1]] &, None], cert, hfMode},
+     If[gd === None, Return[<|"Status" -> "none", "Record" -> {<|"Reason" -> "the gauge of the user's order is not a candidate"|>}, "Seconds" -> AbsoluteTime[] - t0|>]];
+     hfMode = Which[MemberQ[OptionValue["Tiers"], "Quadratic"], "Quadratic", MemberQ[OptionValue["Tiers"], "HyperFLINT"], "Rational", True, False];
+     If[TrueQ[OptionValue["Certify"]],
+      cert = stUndampedCertify[letters[gd["Gauge"]], userOrder[[2]], "Table" -> True, "HyperFLINT" -> hfMode];
+      If[! (AssociationQ[cert] && stUndampedCertifiedQ[Lookup[cert, "Certificate", None]]),
+       Return[<|"Status" -> "none", "Record" -> {<|"Gauge" -> gd["Gauge"], "Order" -> userOrder[[2]], "Tier" -> "User",
+            "Reason" -> "the bulk letters have no certificate along the user's order (" <>
+              If[AssociationQ[cert], ToString[Lookup[cert, "Reason", "no result"]], "no result"] <> ")"|>}, "Seconds" -> AbsoluteTime[] - t0|>]];
+      chosen = tryOne[gd, <|"Order" -> userOrder[[2]], "Certificate" -> cert["Certificate"], "Quadratic" -> TrueQ[Lookup[cert, "Quadratic", False]]|>,
+        "User", 1, {"Table" -> True, "HyperFLINT" -> hfMode}],
+      chosen = tryOne[gd, <|"Order" -> userOrder[[2]], "Certificate" -> None|>, "User", 1, {"Certify" -> False}]];
+     Return[If[chosen === None, <|"Status" -> "none", "Record" -> record, "Seconds" -> AbsoluteTime[] - t0|>,
+       Join[chosen, <|"Record" -> record, "Seconds" -> AbsoluteTime[] - t0|>]]]]];
+   Do[
+    If[outOfTime[tier], Break[]];
+    If[MemberQ[{"HyperFLINT", "Quadratic"}, tier],
+     (* two passes: the short budget, then the full budget for the undecided gauges *)
+     Module[{pending = gauges, osL, undecided, budgets, copts = {"Table" -> True, "HyperFLINT" -> If[tier === "Quadratic", "Quadratic", "Rational"]}},
+      budgets = If[NumericQ[lim["HFQuickSeconds"]] && lim["HFQuickSeconds"] < lim["HFSeconds"], {lim["HFQuickSeconds"], lim["HFSeconds"]}, {lim["HFSeconds"]}];
+      Do[
+       If[pending === {} || outOfTime[tier], Break[]];
+       osL = stUndampedTierOrders[tier, pending, letters, Append[lim, "HFSeconds" -> budgets[[undPs]]]];
+       undecided = {};
+       Do[
+        Which[
+         osL[[undK]]["Candidates"] =!= {},
+         Do[If[outOfTime[tier], Break[]];
+          chosen = tryOne[pending[[undK]], cd, tier, undPs, copts];
+          If[chosen =!= None, Break[]], {cd, osL[[undK]]["Candidates"]}],
+         TrueQ[osL[[undK]]["Decided"]],
+         AppendTo[record, <|"Gauge" -> pending[[undK]]["Gauge"], "Tier" -> tier, "Reason" -> "no order on this tier"|>],
+         True,
+         AppendTo[undecided, pending[[undK]]];
+         If[undPs == Length[budgets],
+          AppendTo[record, <|"Gauge" -> pending[[undK]]["Gauge"], "Tier" -> tier, "Reason" -> "undecided within the limit of this tier"|>]]];
+        If[chosen =!= None || noted, Break[]], {undK, Length[pending]}];
+       If[chosen =!= None || noted, Break[]];
+       pending = undecided, {undPs, Length[budgets]}]],
+     (* search and table: all gauges, then by score with ties to the first gauge *)
+     Module[{cands = {}, osL = stUndampedTierOrders[tier, gauges, letters, lim], rounds},
+      rounds = If[tier === "Search", {{"Table" -> False, "HyperFLINT" -> False}, {"Table" -> True, "HyperFLINT" -> False}},
+        {{"Table" -> True, "HyperFLINT" -> False}}];
+      (* "ProvenOnly" (the class-G fast path): no round that admits table-only certificates *)
+      If[TrueQ[OptionValue["ProvenOnly"]], rounds = Take[rounds, If[tier === "Search", 1, 0]]];
+      Do[
+       If[osL[[undK]]["Candidates"] === {},
+        AppendTo[record, <|"Gauge" -> gauges[[undK]]["Gauge"], "Tier" -> tier,
+          "Reason" -> If[TrueQ[osL[[undK]]["Decided"]], "no order on this tier", "undecided within the limit of this tier"]|>],
+        cands = Join[cands, Function[undC, {gauges[[undK]], undC}] /@ osL[[undK]]["Candidates"]]], {undK, Length[gauges]}];
+      cands = SortBy[cands, {#[[2]]["Score"] &, pos[#[[1]]["Gauge"]] &}];
+      Do[
+       Do[If[outOfTime[tier], Break[]];
+        chosen = tryOne[cd[[1]], cd[[2]], tier, rd, rounds[[rd]]];
+        If[chosen =!= None, Break[]], {cd, cands}];
+       If[chosen =!= None || noted, Break[]], {rd, Length[rounds]}]]];
+    If[chosen =!= None || noted, Break[]],
+    {tier, OptionValue["Tiers"]}];
+   If[chosen === None, <|"Status" -> "none", "Record" -> record, "Seconds" -> AbsoluteTime[] - t0|>,
+    Join[chosen, <|"Record" -> record, "Seconds" -> AbsoluteTime[] - t0|>]]];
+
+
+(* ::Subsection:: *)
+(*Undamped subtraction: classifier (v2)*)
+
+
+(* The class of a gauge-fixed integrand decides the route (v2 plan, "Routing"):
+     "Finite"   no divergent ray;
+     "G"        logarithmic rays only, and the damped formula applies without a
+                Nilsson-Passare continuation (the k = 0 test, stDampedReadyUs);
+     "N1"       logarithmic rays only, and a continuation would be needed;
+     "N2"       a power-divergent ray;
+     "Unknown"  the classifier cannot tell (no tropical data, a ray whose tropical value
+                vanishes or is not a real number at eps = 0).  The v1 route takes these.
+   The steps are those of STExpandIntegral, on the same tropical data, so that an integrand
+   is of class G exactly when v1 expands it without a continuation.  The test for a
+   power-divergent ray comes first.  The k = 0 test enumerates the subsets of the divergent
+   facets, so a gauge with more divergent rays than $stUndampedRayCap is taken as "N1"
+   without it ("Capped" -> True); the cap is a number of rays, so that the class does not
+   depend on the load of the machine.
+   The cap is 14 (measured 2026-12-17 on the library, runs/stage2 of the notes): the largest
+   number of divergent rays of a class-G chart is 12 among the 3,306 charts up to two loops
+   and 14 among 1,300 charts of a sample at three loops and beyond, so no class-G chart of
+   the library is above it.  The test takes a median of 0.6 s up to 10 rays, 5 s at 12, 34 s
+   at 13 and about 160 s at 14. *)
+$stUndampedRayCap = 14;
+(* from this number of divergent rays on, the k = 0 tests of the gauges of one integral run
+   on the parallel kernels (stSubtractionClasses) *)
+$stUndampedParallelRays = 10;
+
+(* stSubtractionPre[integrand, vars, coeffs]
+   The part of the classification before the k = 0 test.  integrand is gauge-fixed and in
+   the measure dx/x.  Returns <|"Class", "DivergentRays", "Capped", "Reason"|> when the
+   class is decided, and otherwise "Class" -> "Test" with "Data" -> {tropical data,
+   divergent rays} for stSubtractionTest. *)
+stSubtractionPre[integrand_, vars_List, coeffs_List] := Module[{trData, trint, trValues, tr0, div, out},
+   out[cl_, nd_ : 0, extra_ : <||>] := Join[<|"Class" -> cl, "DivergentRays" -> nd, "Capped" -> False|>, extra];
+   If[vars === {}, Return[out["Finite"]]];
+   trData = Block[{Print = Null &}, Quiet[STIntegrandTropicalData[integrand, vars, coeffs]]];
+   If[! AssociationQ[trData] || ! KeyExistsQ[trData, "rays"], Return[out["Unknown", 0, <|"Reason" -> "no tropical data"|>]]];
+   trint = Quiet[STTropicalizeIntegrand[integrand, vars, coeffs]];
+   If[trint === $Failed, Return[out["Unknown", 0, <|"Reason" -> "the integrand has no tropical form"|>]]];
+   trValues = Factor[Function[undRy, STEvalRay[trint, undRy, vars]] /@ trData["rays"]];
+   tr0 = trValues /. eps -> 0;
+   If[! stUndampedAll[tr0, NumericQ[#] && Im[#] == 0 &],
+    Return[out["Unknown", 0, <|"Reason" -> "a tropical value is not a real number at eps = 0"|>]]];
+   If[MemberQ[trValues, 0], Return[out["Unknown", 0, <|"Reason" -> "the tropical value of a ray vanishes identically"|>]]];
+   div = Flatten[Position[tr0, _?(# >= 0 &), {1}, Heads -> False]];
+   Which[
+    div === {}, out["Finite"],
+    AnyTrue[tr0[[div]], TrueQ[# > 0] &], out["N2", Length[div]],
+    Length[div] > $stUndampedRayCap, out["N1", Length[div], <|"Capped" -> True|>],
+    True, out["Test", Length[div], <|"Data" -> {trData, div}|>]]];
+
+(* stSubtractionTest[vars, nd, data]: the k = 0 test of one gauge, on the data of stSubtractionPre *)
+stSubtractionTest[vars_List, nd_, {trData_, div_}] := Module[{usOK},
+   usOK = Block[{Print = Null &}, Quiet[First[stDampedReadyUs[vars, trData, div]]]];
+   <|"Class" -> If[TrueQ[usOK], "G", "N1"], "DivergentRays" -> nd, "Capped" -> False|>];
+
+(* stSubtractionClass[integrand, vars, coeffs]
+   The class of one gauge-fixed integrand in the measure dx/x.  Returns <|"Class",
+   "DivergentRays", "Capped", "Reason"|>. *)
+stSubtractionClass[integrand_, vars_List, coeffs_List] := Module[{pre = stSubtractionPre[integrand, vars, coeffs]},
+   If[pre["Class"] === "Test", stSubtractionTest[vars, pre["DivergentRays"], pre["Data"]], pre]];
+
+(* stSubtractionClasses[gauges]
+   The classes of the candidate gauges of one integral, for the route: a list of gauge ->
+   class in the order of gauges, up to the first gauge of class N (the route needs no
+   more).  The part before the k = 0 test runs for the gauges in turn and ends at a gauge
+   that it decides as N; the gauges before it that would have needed the test are then
+   listed with the class "NotTested".  Otherwise the k = 0 tests run in turn up to the
+   first N1, unless one of them has $stUndampedParallelRays divergent rays or more: such
+   tests take from seconds to minutes each, and they run together on the parallel kernels,
+   all awaited. *)
+stSubtractionClasses[gauges_List] := Module[{pre = {}, tests, res, cls},
+   Do[AppendTo[pre, stSubtractionPre[undG["Integrand"], undG["Vars"], undG["Coeffs"]]];
+    If[MemberQ[{"N1", "N2"}, Last[pre]["Class"]], Break[]], {undG, gauges}];
+   tests = Flatten[Position[pre, _?(#["Class"] === "Test" &), {1}, Heads -> False]];
+   If[MemberQ[{"N1", "N2"}, Last[pre]["Class"]],
+    Return[Thread[(#["Gauge"] & /@ gauges[[;; Length[pre]]]) ->
+       (If[#["Class"] === "Test", <|"Class" -> "NotTested", "DivergentRays" -> #["DivergentRays"], "Capped" -> False|>, #] & /@ pre)]]];
+   res = Which[
+     tests === {}, {},
+     TrueQ[$stUndampedParallel] && Length[tests] >= 2 && Length[Kernels[]] >= 2 &&
+      Max[pre[[tests]][[All, "DivergentRays"]]] >= $stUndampedParallelRays,
+     With[{got = Quiet[WaitAll[Function[undK, With[{vs = gauges[[undK]]["Vars"], nd = pre[[undK]]["DivergentRays"], dt = pre[[undK]]["Data"]},
+              ParallelSubmit[Block[{Print = Null &}, Quiet[stSubtractionTest[vs, nd, dt]]]]]] /@ tests]]},
+      (* a kernel that returned no class leaves its gauge to this kernel *)
+      MapThread[If[AssociationQ[#1] && MemberQ[{"G", "N1"}, Lookup[#1, "Class", None]], #1,
+         stSubtractionTest[gauges[[#2]]["Vars"], pre[[#2]]["DivergentRays"], pre[[#2]]["Data"]]] &,
+       {If[ListQ[got] && Length[got] === Length[tests], got, ConstantArray[$Failed, Length[tests]]], tests}]],
+     True,
+     Module[{acc = {}},
+      Do[AppendTo[acc, stSubtractionTest[gauges[[undK]]["Vars"], pre[[undK]]["DivergentRays"], pre[[undK]]["Data"]]];
+       If[Last[acc]["Class"] === "N1", Break[]], {undK, tests}];
+      acc]];
+   cls = ReplacePart[KeyDrop[#, "Data"] & /@ pre, Thread[tests[[;; Length[res]]] -> res]];
+   (* up to the first gauge of class N; a gauge whose test was not reached is not listed *)
+   cls = TakeWhile[cls, #["Class"] =!= "Test" &];
+   With[{firstN = FirstPosition[cls, _?(MemberQ[{"N1", "N2"}, #["Class"]] &), {Length[cls]}, {1}, Heads -> False][[1]]},
+    Thread[(#["Gauge"] & /@ gauges[[;; firstN]]) -> cls[[;; firstN]]]]];
+
+
+(* ::Subsection:: *)
+(*Undamped subtraction: the route (v2)*)
+
+
+(* The option "Subtraction" -> Automatic | "Damped" | "Undamped" of STIntegrate and of both
+   evaluators selects the route (v2 plan, "Routing").
+     Automatic   the classifier takes the candidate gauges one at a time.  At the first gauge of
+                 class N the undamped route runs on all candidates, with the v1 route as its
+                 fallback.  If every candidate is finite, the v1 route runs unchanged.  If
+                 every candidate is finite or of class G, with at least one of class G, the
+                 route runs on its fast path (plan amendment of 2026-12-21): the search tier
+                 alone with proven certificates and one budget per call ("ClassGSeconds"),
+                 and the v1 route without a message when this finds no order, or at once for
+                 a call with a stop value, a user order, a steering option at another value
+                 than its default ($stUndampedSteering), directories that are to be kept, or
+                 integrands on which a search of the session already failed.
+     "Damped"    the v1 route.
+     "Undamped"  the undamped route without the classifier; where Automatic would fall back
+                 it stops with a message.
+   The route fixes the gauge and one integration order (stUndampedChoose), builds the
+   expansion in memory with a certificate for every term, writes the directories under the
+   base problem ID with a checkpoint after the expansion, and hands over to the Euler
+   evaluator, which resumes there with the order pinned: the same mechanism as a user's
+   "StartAt" with "IntegrationOrder".  On that resume the per-face order search is not
+   entered ("IntegrationOrderVerify" -> "Certified" sets the pinned order without the old
+   verify call), the divergence scan is off, and "FindRoots" is what the rung fixed.
+
+   Every call that reaches the decision leaves a record in $STLastRoute.
+
+   Interface (private):
+     stUndampedPositive[integrand, vars, coeffs]   the positivity guard at a Euclidean point
+     stUndampedGraphGauges[g, optList, ...]        the gauge-fixed integrands of a graph
+     stUndampedRoute[kind, input, optList, ctx]    the decision and the hand-over; returns
+                                                   the result, or $stUndampedPass for v1 *)
+
+$STLastRoute::usage = "$STLastRoute is the record of the last decision between the damped and the undamped subtraction (option \"Subtraction\" of STIntegrate): the route taken, the classes of the gauges examined, and on the undamped route the gauge, the integration order, the search tier, the kind of certificate of the bulk and of every term, the number of terms, the terms dropped for a vanishing volume or slice, the rejected candidates with their reasons, the numbers of nonlinear factors that the integrator skipped per term, and the versions of the HyperFLINT library and binary; on a fallback, the reason. When the undamped route was taken or tried, the same record is in the file checkpoints/<problem ID>.route.m.";
+$STLastRoute = <||>;
+$stUndampedPass = "stUndampedPass$sentinel";
+
+STIntegrate::badsubtraction = "Invalid \"Subtraction\" -> `1`: must be Automatic, \"Damped\" or \"Undamped\". Using Automatic.";
+STIntegrate::undampedfallback = "The undamped subtraction was not used (`1`). Continuing with the damped subtraction.";
+STIntegrate::undampedstop = "\"Subtraction\" -> \"Undamped\" cannot proceed: `1`.";
+STIntegrate::undampedresume = "The checkpoint `1` of the undamped subtraction cannot be resumed: `2`. Its terms are right only along the order of the run that wrote it.";
+STIntegrate::undampedfailed = "On the undamped subtraction `1` of the checkpoint `2` have no result after the integration.";
+STAssembleNumeric::epspoint = "The point gives a value to eps, the variable of the expansion.";
+STAssembleNumeric::singular = "The sum has no expansion in eps at the point (`1`): a prefactor may be singular there.";
+STIntegrate::stopatignored = "\"StopAt\" -> \"AfterIntegration\" is served by the undamped subtraction and by calls without a gauge scan. This call runs to the end.";
+STIntegrate::undampedcheck = "The undamped subtraction stops before the integration: `1`. The terms of its expansion are right only along the order of the route.";
+(* the state of the route (gauge, order, rung, certificate) inside its hand-over; None elsewhere *)
+$stUndampedRouteState = None;
+(* the gauge that the UI took from its estimate and passed as "Gauge" (None otherwise): the
+   class of that gauge decides the route as for a user's gauge, but the undamped route then
+   searches all gauges (plan, appendix A: no reuse of the estimate's gauge on this route) *)
+$stUIGaugeFromEstimate = None;
+(* UI stages of the route (ui/app.js, UNDAMPED_LABELS): 1 initialization, 2 the search for
+   an order, 3 the directories; the Euler evaluator then sets 4 (the order), 5 (kernels),
+   6 (integration) and 7 (results).  stage.json carries "Route" -> "Undamped" meanwhile. *)
+(* True inside the route's own call of the Euler evaluator: the resume of the route's
+   checkpoint, the internal verify value "Certified" and the silence of the resume banners
+   are admitted only then. *)
+$stUndampedHandOver = False;
+STIntegrate::undampedignored = "The undamped subtraction does not use these options, which were ignored: `1`.";
+STIntegrate::undampedlarge = "`1` coefficient(s) of the result have more than `2` leaves after their collection by functions, or Simplify did not end on them in its time. They were collected by their functions with Together on the coefficients, not passed to Simplify. \"SimplifyOutput\" -> f applies f to every coefficient, and STAssembleNumeric gives numbers without the symbolic assembly.";
+STIntegrate::uncertifiedorder = "\"CertifyOrder\" -> False: the terms of the undamped expansion are integrated along the given order without a certificate of linear reducibility. A term that is not linearly reducible along it gives a wrong value without a message.";
+
+(* stUndampedPositive[integrand, vars, coeffs]
+   The formula assumes polynomials with positive coefficients.  A point of the kinematic
+   symbols is sought (the Euclidean point of the Euler-form verification,
+   stEulerEuclideanPoint) at which the coefficients of every factor with a non-integer
+   exponent are positive.  The factors with a negative integer exponent then join one at a
+   time, with all coefficients positive if a point remains, else with all negative (v1
+   writes the one-loop box with F^(-2) beside (-F)^(-eps)).  At the final point every factor
+   whose exponent is not a non-negative integer must have coefficients of one sign:
+   positive, or negative under an integer exponent.  Returns <|"OK" -> True, "Point" ->
+   rules|> or <|"OK" -> False, "Reason"|>. *)
+stUndampedPositive[integrand_, vars_List, coeffs_List] := Module[{fac, idx, sym, chan, seed, pt, try, vals, bad},
+   fac = stUndampedFactors[integrand, vars, coeffs];
+   If[! AssociationQ[fac], Return[<|"OK" -> False, "Reason" -> "the integrand is not a product of powers"|>]];
+   idx = Select[Range[Length[fac["Bases"]]], ! (IntegerQ[fac["Exponents"][[#]]] && fac["Exponents"][[#]] >= 0) &];
+   sym[undFi_] := Select[Flatten[{fac["Coefficients"][[undFi]]}], ! NumericQ[#] &];
+   seed = Hash[{coeffs, integrand}, "CRC32"];
+   chan = DeleteDuplicates[Flatten[sym /@ Select[idx, ! IntegerQ[fac["Exponents"][[#]]] &]]];
+   pt = Quiet[stEulerEuclideanPoint[chan, coeffs, seed]];
+   If[! MatchQ[pt, {___Rule}], Return[<|"OK" -> False, "Reason" -> "no point of the kinematic symbols makes the coefficients of the polynomial factors positive"|>]];
+   Scan[Function[undFi, With[{cs = sym[undFi]},
+       If[cs =!= {},
+        try = Quiet[stEulerEuclideanPoint[DeleteDuplicates[Join[chan, cs]], coeffs, seed]];
+        If[MatchQ[try, {___Rule}],
+         chan = DeleteDuplicates[Join[chan, cs]]; pt = try,
+         try = Quiet[stEulerEuclideanPoint[DeleteDuplicates[Join[chan, -cs]], coeffs, seed]];
+         If[MatchQ[try, {___Rule}], chan = DeleteDuplicates[Join[chan, -cs]]; pt = try]]]]],
+    Select[idx, IntegerQ[fac["Exponents"][[#]]] &]];
+   bad = Select[idx, Function[undFi, (vals = fac["Coefficients"][[undFi]] /. pt;
+        ! (stUndampedAll[vals, NumericQ[#] && # > 0 &] ||
+           (IntegerQ[fac["Exponents"][[undFi]]] && stUndampedAll[vals, NumericQ[#] && # < 0 &])))]];
+   If[bad =!= {},
+    <|"OK" -> False, "Reason" -> "a polynomial factor with a negative or eps-dependent exponent has coefficients of both signs at the Euclidean point"|>,
+    <|"OK" -> True, "Point" -> pt|>]];
+
+(* stUndampedGraphGauges[g, optList, gaugeOpt, includeGauges]
+   The candidate gauges of a graph in the Schwinger representation, as the graph evaluator
+   forms them: the Feynman parameter x<i> of every edge i set to 1 in turn, in the order of
+   the edges (restricted by "IncludeGauges", whose entries are edge indices as in the gauge
+   scan of v1; the variable list itself is in canonical order, x1, x10, x2, ...), or the one
+   of an explicit "Gauge" -> {x -> 1}.  Returns a list of <|"Gauge", "Pref", "Integrand"
+   (measure dx/x), "Vars", "Coeffs"|>, or $Failed. *)
+stUndampedGraphGauges[g_, optList_List, gaugeOpt_, includeGauges_] := Module[{genOpts, all, xvAll, byIndex, picks},
+   genOpts = FilterRules[DeleteCases[optList, "Gauge" -> _], Options[STGenerateIntegrand]];
+   all = Block[{Print = Null &}, Quiet[CheckAbort[STGenerateIntegrand[g, "Gauge" -> {}, genOpts], $Aborted]]];
+   If[! MatchQ[all, {_, _, _List, _List}], Return[$Failed]];
+   xvAll = all[[3]];
+   byIndex = KeySort[Association[(FromDigits[StringDrop[SymbolName[#], 1]] -> #) & /@
+       Select[xvAll, Head[#] === Symbol && StringMatchQ[SymbolName[#], "x" ~~ DigitCharacter ..] &]]];
+   picks = Which[
+     MatchQ[gaugeOpt, {_Rule}] && MemberQ[xvAll, gaugeOpt[[1, 1]]], {gaugeOpt[[1, 1]]},
+     gaugeOpt =!= Automatic, Return[$Failed],
+     Length[byIndex] =!= Length[xvAll], If[includeGauges === All, xvAll, Return[$Failed]],
+     includeGauges === All, Values[byIndex],
+     True, DeleteMissing[Lookup[byIndex, Select[includeGauges, IntegerQ]]]];
+   Function[undXg, With[{gen = Block[{Print = Null &}, Quiet[CheckAbort[STGenerateIntegrand[g, "Gauge" -> {undXg -> 1}, genOpts], $Aborted]]]},
+      If[MatchQ[gen, {_, _, _List, _List}],
+       <|"Gauge" -> undXg, "Pref" -> gen[[1]], "Integrand" -> gen[[2]], "Vars" -> gen[[3]], "Coeffs" -> gen[[4]]|>, Nothing]]] /@ picks];
+
+(* stUndampedRestoreOuter[lettersToo, findRoots]
+   The cores push the pin and the verify value to the parallel kernels and set the letter
+   flags of HyperIntica on this kernel, and nothing restores them when the inner call of the
+   hand-over returns.  The pin of the outer call goes back to the kernels in every case.
+   Before a fallback to the damped route of the same call (lettersToo), the letter flags
+   are set again from the outer "FindRoots" as the cores set them. *)
+stUndampedRestoreOuter[lettersToo_, findRoots_] := (
+   If[Length[Kernels[]] > 0,
+    With[{pin = $STIntegrationOrderPin, ver = $STIntegrationOrderVerify},
+     ParallelEvaluate[$STIntegrationOrderPin = pin; $STIntegrationOrderVerify = ver]];
+    (* the inner core of the hand-over pushed its own values of the per-call globals to the
+       kernels (its "Rationalize" -> False makes $STRationalizeExplicit True there); on this
+       kernel they are Block-scoped and back at the values of the outer call, which go to the
+       kernels again (design review of the class-G fast path, finding F14) *)
+    With[{bk = $STLROrderBackend, spf = $STScorePruneFactor, ef = $STEulerFilter, sb = $STSolverBound, rex = $STRationalizeExplicit,
+      tb = $STTimeBudget, mb = $STMemoryBudget},
+     Quiet[ParallelEvaluate[$STLROrderBackend = bk; $STScorePruneFactor = spf; $STEulerFilter = ef; $STSolverBound = sb;
+       $STRationalizeExplicit = rex; $STTimeBudget = tb; $STMemoryBudget = mb]]]];
+   If[TrueQ[lettersToo],
+    If[findRoots =!= False,
+     $NoAlgebraicRootsContributions = False; $HyperIntroduceAlgebraicLetters = True,
+     $HyperIntroduceAlgebraicLetters = False];
+    ClearAlgebraicLetters[];
+    If[Length[Kernels[]] > 0, ParallelEvaluate[ClearAlgebraicLetters[]]];
+    $stRootSubstitutions = {}];);
+
+(* stUndampedSetRecord[rec, toFile]
+   The record of the route: $STLastRoute, and when the route was taken or tried also the
+   file checkpoints/<base problem ID>.route.m, which no cleanup of the route touches (plan,
+   "Route state and route record").  A call that passes to the damped route without a
+   message (a finite or class-G integral, "Damped", a damped checkpoint) leaves no file, so
+   that such a call leaves on disk what v1 leaves. *)
+stUndampedSetRecord[rec_Association, toFile_ : True] := Module[{id = Lookup[rec, "BaseProblemID", Lookup[rec, "ProblemID", None]], full},
+   full = Append[rec, "Timestamp" -> DateString[]];
+   $STLastRoute = full;
+   If[TrueQ[toFile] && StringQ[id],
+    Quiet[CreateDirectory["checkpoints", CreateIntermediateDirectories -> True]];
+    Quiet[Put[full, FileNameJoin[{"checkpoints", id <> ".route.m"}]]]];
+   full];
+
+(* stUndampedFaceDirs[pid]
+   The face directories of an undamped run: integrands/<pid>_<block>/<face>, with the block a
+   number.  The pattern <pid>_* alone would also match the directories of another problem ID
+   that begins with <pid>_. *)
+stUndampedFaceDirs[pid_String] := Select[FileNames["integrands/" <> pid <> "_*/*"],
+   StringMatchQ[FileNameTake[#, {-2}], pid <> "_" ~~ DigitCharacter ..] &];
+
+(* stLetterClash[tables]
+   The indices that appear with different roots in a list of letter tables (index -> entry
+   with "WmValue" and "WpValue"). *)
+stLetterClash[tables_List] := Module[{seen = <||>, bad = {}},
+   Scan[Function[undTb, If[AssociationQ[undTb],
+       KeyValueMap[Function[{undIx, undEn}, With[{undRt = If[AssociationQ[undEn], Lookup[undEn, {"WmValue", "WpValue"}, None], undEn]},
+           If[KeyExistsQ[seen, undIx], If[seen[undIx] =!= undRt, AppendTo[bad, undIx]], seen[undIx] = undRt]]], undTb]]], tables];
+   Union[bad]];
+
+(* stLetterJobOffset[id, toIntegrate, stride]
+   The offset of the job index in a launcher call (see STLaunchHyperInticaAll): the number
+   of strides that the letter indices on disk already use.  It reads the letter tables of
+   the partial results of every face of the problem ID that this call does not integrate,
+   and the table of this kernel.  Zero when nothing is reused or no letter exists. *)
+stLetterJobOffset[id_String, toIntegrate_List, stride_] := Module[{reused, files, mx},
+   If[! (IntegerQ[stride] && stride > 0), Return[0]];
+   reused = Complement[Quiet[STListDirectoriesNP2[id]][[All, 3]], toIntegrate];
+   files = Flatten[FileNames["result_ct_*.m", FileNameJoin[{#, "partial_results"}]] & /@ reused];
+   mx = Max[0, Cases[Keys[HyperIntica`$HyperAlgebraicLetterTable], _Integer],
+     Flatten[Function[undFl, With[{rc = Quiet[Check[Get[undFl], $Failed]]},
+          If[AssociationQ[rc] && AssociationQ[Lookup[rc, "letterTable", None]], Cases[Keys[rc["letterTable"]], _Integer], {}]]] /@ files]];
+   If[mx > 0, Quotient[mx, stride] + 1, 0]];
+
+(* stMergeFaceLetterTables[pid]
+   The launcher joins the tables of algebraic letters of the terms it integrates into
+   HyperIntica`$HyperAlgebraicLetterTable, and the cores clear that table at the start of
+   every call.  Faces whose results were on disk before the call (a resume from
+   "AfterIntegration", faces reused after an interruption) are therefore without their
+   letters.  This reads the tables of every term of the problem ID from partial_results and
+   joins them.  The launcher keeps the indices of different terms disjoint, also across
+   calls (stLetterJobOffset).  Directories written before that repair can hold one index
+   with two roots; then nothing is merged, and the function returns $Failed after a message,
+   since any assembly of these results would substitute a wrong root.  Otherwise it returns
+   the number of letters read. *)
+STIntegrate::lettercollision = "The algebraic letters `1` have different roots in different terms (`2`). The results on disk come from a resume of a partly integrated run before the indices were kept apart across launcher calls. Integrate again with \"ReuseExistingResults\" -> False.";
+stMergeFaceLetterTables[pid_String] := Module[{files, tabs, each},
+   files = If[StringEndsQ[pid, "_u"],
+     Flatten[FileNames["result_ct_*.m", FileNameJoin[{#, "partial_results"}]] & /@ stUndampedFaceDirs[pid]],
+     Select[stReadResultsDirs[pid, "/*/partial_results/result_ct_*.m"],
+      ! StringStartsQ[StringReplace[#, "\\" -> "/"], "integrands/" <> pid <> "_u_"] &]];
+   each = Function[undFl, With[{rc = Quiet[Check[Get[undFl], $Failed]]},
+        If[AssociationQ[rc] && AssociationQ[Lookup[rc, "letterTable", None]], rc["letterTable"], <||>]]] /@ files;
+   With[{clash = stLetterClash[each]},
+    If[clash =!= {}, Message[STIntegrate::lettercollision, Short[clash, 3], "problem ID " <> pid]; Return[$Failed]]];
+   tabs = Association[Normal /@ each];
+   If[Length[tabs] > 0,
+    HyperIntica`$HyperAlgebraicLetterTable = Join[HyperIntica`$HyperAlgebraicLetterTable, tabs];
+    If[IntegerQ[HyperIntica`$HyperAlgebraicLetterCounter] && AllTrue[Keys[tabs], IntegerQ],
+     HyperIntica`$HyperAlgebraicLetterCounter = Max[HyperIntica`$HyperAlgebraicLetterCounter, Max[Keys[tabs]]]]];
+   Length[tabs]];
+
+(* stUndampedManifest[pid]
+   What the directory setup wrote for an expansion: face directory (block/face) -> hash of its
+   file of integrands.  The route stores it in the state of the checkpoint, and the check
+   before the launcher requires exactly these directories with these integrands: a directory
+   that is missing, added or rewritten (an interrupted rerun under the same problem ID) would
+   otherwise be summed, or not, without a message. *)
+stUndampedManifest[pid_String] := KeySort[Association[
+    (FileNameJoin[FileNameSplit[#][[-2 ;;]], OperatingSystem -> "Unix"] ->
+        Quiet[Check[FileHash[FileNameJoin[{#, "counter_terms_integrands.m"}], "MD5"], None]]) & /@ stUndampedFaceDirs[pid]]];
+
+(* stUndampedSeal[expansion, state]: binds the order and the gauge of a state to its expansion *)
+stUndampedSeal[expansion_, state_Association] :=
+   Hash[{expansion, Lookup[state, "Gauge", None], Lookup[state, "Order", None], Lookup[state, "Rung", None], Lookup[state, "BuilderVersion", None]}, "SHA256"];
+
+(* stUndampedBinaryGate[integrator]
+   The versions for the route record and the gate on the command-line binary (plan,
+   "Integration settings"): the searches of the route and the integrations on the parallel
+   kernels launch it, and only the binary of this package reports the factors it skipped.
+   The parallel kernels get the paths of this kernel first, since a warm pool keeps the
+   paths it was launched with.  Returns <|"OK" (the binary has the version of the package),
+   "Versions", "Reason" (None, or why HyperFLINT cannot integrate on the route)|>. *)
+stUndampedBinaryGate[integrator_] := Module[{vinfo, ok, vers},
+   If[Length[Kernels[]] > 0,
+    With[{hp = $STHyperFlintPath, dp = $STHyperFlintDataPath},
+     Quiet[ParallelEvaluate[$STHyperFlintPath = hp; $STHyperFlintDataPath = dp]]]];
+   vinfo = Quiet[STVersionInfo[]];
+   vers = <|"SubTropica" -> $SubTropicaVersion, "HyperFLINTLibrary" -> vinfo["LoadedLibraryVersion"],
+     "HyperFLINTBinary" -> vinfo["CLIVersion"], "HyperFLINTPath" -> vinfo["HyperFlintPath"], "HyperFLINTLibraryPath" -> vinfo["HyperFlintLibraryPath"],
+     "HyperFLINTPathKernels" -> If[Length[Kernels[]] > 0, Quiet[Union[ParallelEvaluate[$STHyperFlintPath]]], {}]|>;
+   ok = TrueQ[$HyperFLINTAvailable] && vinfo["CLIVersion"] === $SubTropicaVersion;
+   <|"OK" -> ok, "Versions" -> vers,
+    "Reason" -> Which[
+      ok || integrator =!= "HyperFLINT", None,
+      vinfo["CLIVersion"] === $SubTropicaVersion, "HyperFLINT is not available in this session ($HyperFLINTAvailable is False), and it is the integrator",
+      True, "the command-line binary of HyperFLINT (" <> ToString[vinfo["HyperFlintPath"]] <> ") has the version " <> ToString[vinfo["CLIVersion"]] <>
+       ", and the undamped subtraction needs the binary of this package, version " <> ToString[$SubTropicaVersion] <>
+       "; set $STHyperFlintPath and $STHyperFlintDataPath to the binary and the data file of this package"]|>];
+
+(* stUndampedMissingTerms[result]
+   The number of terms of the expansion without a result in the combined result of a
+   hand-over.  STReadResults puts STwrapError["<face directory> not yet integrated!"] in
+   the place of each missing face, and the name of a face directory ends with the number
+   of its term (as stUndampedDropped reads it).  The same error leaf can sit at several
+   places of the combined expression, so the leaves are not counted (side finding S7-c). *)
+stUndampedMissingTerms[result_] := Length[Union[
+    Cases[result, STwrapError[undS_String] :>
+       Last[StringSplit[FileNameTake[First[StringSplit[undS, " not yet integrated!"]]], "_"]],
+      {0, Infinity}]]];
+
+(* stUndampedDropped[pidU, nTerms]
+   The numbers of nonlinear factors that the integrator skipped (droppedFactors.m of the
+   face directories), per term of the expansion, summed over the orders in eps; a term
+   whose integrator does not report, or that is not integrated, gets Missing.  Returns
+   <|"DroppedFactors" -> per term, "DroppedFactorsTotal" -> the sum, or Missing|>. *)
+stUndampedDropped[pidU_String, nTerms_Integer] := Module[{dirs = stUndampedFaceDirs[pidU], byTerm, per},
+   byTerm = GroupBy[dirs, Quiet[ToExpression[Last[StringSplit[FileNameTake[#], "_"]]]] &];
+   per = Function[undTi, With[{fl = FileNameJoin[{#, "droppedFactors.m"}] & /@ Lookup[byTerm, undTi, {}]},
+        Which[fl === {} || ! AllTrue[fl, FileExistsQ], Missing["NotIntegrated"],
+         True, With[{vs = Quiet[Get[#]] & /@ fl}, If[AllTrue[vs, IntegerQ], Total[vs], Missing["NotReported"]]]]]] /@ Range[nTerms];
+   (* with them, the number of coefficients of the last hand-over that were too large for
+      Simplify (stUndampedSimplify): both records of a hand-over, new run and resume, are
+      built from this function *)
+   <|"DroppedFactors" -> per, "DroppedFactorsTotal" -> If[AllTrue[per, IntegerQ], Total[per], SelectFirst[per, ! IntegerQ[#] &]],
+    "LargeCoefficients" -> $stUndampedLastLarge|>];
+
+(* stUndampedLauncherCheck[pid, state, expansion]
+   The check before the launcher (plan, route state 4).  For every face directory of the
+   problem ID: its variables are those of its term of the expansion, bestOrder.m is the
+   order of the route restricted to them (a face without variables is exempt), polys.m
+   holds the letters that were certified for the term, and no file of the per-face search
+   (orders.m, carryTermData.m) exists.  Returns True, or a sentence that names the first
+   face that fails and the number of failures. *)
+stUndampedLauncherCheck[pid_String, state_Association, expansion_] := Module[{dirs, bad = {}, eta = state["Order"], one, now, was},
+   dirs = stUndampedFaceDirs[pid];
+   If[dirs === {}, Return["no face directory under the problem ID " <> pid]];
+   (* the directories are exactly those written for this expansion, with their integrands *)
+   If[AssociationQ[Lookup[state, "Faces", None]],
+    now = stUndampedManifest[pid]; was = KeySort[state["Faces"]];
+    If[now =!= was,
+     Return["the face directories under " <> pid <> " are not those written for this expansion (" <> ToString[Length[Complement[Keys[was], Keys[now]]]] <>
+       " missing, " <> ToString[Length[Complement[Keys[now], Keys[was]]]] <> " added, " <>
+       ToString[Count[Intersection[Keys[was], Keys[now]], undKy_ /; now[undKy] =!= was[undKy]]] <> " with other integrands)"]]];
+   one[fd_] := Module[{blk, fi, tm, vs, bo, pl},
+     blk = Quiet[ToExpression[Last[StringSplit[FileNameTake[fd, {-2}], "_"]]]];
+     fi = Quiet[ToExpression[Last[StringSplit[FileNameTake[fd], "_"]]]];
+     tm = If[IntegerQ[blk] && IntegerQ[fi], Quiet[Check[expansion[[blk, 2, fi]], $Failed]], $Failed];
+     vs = Quiet[Check[First[Get[FileNameJoin[{fd, "vars.m"}]]], $Failed]];
+     bo = Quiet[Check[Get[FileNameJoin[{fd, "bestOrder.m"}]], $Failed]];
+     (* polys.m has one entry {letters, {}} per summand of the term, so a letter that two
+        summands share appears twice *)
+     pl = Quiet[Check[DeleteDuplicates[Flatten[Get[FileNameJoin[{fd, "polys.m"}]]]], $Failed]];
+     Which[
+      ! MatchQ[tm, {_List, _List}], "no term of the expansion belongs to it",
+      ! ListQ[vs] || Sort[vs] =!= Sort[tm[[2]]], "its variables are not those of its term",
+      (* a face all of whose integrands vanish at the orders computed (the bulk below its
+         leading order in eps) has nothing to integrate, and the order stage says so *)
+      vs =!= {} && bo =!= Select[eta, MemberQ[vs, #] &] && ! (bo === "no_integration_required" && TrueQ[stAllCounterTermsZeroQ[{fd}]]),
+       "its order is " <> ToString[bo] <> ", not the order " <> ToString[Select[eta, MemberQ[vs, #] &]] <> " of the route",
+      ! ListQ[pl] || Sort[pl] =!= Sort[stUndampedLetters[tm[[1]], tm[[2]]]], "polys.m does not hold the certified letters",
+      FileExistsQ[FileNameJoin[{fd, "orders.m"}]] || FileExistsQ[FileNameJoin[{fd, "carryTermData.m"}]], "it holds files of the per-face order search",
+      True, None]];
+   bad = DeleteCases[{#, one[#]} & /@ dirs, {_, None}];
+   If[bad === {}, True,
+    "in " <> ToString[Length[bad]] <> " of " <> ToString[Length[dirs]] <> " face directories the order or the letters are not those of the route (first: " <>
+     FileNameTake[bad[[1, 1]], -2] <> ", " <> bad[[1, 2]] <> ")"]];
+
+(* stCollectSimplified[expr, fn]
+   Collect[expr, eps^___, fn], the output simplification of both evaluators.  With the
+   default fn = Simplify on the damped route, every coefficient gets the bounded
+   simplification of the undamped route (stUndampedSimplify, below) instead of a bare
+   Simplify, which did not end on a coefficient of several hundred thousand leaves (side
+   finding 34: the kernel exited).  A coefficient within the limits is simplified exactly
+   as before.  The undamped hand-over passes stUndampedSimplify as fn itself and reports
+   the large coefficients in its own record, and any other fn is the caller's. *)
+STIntegrate::largecoefficients = "`1` coefficient(s) of the result have more than `2` leaves after their collection by functions, or Simplify did not end on them in its time. They were collected by their functions with Together on the coefficients, not passed to Simplify. \"SimplifyOutput\" -> f applies f to every coefficient.";
+stCollectSimplified[expr_, fn_] :=
+  If[fn =!= Simplify || TrueQ[$stUndampedHandOver],
+   Collect[expr, eps^___, fn],
+   Block[{$stUndampedLargeCoefficients = 0},
+    With[{undRes = Collect[expr, eps^___, stUndampedSimplify]},
+     If[$stUndampedLargeCoefficients > 0,
+      Message[STIntegrate::largecoefficients, $stUndampedLargeCoefficients,
+       Lookup[$stUndampedLimits, "SimplifyLeaves", 50000]]];
+     undRes]]];
+
+(* stUndampedSimplify[c]
+   The default output simplification on the undamped route.  The damped route applies
+   Simplify to every coefficient of the series, and Simplify on a coefficient of several
+   hundred thousand leaves does not end: for the library entry
+   123_e4_e4_e5_5_e_/000_00_10_00_0_0_ (40 terms, 614,555 leaves at eps^0) the kernel exited
+   within 15 minutes of the integration, which had taken 6 seconds.  A coefficient of at most
+   $stUndampedLimits["SimplifyLeaves"] leaves gets Simplify as on the damped route, for at
+   most "SimplifySeconds".  A larger one is first collected by its functions (Hlog, Log,
+   mzv, zeta) with Together on their coefficients, whose cost grows with the size only
+   (6.7 s for that coefficient, which shrinks to 127,030 leaves).  If the collected form is
+   within the limit, it gets Simplify like any coefficient of that size (2026-12-21: the
+   eps^0 coefficient of the massless planar double box with one massive leg shrinks from
+   12,819 to 7,848 leaves in 2.6 s).  A coefficient whose collected form is still above the
+   limit, or on which Simplify does not end in its time, stays collected and is counted for
+   the route record and the message STIntegrate::undampedlarge.
+   The limit is in leaves and not in seconds alone, so that the form of the output does not
+   depend on the load of the machine: Simplify takes 0.2 s on the 20,064 leaves of the
+   massless double box at eps^0 and 58 s on the 39,071 leaves of the entry above at 1/eps. *)
+$stUndampedLargeCoefficients = 0;
+$stUndampedLastLarge = 0;
+stUndampedSimplify[undC_] := Module[{undCollect, undCol, undLim = Lookup[$stUndampedLimits, "SimplifyLeaves", 50000],
+    undSec = Lookup[$stUndampedLimits, "SimplifySeconds", 600]},
+   undCollect[undE_] := With[{undFn = Union[Cases[undE, _Hlog | _Log | _mzv | _zeta, {0, Infinity}]]},
+     If[undFn === {}, Together[undE], Collect[undE, undFn, Together]]];
+   If[LeafCount[undC] <= undLim,
+    TimeConstrained[Simplify[undC], undSec, $stUndampedLargeCoefficients++; undCollect[undC]],
+    undCol = undCollect[undC];
+    If[LeafCount[undCol] <= undLim,
+     TimeConstrained[Simplify[undCol], undSec, $stUndampedLargeCoefficients++; undCol],
+     $stUndampedLargeCoefficients++; undCol]]];
+
+(* stUndampedHandOver[pidU, state, tuple, flat, findRootsOuter, stopAt]
+   The route's call of the Euler evaluator, for a new run and for a resume alike: it resumes
+   from the checkpoint pidU with the order of the state pinned and "Certified", "FindRoots"
+   as the rung fixed it, no divergence scan, "Fast" letters, and the launcher that passes
+   HyperIntica's flags and the record of dropped factors to the parallel kernels.  tuple is
+   {pref, integrand in the measure dx, vars, coeffs}; flat is the option list of the outer
+   call; a stopAt of "AfterLinearOrder" or "AfterIntegration" goes to the inner call.
+   A call without "SimplifyOutput", or with its default Simplify, gets stUndampedSimplify;
+   any other value of the option is the caller's and is passed on. *)
+stUndampedHandOver[pidU_String, state_Association, tuple_List, flat_List, findRootsOuter_, stopAt_] := Module[{inner, result, simp},
+   simp = FirstCase[flat, (Rule | RuleDelayed)["SimplifyOutput", undSf_] :> undSf, Simplify];
+   inner = Join[{"StartAt" -> pidU, "Subtraction" -> "Damped", "ScanGauges" -> False, "IntegrationOrder" -> state["Order"],
+      "IntegrationOrderVerify" -> "Certified", "FindRoots" -> (state["Rung"] === "Quadratic"), "CheckDivergences" -> False,
+      "Rationalize" -> False, "MethodPolysAndPairs" -> "Fast", "SetProblemID" -> pidU,
+      "StopAt" -> If[MemberQ[{"AfterLinearOrder", "AfterIntegration"}, stopAt], stopAt, Automatic], "Parallelization" -> All},
+     If[simp === Simplify, {"SimplifyOutput" -> stUndampedSimplify}, {}],
+     FilterRules[DeleteCases[flat, (Rule | RuleDelayed)["StartAt" | "Subtraction" | "ScanGauges" | "IntegrationOrder" | "IntegrationOrderVerify" | "FindRoots" |
+           "CheckDivergences" | "Rationalize" | "Carry" | "MethodPolysAndPairs" | "SetProblemID" | "StopAt" | "Gauge" | "Parallelization" | Rationalize |
+           If[simp === Simplify, "SimplifyOutput", Nothing], _]],
+      Options[STEvaluateEulerIntegral]]];
+   result = Block[{$stUndampedHandOver = True, $stUndampedRouteState = state, $stRecordDroppedFactors = True, $stUndampedLargeCoefficients = 0,
+      HyperIntica`$HyperIgnoreNonlinearPolynomials = True, HyperIntica`$HyperWarnZeroed = False},
+     With[{undRes = STEvaluateEulerIntegral[tuple, Sequence @@ inner]},
+      $stUndampedLastLarge = $stUndampedLargeCoefficients;
+      undRes]];
+   If[$stUndampedLastLarge > 0, Message[STIntegrate::undampedlarge, $stUndampedLastLarge, Lookup[$stUndampedLimits, "SimplifyLeaves", 50000]]];
+   stUndampedRestoreOuter[False, findRootsOuter];
+   result];
+
+(* stUndampedResume[ck, id, optList, ctx]
+   "StartAt" from a checkpoint of the route (plan, route state 2).  The gauge, the order, the
+   rung and the builder version are those of the checkpoint; a call whose "Subtraction",
+   "IntegrationOrder", "Gauge" or "FindRoots" contradicts them is refused with a message.
+   The integration then continues from the stop value of the checkpoint, through the same
+   hand-over as a new run.  ctx: "Subtraction", "FindRoots" (the unresolved options of the
+   resuming call) and "StopAt". *)
+stUndampedResume[ck_Association, id_String, optList_List, ctx_Association] := Module[
+   {state = ck["Route"], flat = Flatten[{optList}], pin = $STIntegrationOrderPin, gaugeOpt, includeOpt, orderOpt, stageRank, gate, why, rec, result, status, nTerms, undAborted},
+   gaugeOpt = FirstCase[flat, (Rule | RuleDelayed)["Gauge", undGv_] :> undGv, Automatic];
+   includeOpt = FirstCase[flat, (Rule | RuleDelayed)["IncludeGauges", undIg_] :> undIg, All];
+   orderOpt = FirstCase[flat, (Rule | RuleDelayed)["Order", undOr_] :> If[ListQ[undOr], Max[undOr], undOr], None];
+   stageRank = <|"AfterExpansion" -> 1, "AfterLinearOrder" -> 2, "AfterIntegration" -> 3|>;
+   gate = stUndampedBinaryGate[FirstCase[flat, (Rule | RuleDelayed)["Integrator", undIn_] :> undIn, "Integrator" /. Options[STEvaluateEulerIntegral]]];
+   why = Which[
+     ctx["Subtraction"] === "Damped", "\"Subtraction\" -> \"Damped\" contradicts the route of the checkpoint",
+     Lookup[state, "BuilderVersion", None] =!= $stUndampedBuilderVersion, "another version of the builder wrote the checkpoint",
+     MatchQ[pin, {"PerFace", _}], "a per-face \"IntegrationOrder\" contradicts the single order of the checkpoint",
+     MatchQ[pin, {"Global", _List}] && pin[[2]] =!= state["Order"],
+      "the \"IntegrationOrder\" " <> ToString[pin[[2]]] <> " is not the order " <> ToString[state["Order"]] <> " of the checkpoint",
+     gaugeOpt === {} && state["Gauge"] =!= None, "\"Gauge\" -> {} contradicts the gauge " <> ToString[state["Gauge"]] <> " of the checkpoint",
+     MatchQ[gaugeOpt, {_Rule}] && gaugeOpt[[1, 1]] =!= state["Gauge"],
+      "the \"Gauge\" " <> ToString[gaugeOpt[[1, 1]]] <> " is not the gauge " <> ToString[state["Gauge"]] <> " of the checkpoint",
+     ctx["FindRoots"] === False && state["Rung"] === "Quadratic", "\"FindRoots\" -> False contradicts the quadratic letters of the checkpoint",
+     ListQ[includeOpt] && Head[state["Gauge"]] === Symbol && StringMatchQ[SymbolName[state["Gauge"]], "x" ~~ DigitCharacter ..] &&
+      ! MemberQ[includeOpt, FromDigits[StringDrop[SymbolName[state["Gauge"]], 1]]],
+      "\"IncludeGauges\" -> " <> ToString[includeOpt] <> " excludes the gauge " <> ToString[state["Gauge"]] <> " of the checkpoint",
+     (* a stop value at or before the stage of the checkpoint would rewrite it as an earlier one *)
+     MemberQ[{"AfterExpansion", "AfterLinearOrder", "AfterIntegration"}, ctx["StopAt"]] &&
+      stageRank[ctx["StopAt"]] <= stageRank[ck["StopAt"]],
+      "\"StopAt\" -> " <> ToString[ctx["StopAt"]] <> " is not after the stage " <> ToString[ck["StopAt"]] <> " of the checkpoint",
+     NumericQ[orderOpt] && NumericQ[Lookup[ck, "OutputOrder", None]] && orderOpt > ck["OutputOrder"],
+      "the checkpoint holds the expansion through eps^" <> ToString[ck["OutputOrder"]] <> ", and \"Order\" -> " <> ToString[orderOpt] <> " asks for more",
+     MemberQ[flat, (Rule | RuleDelayed)["Rationalize" | "Carry" | Rationalize, True]], "an explicit \"Rationalize\" -> True",
+     ! MemberQ[{"AfterExpansion", "AfterLinearOrder", "AfterIntegration"}, ck["StopAt"]], "its stop value " <> ToString[ck["StopAt"]] <> " is not one of the route",
+     KeyExistsQ[state, "Seal"] && state["Seal"] =!= stUndampedSeal[ck["Expansion"], state],
+      "its gauge, order or expansion is not what the run certified",
+     gate["Reason"] =!= None, gate["Reason"],
+     True, None];
+   rec = Join[<|"Route" -> "Undamped", "Subtraction" -> ctx["Subtraction"], "Kind" -> "Resume", "ProblemID" -> id,
+      "BaseProblemID" -> If[StringEndsQ[id, "_u"], StringDrop[id, -2], id], "ResumedFrom" -> ck["StopAt"], "Versions" -> gate["Versions"]|>,
+     KeyDrop[state, {"Faces", "Seal"}]];
+   If[why =!= None,
+    Message[STIntegrate::undampedresume, id, why];
+    (* a refused resume changes nothing on disk, the record file of the run included *)
+    stUndampedSetRecord[Join[rec, <|"Status" -> "refused", "Reason" -> why|>], False];
+    Return[$Failed]];
+   stUndampedSetRecord[Append[rec, "Status" -> "integrating"]];
+   stUpdateUIComms[Lookup[ctx, "UIComms", None], "Route", "Undamped"]; stUpdateUIComms[Lookup[ctx, "UIComms", None], "StageCount", 7];
+   undAborted = False;
+   result = CheckAbort[
+     stUndampedHandOver[id, state, {ck["Pref"], ck["Integrand"]/(Times @@ ck["XVars"]), ck["XVars"], ck["Coeffs"]}, flat, ctx["FindRoots"], ctx["StopAt"]],
+     stUndampedSetRecord[Append[rec, "Status" -> "aborted"]]; undAborted = True; $Aborted];
+   If[undAborted, Abort[]];   (* INV-ABORT-AFTER-CHECK *)
+   nTerms = Length[ck["Expansion"][[1, 2]]];
+   status = Which[
+     result === $Aborted, "aborted",
+     ! FreeQ[result, _STwrapError | $Failed | $TimedOut], "failed",
+     AssociationQ[result] && KeyExistsQ[result, "CheckpointID"], "stopped",
+     True, "done"];
+   stUndampedSetRecord[Join[rec, <|"Terms" -> nTerms, "Status" -> status|>, stUndampedDropped[id, nTerms]]];
+   (* a result with terms that are not integrated says so *)
+   If[status === "failed" && ! FreeQ[result, _STwrapError],
+    (* side finding S7-c: the terms without a result are those of the route's own record
+       ("Dropped"); the number of STwrapError leaves of the result counts every place where
+       a missing term went, and one missing term gave "3 term(s)" *)
+    With[{nMissing = stUndampedMissingTerms[result]},
+     Message[STIntegrate::undampedfailed,
+      ToString[nMissing] <> " of the " <> ToString[nTerms] <> " term(s)", id]]];
+   result];
+
+(* stUndampedRoute[kind, input, optList, ctx]
+   kind "Graph": input is the graph {edges, nodes}.  kind "Euler": input is {pref, integrand
+   in the measure dx/x, vars, coeffs}, and ctx["Projective"] says whether a gauge is still to
+   be fixed.  optList is the option list of the calling evaluator, and ctx carries what the
+   caller has resolved: "Subtraction", "ProblemID", "OutputOrder", "Gauge", "IncludeGauges",
+   "FindRoots" (the unresolved option), "Integrator", "Representation", "StartAt" (None
+   unless a checkpoint was found), "StopAt", "CertifyOrder", "Verbose".
+   Returns the result of the integration, or $stUndampedPass when the v1 route is to
+   continue (after a message if the undamped route was tried and given up).
+
+   The directories and the checkpoint of the route are under the problem ID with the suffix
+   "_u", so that they are no prefix match of the per-gauge directories of the damped route
+   under the same base ID, and STReadResults leaves them out of a damped sum.
+   After a failed integration (a face without a result, $Failed) the route clears its
+   directories and its checkpoint and takes the next candidate, at most twice, before it
+   gives up. *)
+stUndampedRoute[kind_String, input_, optList_List, ctx_Association] := Module[
+   {sub = ctx["Subtraction"], forced, rec, pass, contourStop = False, undAborted = False, gauges, classes = {}, anyN = False, fastG = False, fastKey = None, budG = 20, roundsG = 1, whyNot = None, steered = {}, quietNames = {},
+    pin = $STIntegrationOrderPin, userOrder = None,
+    tiers, chosen, gd, bd, pref, effOrder, pid = ctx["ProblemID"], pidU, state, stateFull, inner, result, posCheck, blocked, flat = Flatten[{optList}], gate, hfOK,
+    excluded = {}, failures = {}, attempt = 0, done = False, limEff, ignored, ui = Lookup[ctx, "UIComms", None],
+    uiGauge = $stUIGaugeFromEstimate},
+   $stUIGaugeFromEstimate = None;   (* read once: it describes this call only *)
+   If[! MemberQ[{Automatic, "Damped", "Undamped"}, sub], Message[STIntegrate::badsubtraction, InputForm[sub]]; sub = Automatic];
+   If[sub === "Damped", $STLastRoute = <|"Route" -> "Damped", "Subtraction" -> "Damped", "Kind" -> kind, "ProblemID" -> pid|>; Return[$stUndampedPass]];
+   (* "TimeBudget" -> N seconds is the limit of each search tier per gauge on this route
+      (appendix B): the depth-first search, the table, and HyperFLINT's budget on its two
+      tiers.  Certificates keep their own limits.  Only a positive finite N acts: 0 and
+      Infinity, which switch the budget of the damped route off, keep the limits of the
+      route, since the route runs no search without a limit. *)
+   With[{tb = FirstCase[flat, (Rule | RuleDelayed)["TimeBudget", undTb_] :> undTb, Automatic]},
+    limEff = If[NumericQ[tb] && 0 < tb < Infinity,
+      Join[$stUndampedLimits, <|"SearchSeconds" -> tb, "TableSeconds" -> tb, "HFSeconds" -> tb, "HFQuickSeconds" -> Min[$stUndampedLimits["HFQuickSeconds"], tb]|>],
+      $stUndampedLimits]];
+   (* options of the damped route that have no effect here; one message names those given
+      with another value than their default (appendix B) *)
+   ignored = Join[
+     Select[{"IntegrationOrderVerify", "MethodLR", "MethodPolysAndPairs", "LROrderBackend", "SkipExistingOrders"},
+      Function[undOp, MemberQ[flat, (Rule | RuleDelayed)[undOp, _]] && KeyExistsQ[Association[Options[STEvaluateEulerIntegral]], undOp] &&
+        FirstCase[flat, (Rule | RuleDelayed)[undOp, undVl_] :> undVl] =!= (undOp /. Options[STEvaluateEulerIntegral])]],
+     If[MemberQ[flat, (Rule | RuleDelayed)["CheckDivergences", True]], {"CheckDivergences"}, {}],
+     (* the hand-over integrates with the launcher All, the one that passes the record of dropped factors *)
+     If[MemberQ[flat, (Rule | RuleDelayed)["Parallelization", Except[All]]], {"Parallelization"}, {}]];
+   forced = (sub === "Undamped");
+   pidU = pid <> "_u";
+   rec = <|"Route" -> "Damped", "Subtraction" -> sub, "Kind" -> kind, "ProblemID" -> pid|>;
+   (* leave for the v1 route: silently when the undamped route was never a candidate, with a
+      message when it was tried, and with a stop under "Undamped" *)
+   pass[reason_String, quiet0_ : False] := With[{quiet = quiet0 || (fastG && failures === {})},
+     (* on the class-G fast path every exit before an integration is quiet: such a call
+        behaves as in v1 apart from the time of its search; after a failed integration the
+        fallback has its message as for class N *)
+     If[fastG, stCGReset[]; If[Length[Kernels[]] > 0, Quiet[ParallelEvaluate[stCGReset[]]]]];
+     (* what the reduction in HyperFLINT did also belongs to the record of a call that leaves
+        the route after its versions were checked *)
+     stUndampedSetRecord[Join[rec, If[$stCGBackend === "HyperFLINT" && KeyExistsQ[rec, "Versions"], <|"Reduction" -> stCGHFRecord[]|>, <||>], <|"Fallback" -> reason|>],
+      forced || ! quiet];
+     stUpdateUIComms[ui, "Route", If[forced, "Stopped", "Damped"]];
+     If[forced, Message[STIntegrate::undampedstop, reason]; Throw[$Failed, "stUndampedStop"]];
+     If[! quiet, Message[STIntegrate::undampedfallback, reason]];
+     $stUndampedPass];
+   Block[{$stUndampedLimits = limEff}, Catch[Catch[
+    (* requests that the route does not serve (appendix B of the plan) *)
+    If[ctx["StartAt"] =!= None, Throw[pass["a resume from a checkpoint", True], "stUndampedOut"]];
+    (* stop values: the expansion, the orders and the integration stop on the route, the two
+       minimal checks return the candidates of the search tier; "AfterBuildingIntegrand"
+       stops before either subtraction and stays with v1 *)
+    If[! MemberQ[{Automatic, None, "AfterExpansion", "AfterLinearOrder", "AfterIntegration", "AfterMinimalLRCheck", "AfterMinimalLRCheckOneShot"}, ctx["StopAt"]],
+     Throw[pass["\"StopAt\" -> " <> ToString[ctx["StopAt"]] <> " is served by the damped route", ! forced], "stUndampedOut"]];
+    If[ctx["Representation"] =!= "Schwinger" || MemberQ[flat, (Rule | RuleDelayed)["Representation", Except["Schwinger"]]],
+     Throw[pass["a representation other than Schwinger", ! forced], "stUndampedOut"]];
+    (* options under which the damped route runs: with a message only if a gauge is of
+       class N, that is, if the integral would otherwise have taken the undamped route *)
+    blocked = Which[
+      ! MemberQ[{"HyperFLINT", "HyperIntica"}, ctx["Integrator"]], "the integrator " <> ToString[ctx["Integrator"]] <> " is served by the damped subtraction only",
+      MemberQ[flat, (Rule | RuleDelayed)["Rationalize" | "Carry" | Rationalize, True]], "an explicit \"Rationalize\" -> True",
+      ctx["Gauge"] === {}, "\"Gauge\" -> {} (a projective integrand)",
+      MatchQ[pin, {"PerFace", _}], "a per-face \"IntegrationOrder\"",
+      (* a selection on a fresh call: the indices are those of the damped route's faces, and
+         a run of some terms only would count as a failed integration here (fact-check of
+         the tutorial, 2026-12-23).  Terms are selected on a resume, which does not pass
+         through this function. *)
+      MemberQ[flat, (Rule | RuleDelayed)["SelectFaces", Except[All]]],
+      "a selection with \"SelectFaces\", which on a fresh call means faces of the damped subtraction (to select terms of the undamped one, stop with \"StopAt\" -> \"AfterExpansion\" and resume with the selection)",
+      True, None];
+    If[forced && blocked =!= None, Throw[pass[blocked], "stUndampedOut"]];
+    (* candidate gauges *)
+    gauges = If[kind === "Graph",
+      stUndampedGraphGauges[input, optList, If[ctx["Gauge"] === {}, Automatic, ctx["Gauge"]], ctx["IncludeGauges"]],
+      If[TrueQ[ctx["Projective"]],
+       Function[undXg, <|"Gauge" -> undXg, "Pref" -> input[[1]], "Integrand" -> (input[[2]] /. undXg -> 1),
+           "Vars" -> DeleteCases[input[[3]], undXg], "Coeffs" -> input[[4]]|>] /@
+        If[ctx["IncludeGauges"] === All, input[[3]], input[[3]][[Select[ctx["IncludeGauges"], IntegerQ[#] && 1 <= # <= Length[input[[3]]] &]]]],
+       If[STHomogeneousQ[input[[2]], input[[3]]], Throw[pass["a projective integrand without a gauge scan", ! forced], "stUndampedOut"]];
+       {<|"Gauge" -> None, "Pref" -> input[[1]], "Integrand" -> input[[2]], "Vars" -> input[[3]], "Coeffs" -> input[[4]]|>}]];
+    If[! ListQ[gauges] || gauges === {}, Throw[pass["no candidate gauge", ! forced], "stUndampedOut"]];
+    If[AnyTrue[gauges, #["Vars"] === {} || #["Integrand"] === 0 &], Throw[pass["an integrand without integration variables", True], "stUndampedOut"]];
+    (* a user's order: a global list of the variables of one candidate names the gauge *)
+    If[MatchQ[pin, {"Global", _List}],
+     gd = SelectFirst[gauges, Sort[#["Vars"]] === Sort[pin[[2]]] &, None];
+     If[gd === None, Throw[pass["the \"IntegrationOrder\" is not an order of the variables of one candidate gauge", ! forced], "stUndampedOut"]];
+     userOrder = {gd["Gauge"], pin[[2]]}; gauges = {gd}];
+    (* classification: stop at the first gauge of class N *)
+    If[! forced,
+     Block[{Print = Null &}, Quiet[STTropicalDataPrecompute[{#["Pref"], #["Integrand"], #["Vars"], #["Coeffs"]} & /@ gauges, False]]];
+     classes = stSubtractionClasses[gauges];
+     anyN = AnyTrue[classes, MemberQ[{"N1", "N2"}, #[[2]]["Class"]] &];
+     rec = Append[rec, "Classes" -> classes];
+     If[! anyN,
+      (* Class G on the search tier (plan amendment of 2026-12-21, decision of SM): the route
+         is taken when the depth-first search certifies an order within a short budget, and
+         the damped route runs at once otherwise.  The fast path applies when every gauge is
+         finite or of class G with at least one of class G, the call has no stop value, no
+         user order and no option that steers the damped route with a value other than its
+         default, nothing blocks the route, no directories of an earlier run are to be kept,
+         and no search of this session has already failed on the same integrands. *)
+      steered = stUndampedSteered[flat, kind];
+      (* the budget of the fast path: "ClassGSeconds", which a "TimeBudget" lowers and never raises *)
+      budG = With[{tb = FirstCase[flat, (Rule | RuleDelayed)["TimeBudget", undTb_] :> undTb, Automatic], cg = Lookup[$stUndampedLimits, "ClassGSeconds", 20]},
+        If[NumericQ[tb] && 0 < tb < cg, tb, cg]];
+      (* the searches of a tier run in parallel only with two gauges and two kernels or more:
+         the budget is shared between the rounds in which the gauges are searched *)
+      roundsG = Max[1, If[Length[gauges] >= 2 && Length[Kernels[]] >= 2, Ceiling[Length[gauges]/Length[Kernels[]]], Length[gauges]]];
+      (* a failure is remembered with its budget and its rounds: a later call with a larger
+         budget or more kernels searches again *)
+      fastKey = Hash[{{#["Integrand"], #["Vars"]} & /@ gauges, budG, roundsG, $stCGBackend}];
+      (* the first condition that keeps the call on the damped route, or None *)
+      whyNot = Which[
+        ! AllTrue[classes, MemberQ[{"Finite", "G"}, #[[2]]["Class"]] &], "a gauge that the classifier cannot place",
+        ! AnyTrue[classes, #[[2]]["Class"] === "G" &], "",   (* every gauge is finite *)
+        ! MemberQ[{Automatic, None}, ctx["StopAt"]], "the damped route serves \"StopAt\" for class G",
+        pin =!= None || userOrder =!= None, "a user's \"IntegrationOrder\"",
+        blocked =!= None, blocked,
+        steered =!= {}, "the damped route keeps a call with " <> StringRiffle["\"" <> # <> "\"" & /@ steered, ", "],
+        $STOverwritePreviousDirectories === False && stReadResultsDirs[pid] =!= {},
+        "directories under the problem ID are kept ($STOverwritePreviousDirectories is False)",
+        KeyExistsQ[$stUndampedClassGNoOrder, fastKey], ToString[$stUndampedClassGNoOrder[fastKey]] <> ", earlier in this session",
+        True, None];
+      fastG = (whyNot === None);
+      If[! fastG,
+       Throw[pass["every candidate gauge is finite or of class G" <> If[whyNot === "", "", " (" <> whyNot <> ")"], True], "stUndampedOut"]];
+      rec = Join[rec, <|"Class" -> "G", "FastPath" -> True|>];
+      (* The limits of the fast path.  The searches of all gauges together take at most the
+         budget.  The candidate loop starts its clock before the search ("LoopSeconds"), so
+         two budgets there leave one whole budget for the certificates of the candidates:
+         the route is decided at most two budgets after the search began.  (The search also
+         scores the at most two orders it found per gauge, along paths whose reductions it
+         has just computed.) *)
+      $stUndampedLimits = Join[$stUndampedLimits, <|"SearchSeconds" -> budG/roundsG, "PathSeconds" -> Min[budG, $stUndampedLimits["PathSeconds"]],
+         "CandidateSeconds" -> budG, "LoopSeconds" -> 2 budG, "SearchOrders" -> Min[2, $stUndampedLimits["SearchOrders"]]|>]];
+     If[anyN && blocked =!= None, Throw[pass[blocked], "stUndampedOut"]]];
+    (* a gauge that the UI took from its estimate is not the route's only candidate *)
+    If[kind === "Graph" && ! fastG && userOrder === None && MatchQ[ctx["Gauge"], {_Rule}] && uiGauge =!= None &&
+      uiGauge === ctx["Gauge"][[1, 1]],
+     With[{all = stUndampedGraphGauges[input, optList, Automatic, ctx["IncludeGauges"]]},
+      If[ListQ[all] && all =!= {}, gauges = all; rec = Append[rec, "EstimateGauge" -> ctx["Gauge"][[1, 1]]]]]];
+    (* on the fast path the search stays in the gauge of the estimate, the only one that was
+       classified; the record names it as for class N *)
+    If[kind === "Graph" && fastG && MatchQ[ctx["Gauge"], {_Rule}] && uiGauge =!= None && uiGauge === ctx["Gauge"][[1, 1]],
+     rec = Append[rec, "EstimateGauge" -> uiGauge]];
+    (* positivity at a Euclidean point, on the first candidate (the factors differ between
+       gauges only by the variable set to 1) *)
+    posCheck = stUndampedPositive[gauges[[1]]["Integrand"], gauges[[1]]["Vars"], gauges[[1]]["Coeffs"]];
+    If[! TrueQ[posCheck["OK"]], Throw[pass[posCheck["Reason"]], "stUndampedOut"]];
+    (* versions, and the gate on the command-line binary (stUndampedBinaryGate) *)
+    gate = stUndampedBinaryGate[ctx["Integrator"]];
+    stCGHFCountsReset[];   (* the requests to the reduction in HyperFLINT are counted for each route call *)
+    rec = Append[rec, "Versions" -> gate["Versions"]];
+    hfOK = gate["OK"];
+    If[gate["Reason"] =!= None, Throw[pass[gate["Reason"]], "stUndampedOut"]];
+    (* with $STOverwritePreviousDirectories = False nothing is cleared, and results of an
+       earlier undamped run under this ID would be summed with those of this one *)
+    If[$STOverwritePreviousDirectories === False && stReadResultsDirs[pidU] =!= {},
+     Throw[pass["directories of an earlier undamped run exist under the problem ID " <> pid <> ", and $STOverwritePreviousDirectories is False"], "stUndampedOut"]];
+    (* on the fast path the UI learns of the route only when a candidate has passed *)
+    If[! fastG, stUpdateUIComms[ui, "Route", "Undamped"]; stUpdateUIComms[ui, "StageCount", 7]; stSetUIStage[ui, "SearchingOrder", 2]];
+    (* the minimal checks: the candidates of the search tier for every gauge, in the shape of
+       the same stop of v1, without the candidate loop *)
+    If[MemberQ[{"AfterMinimalLRCheck", "AfterMinimalLRCheckOneShot"}, ctx["StopAt"]],
+     With[{osL = stUndampedTierOrders["Search", gauges,
+          Association[(#["Gauge"] -> stUndampedLetters[{#["Integrand"]}, #["Vars"]]) & /@ gauges], $stUndampedLimits]},
+      stUndampedSetRecord[Join[rec, <|"Route" -> "Undamped", "Status" -> "stopped", "StopAt" -> ctx["StopAt"]|>]];
+      Throw[<|"GaugeResults" -> MapThread[<|"Gauge" -> #1["Gauge"], "IsLR" -> (#2["Candidates"] =!= {}),
+            "Order" -> If[#2["Candidates"] === {}, {}, #2["Candidates"][[1]]["Order"]], "Decided" -> TrueQ[#2["Decided"]],
+            "Candidates" -> (#["Order"] & /@ #2["Candidates"])|> &, {gauges, osL}],
+         "AnyLR" -> AnyTrue[osL, #["Candidates"] =!= {} &],
+         "LRGauges" -> (#["Gauge"] & /@ Pick[gauges, #["Candidates"] =!= {} & /@ osL]),
+         "Subtraction" -> "Undamped"|>, "stUndampedOut"]]];
+    (* candidate loop *)
+    tiers = {"Search", "Table", "HyperFLINT", "Quadratic"};
+    If[ctx["FindRoots"] === False, tiers = DeleteCases[tiers, "Quadratic"]];
+    If[! hfOK, tiers = DeleteCases[tiers, "HyperFLINT" | "Quadratic"]];
+    If[fastG, tiers = {"Search"}];
+    If[userOrder =!= None && ctx["CertifyOrder"] === False, Message[STIntegrate::uncertifiedorder]];
+    rec = Join[rec, <|"Tiers" -> tiers, "ProblemID" -> pidU, "BaseProblemID" -> pid, "SearchSeconds" -> 0,
+       "Limits" -> KeyTake[$stUndampedLimits, {"SearchSeconds", "TableSeconds", "HFQuickSeconds", "HFSeconds", "SearchMemoryMB", "CandidateMemoryMB",
+          "SearchOrders", "PathSeconds", "CandidateSeconds", "LoopSeconds"}],
+       "IgnoredOptions" -> ignored|>];
+    Block[{$stUndampedOrdersCache = <||>},
+     While[! done,
+      attempt++;
+      chosen = If[fastG,
+        (* quiet, with the names of the messages in the record ("QuietMessages": every message
+           generated during the search and the certificates, also those that inner code
+           silences itself, such as FrontEndObject::notavail in a kernel without a front end) *)
+        Internal`HandlerBlock[{"Message", Function[undMs, quietNames = Join[quietNames,
+             Cases[undMs, HoldPattern[MessageName[undSy_, undTg_]] :> SymbolName[Unevaluated[undSy]] <> "::" <> undTg, Infinity]]]},
+         Quiet[stUndampedChoose[gauges, "Tiers" -> tiers, "Exclude" -> excluded, "ProvenOnly" -> True]]],
+        stUndampedChoose[gauges, "Tiers" -> tiers, "Order" -> userOrder, "Certify" -> (ctx["CertifyOrder"] =!= False), "Exclude" -> excluded]];
+      rec = Join[rec, <|"Rejected" -> chosen["Record"], "SearchSeconds" -> rec["SearchSeconds"] + chosen["Seconds"]|>];
+      If[fastG, rec = Append[rec, "QuietMessages" -> DeleteDuplicates[quietNames]]];
+      If[fastG && chosen["Status"] =!= "ok" && failures === {},
+       AssociateTo[$stUndampedClassGNoOrder, fastKey -> "no certified order on the search tier within the budget"]];
+      (* the reduction is not needed after the choice: its caches are freed before the integration *)
+      If[fastG && chosen["Status"] === "ok", stCGReset[]; If[Length[Kernels[]] > 0, Quiet[ParallelEvaluate[stCGReset[]]]]];
+      If[fastG && chosen["Status"] === "ok" && attempt == 1,
+       stUpdateUIComms[ui, "Route", "Undamped"]; stUpdateUIComms[ui, "StageCount", 7]; stSetUIStage[ui, "SearchingOrder", 2]];
+      If[chosen["Status"] =!= "ok",
+       Throw[pass[If[failures === {}, "no candidate gauge and order passed",
+           "the integration failed for " <> ToString[Length[failures]] <> " certified candidate(s), and no other candidate passed"] <>
+          If[chosen["Record"] =!= {} && KeyExistsQ[Last[chosen["Record"]], "Reason"],
+           " (last reason: " <> ToString[Last[chosen["Record"]]["Reason"]] <> ")", ""]], "stUndampedOut"]];
+      (* the chosen candidate: directories and a checkpoint after the expansion *)
+      gd = SelectFirst[gauges, #["Gauge"] === chosen["Gauge"] &];
+      bd = chosen["Candidate"]["Build"];
+      pref = gd["Pref"];
+      effOrder = Max[0, -STleadingLaurentOrder[pref, eps]] + ctx["OutputOrder"];
+      state = <|"Route" -> "Undamped", "Gauge" -> chosen["Gauge"], "Order" -> chosen["Order"], "Tier" -> chosen["Tier"], "Rung" -> chosen["Rung"],
+        "Certificate" -> chosen["Certificate"], "BuilderVersion" -> $stUndampedBuilderVersion|>;
+      rec = Join[rec, state, <|"Terms" -> Length[bd["Terms"]], "TermCertificates" -> chosen["Candidate"]["TermCertificates"],
+         "Dropped" -> bd["Dropped"], "QuadraticLetters" -> Lookup[chosen, "QuadraticLetters", {}], "Attempt" -> attempt,
+         "Reduction" -> stCGHFRecord[]|>];
+      (* no checkpoint outlives its directories: an interruption between here and the new
+         checkpoint must not leave the old one beside a partial set of directories *)
+      Quiet[DeleteFile[FileNameJoin[{"checkpoints", pidU <> ".m"}]]];
+      If[$STOverwritePreviousDirectories =!= False, Quiet[STClearDirectories[pid]]];
+      stSetUIStage[ui, "SettingUpDirectories", 3];
+      Block[{Print = Null &},
+       STsetupDirectoryExpansion[bd["Expansion"], effOrder, gd["Vars"], gd["Coeffs"], pidU, "MethodPolysAndPairs" -> "Fast"];
+       (* the kind of certificate of each term, beside its order and its count of dropped factors *)
+       Scan[Function[undFd, With[{ti = Quiet[ToExpression[Last[StringSplit[FileNameTake[undFd], "_"]]]]},
+           If[IntegerQ[ti] && 1 <= ti <= Length[chosen["Candidate"]["TermCertificates"]],
+            Put[chosen["Candidate"]["TermCertificates"][[ti]], FileNameJoin[{undFd, "certificate.m"}]]]]],
+        stUndampedFaceDirs[pidU]];
+       (* the state of the checkpoint also holds the manifest of the directories and a seal
+          that binds gauge and order to the expansion; the record keeps the short state *)
+       stateFull = Join[state, <|"Faces" -> stUndampedManifest[pidU], "Seal" -> stUndampedSeal[bd["Expansion"], state]|>];
+       STSaveCheckpoint[pidU, <|"ProblemID" -> pidU, "Pref" -> pref, "Integrand" -> gd["Integrand"], "XVars" -> gd["Vars"], "Coeffs" -> gd["Coeffs"],
+         "Expansion" -> bd["Expansion"], "OrderValue" -> effOrder, "OutputOrder" -> ctx["OutputOrder"], "StopAt" -> "AfterExpansion",
+         "Route" -> stateFull, "Timestamp" -> DateString[]|>]];
+      (* without its checkpoint the inner call would expand the integrand again, on the damped route *)
+      If[! AssociationQ[Quiet[STLoadCheckpoint[pidU]]],
+       Quiet[STClearDirectories[pidU]];
+       Throw[pass["the checkpoint of the expansion could not be written"], "stUndampedOut"]];
+      stUndampedSetRecord[Append[rec, "Status" -> "integrating"]];
+      If[ignored =!= {} && attempt == 1, Message[STIntegrate::undampedignored, StringRiffle["\"" <> # <> "\"" & /@ ignored, ", "]]];
+      (* "StopAt" -> "AfterExpansion": the directories and the checkpoint are the result *)
+      If[ctx["StopAt"] === "AfterExpansion",
+       stUndampedSetRecord[Append[rec, "Status" -> "stopped"]];
+       Throw[<|"CheckpointID" -> pidU, "Result" -> bd["Expansion"]|>, "stUndampedOut"]];
+      (* hand over: the Euler evaluator resumes after the expansion with the order pinned *)
+      (* The period conversion of the engine aborts when a letter of a boundary period lies on
+         the integration path and its imaginary part cannot be decided
+         (ZeroInfPeriodAsMpl::contour, the class of issue 50).  That abort is a failed
+         candidate (plan, design step 8), not an abort of the user: the handler below sees
+         the message, and the abort then returns $Failed, so that the route clears the
+         attempt and takes the next candidate or hands over to the damped route.  Until
+         2026-12-20 every abort ended the call (adversarial review of stage 4, finding F2).
+         Any other abort leaves the checkpoint and the directories, which a resume can use,
+         and the record says what happened. *)
+      contourStop = False; undAborted = False;
+      result = CheckAbort[
+        Internal`HandlerBlock[{"Message", Function[undMs, If[stContourStopQ[undMs], contourStop = True]]},
+         stUndampedHandOver[pidU, stateFull, {pref, gd["Integrand"]/(Times @@ gd["Vars"]), gd["Vars"], gd["Coeffs"]}, flat, ctx["FindRoots"], ctx["StopAt"]]],
+        If[contourStop, $stContourStop = False; stUndampedRestoreOuter[False, ctx["FindRoots"]]; $Failed,
+         stUndampedSetRecord[Append[rec, "Status" -> "aborted"]]; undAborted = True; $Aborted]];
+      If[undAborted, Abort[]];   (* INV-ABORT-AFTER-CHECK *)
+      Which[
+       result === $Aborted,
+       (* an abort ends the call: no other candidate and no damped route *)
+       Quiet[STClearDirectories[pidU]]; Quiet[DeleteFile[FileNameJoin[{"checkpoints", pidU <> ".m"}]]];
+       stUndampedSetRecord[Join[rec, <|"Status" -> "aborted"|>]];
+       done = True,
+       FreeQ[result, _STwrapError | $Failed | $TimedOut],
+       rec = Join[KeyDrop[rec, "IntegrationFailed"], stUndampedDropped[pidU, Length[bd["Terms"]]],
+         <|"Status" -> If[AssociationQ[result] && KeyExistsQ[result, "CheckpointID"], "stopped", "done"]|>];
+       stUndampedSetRecord[rec];
+       done = True,
+       True,
+       (* the directories of a failed attempt must not be summed into a later result, and
+          its checkpoint must not be resumed *)
+       Quiet[STClearDirectories[pidU]]; Quiet[DeleteFile[FileNameJoin[{"checkpoints", pidU <> ".m"}]]];
+       stUndampedRestoreOuter[True, ctx["FindRoots"]];
+       AppendTo[failures, <|"Gauge" -> chosen["Gauge"], "Order" -> chosen["Order"], "Tier" -> chosen["Tier"],
+          "Reason" -> If[contourStop, "a period with a letter on the integration path that the engine cannot convert (ZeroInfPeriodAsMpl::contour)", "a term without a result"]|>];
+       AppendTo[excluded, {chosen["Gauge"], chosen["Order"]}];
+       (* the record is that of a damped run until another candidate succeeds *)
+       rec = Join[KeyDrop[rec, Join[Keys[state], {"Terms", "TermCertificates", "Dropped", "QuadraticLetters"}]],
+         <|"Route" -> "Damped", "IntegrationFailed" -> True, "FailedCandidates" -> failures|>];
+       (* on the class-G fast path the damped route follows the first failed integration,
+          and a later call of the session does not try again *)
+       If[fastG, AssociateTo[$stUndampedClassGNoOrder, fastKey -> "the integration on the fast path failed"]];
+       If[attempt >= 3 || userOrder =!= None || fastG,
+        Throw[pass["the integration of " <> If[Length[failures] > 1, ToString[Length[failures]] <> " certified candidates", "the certified candidate"] <> " failed" <>
+           If[AnyTrue[failures, StringContainsQ[Lookup[#, "Reason", ""], "contour"] &], ": a period with a letter on the integration path that the engine cannot convert", ""]],
+         "stUndampedOut"]]]]];
+    result,
+    "stUndampedOut"], "stUndampedStop"]]];
+
+
+(* ::Subsection:: *)
+(*Undamped subtraction: numeric assembly (v2)*)
+
+
+(* STAssembleNumeric[id, point]
+   The assembly of a finished integration in numbers, for results whose symbolic assembly is
+   too large (v2 plan, "Integration settings on the undamped route").  It mirrors
+   STReadResults followed by the series in eps: the result of every term on disk, with the
+   rewrites of STReadResults (Mpl to Hlog, mzv to zeta), is evaluated with ginsh at the
+   point, multiplied by the prefactor of its block and its power of eps, summed, multiplied
+   by the prefactor of the checkpoint, and expanded to the output order of the checkpoint.
+   The algebraic letters Wm[i], Wp[i] of a result are replaced by the roots in the letter
+   tables of the partial results.  With a pool of parallel kernels the functions are
+   evaluated on them.
+   A result is multilinear in the contour symbols delta[x] (the engine folds delta^2 to 1),
+   so a term with such symbols is evaluated at every sign assignment of its own symbols, and
+   the sum is formed for every sign assignment of all of them (up to 10 symbols; beyond
+   that for all plus, all minus and every single flip).  If two of these sums differ by more
+   than "Tolerance" times the largest coefficient, the contour prescription has not
+   cancelled and the function fails.  Otherwise it returns their mean. *)
+STAssembleNumeric::usage = "STAssembleNumeric[id, point] assembles the result of a finished integration numerically at a kinematic point. id is the checkpoint ID of a run, for example the \"CheckpointID\" that STIntegrate returns under \"StopAt\" -> \"AfterIntegration\", and point is a list of rules that gives a number to every kinematic symbol. The function evaluates the result of every term on disk with ginsh, sums them with their prefactors and powers of eps, and returns the series in eps with numerical coefficients, for results whose symbolic assembly is too large. Every contour symbol delta[x] is taken at both signs, and the function fails with a message when the sum depends on a sign beyond the option \"Tolerance\" (default 10^-10, relative to the largest coefficient of all powers of eps; with more than 10 symbols a sample of the sign assignments is taken). Algebraic letters Wm[i], Wp[i] in the results are replaced by their roots. \"Parallel\" -> Automatic | True | False evaluates the functions on the parallel kernels (Automatic: when a pool of two or more exists). \"Details\" -> True returns an Association with the series (\"Value\"), the contour symbols and their spread in all and per power of eps, and the number of terms.";
+STAssembleNumeric::nocheckpoint = "There is no checkpoint `1` under checkpoints/ in the working directory.";
+STAssembleNumeric::unfinished = "`1` of the `2` terms under the problem ID `3` have no result on disk.";
+STAssembleNumeric::symbols = "No numerical value at the point for `1`. Symbols left: `2`.";
+STAssembleNumeric::singularterm = "No finite numerical value at the point `2` for the results of `1` terms: a letter of a result vanishes there (a kinematic boundary, or a singularity of single terms that cancels in their sum), or ginsh failed. Take another point.";
+STAssembleNumeric::contour = "The sum depends on the signs of the contour symbols `1`: two sign assignments differ by `2` of the largest coefficient, above the tolerance `3`.";
+
+Options[STAssembleNumeric] = {"Tolerance" -> 10^-10, "Details" -> False, "Parallel" -> Automatic};
+STAssembleNumeric[id_String, point : {(_Rule | _RuleDelayed) ...}, OptionsPattern[]] := Module[
+   {ck = STLoadCheckpoint[id], dirs, unfinished, nOut, pref, faces, ds, tabs, todo, vals, bad, pos = 0, glob, sers, kmin, cfs, scale, spread, perOrder,
+    tol = OptionValue["Tolerance"], value, t0 = AbsoluteTime[], roots, par, nFun = 0},
+   If[! AssociationQ[ck], Message[STAssembleNumeric::nocheckpoint, id]; Return[$Failed]];
+   (* the regulator is the expansion variable, not a symbol of the point *)
+   If[MemberQ[First /@ point, eps], Message[STAssembleNumeric::epspoint]; Return[$Failed]];
+   (* the directories that STReadResults sums for this ID *)
+   dirs = If[StringEndsQ[id, "_u"], stUndampedFaceDirs[id],
+     Select[stReadResultsDirs[id, "/*"], ! StringStartsQ[StringReplace[#, "\\" -> "/"], "integrands/" <> id <> "_u_"] &]];
+   unfinished = Select[dirs, ! (FileExistsQ[FileNameJoin[{#, "result.m"}]] && FileExistsQ[FileNameJoin[{#, "successQ.m"}]] &&
+        TrueQ[Get[FileNameJoin[{#, "successQ.m"}]]]) &];
+   If[dirs === {} || unfinished =!= {}, Message[STAssembleNumeric::unfinished, Length[unfinished], Length[dirs], id]; Return[$Failed]];
+   nOut = Lookup[ck, "OutputOrder", 0]; If[ListQ[nOut], nOut = Max[nOut]];
+   pref = ck["Pref"] /. point;
+   (* the algebraic letters: Wm[i] and Wp[i] in the result of a term are the two roots in the
+      letter tables that the kernel integrator wrote beside the partial results of that
+      term.  Each term gets the roots of its own tables: results written by a resume before
+      the launcher kept the indices apart across calls (stLetterJobOffset) can hold one
+      index with different roots in two terms. *)
+   roots = Function[undFd, Flatten[Function[undFl, With[{rc = Quiet[Check[Get[undFl], $Failed]]},
+          If[AssociationQ[rc] && AssociationQ[Lookup[rc, "letterTable", None]],
+           KeyValueMap[Function[{undIx, undEn}, {Wm[undIx] -> undEn["WmValue"], Wp[undIx] -> undEn["WpValue"]}], rc["letterTable"]], {}]]] /@
+        FileNames["result_ct_*.m", FileNameJoin[{undFd, "partial_results"}]]]] /@ dirs;
+   (* a term whose own tables give one index two roots cannot be evaluated *)
+   If[AnyTrue[roots, Function[undRl, Length[DeleteDuplicates[undRl]] =!= Length[DeleteDuplicates[undRl[[All, 1]]]]]],
+    Message[STIntegrate::lettercollision, "of one term", id]; Return[$Failed]];
+   (* per term: the power of eps, the prefactor of its block at the point, its result at the point *)
+   faces = Quiet[MapThread[Function[{undFd, undRt}, {Exponent[Get[FileNameJoin[{undFd, "epsorder.m"}]], eps], Get[FileNameJoin[{undFd, "prefactor.m"}]] /. point,
+         (((Total[Get[FileNameJoin[{undFd, "result.m"}]]] //. Mpl -> MplAsHlog) /. mzv -> zeta) /. DeleteDuplicates[undRt]) /. point}], {dirs, roots}], {Power::infy, Infinity::indet}];
+   (* a result that is infinite at the point: a letter vanishes there *)
+   With[{undInf = Count[faces[[All, 3]], undF_ /; ! FreeQ[undF, ComplexInfinity | Indeterminate | _DirectedInfinity]]},
+    If[undInf > 0, Message[STAssembleNumeric::singularterm, undInf, point]; Return[$Failed]]];
+   ds = Union[Cases[faces[[All, 3]], HyperIntica`delta[_], {0, Infinity}]];
+   (* per term: its contour symbols, their sign assignments, and the result at each *)
+   tabs = Function[undF, With[{dd = Union[Cases[undF[[3]], HyperIntica`delta[_], {0, Infinity}]]},
+        {dd, Tuples[{1, -1}, Length[dd]], Function[undSg, undF[[3]] /. Thread[dd -> undSg]] /@ Tuples[{1, -1}, Length[dd]]}]] /@ faces;
+   todo = Join @@ tabs[[All, 3]];
+   (* a symbol of a result without a value at the point: ginsh would fail on its whole batch
+      without naming it *)
+   bad = Union[Cases[todo, undSy_Symbol /; ! NumericQ[undSy] && Context[undSy] =!= "System`" &&
+        ! MemberQ[{"Hlog", "zeta", "Log", "eps"}, SymbolName[undSy]], {0, Infinity}, Heads -> True]];
+   If[bad =!= {}, Message[STAssembleNumeric::symbols, "the results of the terms", Short[bad, 3]]; Return[$Failed]];
+   (* ginsh.  On this kernel: one process per 100 expressions.  On the parallel kernels
+      (option "Parallel"; Automatic = when a pool of two or more kernels exists): the distinct
+      functions of all results (Hlog, Log, zeta) are evaluated in chunks, each chunk in a
+      directory of its own because STToGinsh writes a file with a fixed name, and their
+      values are substituted into the results. *)
+   par = OptionValue["Parallel"]; If[par === Automatic, par = Length[Kernels[]] > 1];
+   par = TrueQ[par] && Length[Kernels[]] > 0;
+   vals = If[par,
+     Module[{undAtoms = Union[Cases[todo, _Hlog | _Log | _zeta, {0, Infinity}]], undChunks, undGot},
+      nFun = Length[undAtoms];
+      undChunks = Partition[undAtoms, UpTo[Max[1, Min[200, Ceiling[Length[undAtoms]/(4 Length[Kernels[]])]]]]];
+      undGot = ParallelMap[Function[undCh, Module[{undDir = CreateDirectory[], undGv},
+           SetDirectory[undDir]; undGv = Quiet[STToGinsh[undCh]]; ResetDirectory[];
+           Quiet[DeleteDirectory[undDir, DeleteContents -> True]];
+           If[ListQ[undGv] && Length[undGv] === Length[undCh], undGv, ConstantArray[$Failed, Length[undCh]]]]],
+        undChunks, Method -> "FinestGrained"];
+      (* every function must have a number: a chunk that failed gives $Failed for all its
+         functions, and substituted into a result these could cancel against each other
+         and leave a number (adversarial review of stage 4, finding F7) *)
+      If[ListQ[undGot] && Length[Flatten[undGot, 1]] === Length[undAtoms] && AllTrue[Flatten[undGot, 1], NumericQ],
+       todo /. Dispatch[Thread[undAtoms -> Flatten[undGot, 1]]],
+       ConstantArray[$Failed, Length[todo]]]],
+     Join @@ (Function[undCh, With[{gv = Quiet[STToGinsh[undCh]]},
+          If[ListQ[gv] && Length[gv] === Length[undCh], gv, ConstantArray[$Failed, Length[undCh]]]]] /@ Partition[todo, UpTo[100]])];
+   vals = Block[{$MaxExtraPrecision = 1000}, Quiet[N[vals, 30], {N::meprec}]];
+   bad = Select[vals, ! NumericQ[#] &];
+   If[bad =!= {},
+    With[{undLeft = Union[Cases[bad, undSy_Symbol /; ! NumericQ[undSy] && Context[undSy] =!= "System`", {0, Infinity}, Heads -> True]]},
+     If[undLeft === {},
+      Message[STAssembleNumeric::singularterm, Length[bad], point],
+      Message[STAssembleNumeric::symbols, "the results of " <> ToString[Length[bad]] <> " terms", Short[undLeft, 3]]]];
+    Return[$Failed]];
+   tabs = Function[undT, With[{len = Length[undT[[2]]]}, pos += len; {undT[[1]], AssociationThread[undT[[2]] -> vals[[pos - len + 1 ;; pos]]]}]] /@ tabs;
+   (* the sums for the sign assignments of all contour symbols *)
+   glob = Which[
+     ds === {}, {{}},
+     Length[ds] <= 10, Tuples[{1, -1}, Length[ds]],
+     (* beyond 10 symbols: all plus, all minus, every single flip, and 64 assignments drawn with
+        a fixed seed (the single flips alone do not see every product of symbols) *)
+     True, DeleteDuplicates[Join[{ConstantArray[1, Length[ds]], ConstantArray[-1, Length[ds]]},
+        Function[undPo, ReplacePart[ConstantArray[1, Length[ds]], undPo -> -1]] /@ Range[Length[ds]],
+        BlockRandom[SeedRandom[20261218]; RandomChoice[{1, -1}, {64, Length[ds]}]]]]];
+   sers = Function[undSg, With[{rl = AssociationThread[ds -> undSg]},
+        (* a term without contour symbols has the one key {} *)
+        Series[pref Total[MapThread[#1[[2]] If[#2[[1]] === {}, First[Values[#2[[2]]]], #2[[2]][Lookup[rl, #2[[1]]]]] eps^#1[[1]] &, {faces, tabs}]],
+         {eps, 0, nOut}]]] /@ glob;
+   (* a sum that is exactly zero has no SeriesData; anything else that is not a series (a
+      prefactor that is singular at the point) is a failure *)
+   sers = Which[Head[#] === SeriesData, #, TrueQ[# == 0], SeriesData[eps, 0, {}, nOut + 1, nOut + 1, 1], True, $Failed] & /@ sers;
+   If[! FreeQ[sers, $Failed | ComplexInfinity | Indeterminate | _DirectedInfinity],
+    Message[STAssembleNumeric::singular, point]; Return[$Failed]];
+   kmin = Min[Append[#[[4]] & /@ Select[sers, #[[3]] =!= {} &], nOut]];
+   cfs = Function[undS, N[SeriesCoefficient[undS, #] & /@ Range[kmin, nOut], 30]] /@ sers;
+   (* a symbol of a prefactor without a value at the point *)
+   If[! VectorQ[Flatten[cfs], NumericQ],
+    Message[STAssembleNumeric::symbols, "the prefactors",
+     Short[Union[Cases[cfs, undSy_Symbol /; ! NumericQ[undSy] && Context[undSy] =!= "System`", {0, Infinity}, Heads -> True]], 3]];
+    Return[$Failed]];
+   scale = Max[Abs[Flatten[cfs]]]; If[! TrueQ[scale > 0], scale = 1];
+   spread = If[Length[cfs] <= 1, 0, Max[Abs[Flatten[(# - First[cfs]) & /@ Rest[cfs]]]]/scale];
+   (* per power of eps, relative to that coefficient ("Details"): the test below is against
+      the largest coefficient of all orders, because a coefficient that cancels between the
+      terms carries their rounding and would fail a test against its own size *)
+   perOrder = If[Length[cfs] <= 1, ConstantArray[0, Length[First[cfs]]],
+     MapThread[If[TrueQ[#2 > 0], #1/#2, If[TrueQ[#1 > 0], Infinity, 0]] &,
+      {Max /@ Transpose[Abs[(# - First[cfs]) & /@ Rest[cfs]]], Max /@ Transpose[Abs[cfs]]}]];
+   value = If[TrueQ[spread > tol],
+     Message[STAssembleNumeric::contour, ds, ToString[CForm[N[spread]]], ToString[CForm[N[tol]]]]; $Failed,
+     SeriesData[eps, 0, Total[cfs]/Length[cfs], kmin, nOut + 1, 1]];
+   If[TrueQ[OptionValue["Details"]],
+    <|"Value" -> value, "ContourSymbols" -> ds, "ContourSpread" -> N[spread], "ContourSpreadPerOrder" -> Thread[Range[kmin, nOut] -> N[perOrder]],
+     "SignAssignments" -> Length[glob], "Terms" -> Length[dirs], "Evaluations" -> Length[todo], "AlgebraicLetters" -> Length[DeleteDuplicates[Flatten[roots]]]/2, "Parallel" -> par, "Functions" -> nFun,
+     "Point" -> point, "Seconds" -> AbsoluteTime[] - t0|>,
+    value]];
 
 
 (* ::Section:: *)
@@ -37927,6 +42129,21 @@ Do[With[{fn = symb},
    coercion above turns it into the string form on the public entry points. *)
 
 
+(* INV-SESSION-NAMES.  The package uses the exported names below for its own masses, momenta and
+   dimensions.  After m = 1, or in Table[STIntegrate[...], {m, 1, 3}], a rule such as m :> mm
+   became 1 :> mm and changed every 1 of the integrand (side findings 9 and 50).  A call of a
+   function of this list with a session value of such a name therefore runs with the names
+   cleared; the arguments already have the values that the user meant.  Without a session value
+   the rule does not apply.  It comes first, before the other definitions of the function. *)
+SetAttributes[stHasValueQ, HoldAll];
+stHasValueQ[n_] := OwnValues[n] =!= {} || (DownValues[n] =!= {} && Unevaluated[n] =!= Unevaluated[d]);
+stSessionValuesQ[] := AnyTrue[{Hold[m], Hold[M], Hold[s], Hold[t], Hold[p], Hold[l], Hold[q], Hold[d], Hold[dimension], Hold[numerator],
+    Hold[TopSectorOnly], Hold[RunSOFIA], Hold[SOLVERBOUND], Hold[Normalization], Hold[Gauge]}, Function[h, stHasValueQ @@ h]];
+Scan[Function[f, DownValues[f] = Prepend[DownValues[f],
+    HoldPattern[f[args___]] /; stSessionValuesQ[] :>
+      Block[{m, M, s, t, p, l, q, d, dimension, numerator, TopSectorOnly, RunSOFIA, SOLVERBOUND, Normalization, Gauge}, f[args]]]],
+  {STIntegrate, STNIntegrate, STVerify, STGenerateIntegrand, STSymanzik, STToPySecDec, STFindSingularities, STComputeAndVerify}];
+
 (* Namespace guard (generated; B1-core): the demand-union refactor leaves ~306
    undemanded ST*/st* internals defined inside SubTropica`Private` (the B1
    ledger below, generated from b1_privatized_st.txt).  That is the new normal
@@ -37957,26 +42174,26 @@ With[{stnsLedger = {
   "stCountScales", "stDedupProportional", "stDefaultSymbolicBackend", "stDeleteResultFromEntry", "stDependencyPrintTerminal", "stDependencyRows", "stderr$", "stDetectScale", "stDimDirTag",
   "stdout$", "STdrawSubGraphs", "stEchoAlgebraicLettersSummary", "stEElocal", "stEElocal$", "stEnsureAMFlowLoaded", "stEnsureFeyntropBinary",
   "stEnsureFIESTALoaded", "stEnsureLandauBackend", "stEnsureServer", "stEntryHasResultQ", "stepNVs", "stepNVs$", "stepRHS", "stepRHS$", "step$",
-  "stEuclideanSamplingFallback", "STEvalRay", "stEvalSymbolicAtPoint", "stEvaluateEulerIntegralCore", "STEvaluateEulerMaple", "STEvaluateExpansionMaple", "STEvaluateFeynmanMaple", "stEvaluateGraphCore",
+  "stEuclideanSamplingFallback", "stEulerChannels", "stEulerEuclideanPoint", "stEulerKinematicBases", "stEulerPrimeRatioPoint", "stEulerSymbolicSubRules", "stExternalInvariantSymbolQ", "stInternalMassSymbolQ", "stPropagatorLegMassSq", "stPropagatorSignPhase", "stResolveEulerCoefficientPoint", "stResolvePropagatorPoint", "STEvalRay", "stEvalSymbolicAtPoint", "stEvaluateEulerIntegralCore", "STEvaluateEulerMaple", "STEvaluateExpansionMaple", "STEvaluateFeynmanMaple", "stEvaluateGraphCore",
   "stEvaluateGraphFromPropagatorsCore", "STEvaluateSubtractionNPMaple", "stExpandProductLetters", "stExpandSubsForBackends", "STextractCoefficient", "stExtractLogFactors", "STFaceHasResultQ", "STFaceMatchesFilterQ",
   "stFactorPredictorPair", "stFactorPredictorSing", "STfastEpsSeries", "STFastIntegration2", "stFeval", "stFeval$", "stFeyntropEdgeMassSq", "stFeyntropSPMatrix", "STFilterFaceDirectories",
   "stFTCanonAndUnit", "stFTCleanScope", "stFTEntryToFactorList", "stFTExtendPair", "stFTFoldObject", "stFTInternMma", "stFTMissPair", "stFTMissSing",
   "stFTRecordHit", "stFTRecordMiss", "stFTResolveTable",
   "STfindFirstNPContinuation", "STfindLinearlyReducibleOrdersBruteForce", "STfindLinearlyReducibleOrdersHighestEpsOrder", "STfindLinearlyReducibleOrdersHighestEpsOrder2", "STFindSingularities", "STFindSlowestJob", "STfixGraph", "stFlattenIndexedSymbols",
-  "STforgetCoeffs", "stFormatHeldMessage", "STFormatString", "stFormatTime", "stFormatTimeDynamic", "stFraw", "stFraw$",
+  "STforgetCoeffs", "stFormatHeldMessage", "STFormatString", "stFormatTime", "stFormatTimeDynamic", "stFraw", "stFraw$", 
   "STGenerateIntegrandData", "STGenerateIntegrandData$", "STgetExternalVertices", "STGetFaces", "STGetIntegrandDataNumerators",
   "STGetIntegrandNumerators", "STgetIrreducibleFacs", "STgetMomenta", "stGraphToAMFlowProps", "stGraphToFIESTAProps", "STHeuristicDescription", "stHFLoadDir", "stHFLogHead", "STHlogStringReplace1",
   "STHlogStringReplace2", "stHLPEdgesToMapleSet", "stHLPEdgeToMaple", "stHLPExtractDim", "stHLPFindUnknownSymbols", "stHLPPostExprRules", "stHLPVextToMapleList", "STHomogeneousQ",
-  "SThowManyEdge", "stHyperFlintCoefStringToMma", "stHyperFlintCore", "stHyperFlintFreeSymbols", "stHyperFlintRegisterAlgLetters", "stHyperFlintStripContexts", "stHyperFormCore", "stHyperFormFrmString",
+  "SThowManyEdge", "stHyperFlintCoefStringToMma", "stHyperFlintCore", "stHyperFlintFreeSymbols", "stHyperFlintRegisterAlgLetters", "stHyperFlintStripContexts", "stHyperFormCore", "stHyperFormFrmString", 
   "SThyperIntMaple", "stInput", "stInput$", "STIntegrandTropicalData", "STIntegrateSingleSubtraction", "stIntersectProportional", "stIsNoiseMessage", "stIsScalelessGraph",
   "STkeepLeading", "STKernelIntegrator", "stLandauAtomizeKin", "stLandauBCM4ArgQ", "stLandauCanonLetter", "stLandauClearedNums", "stLandauCountInSectorF",
   "stLandauCountSectorsF", "stLandauDegenerateForKinAndVar", "stLandauDividesQ", "stLandauDKTwist", "stLandauElim", "stLandauFindIrredMonos", "stLandauIdeal", "stLandauNoDegeneracyQ",
   "stLandauOddFeed", "stLandauPolyProportionKey", "stLandauPolySet", "stLandauTwist", "stLandauVetLetters", "STLaunchHyperInticaBruteForce", "STLaunchHyperInticaFace", "STLaunchHyperInticaPartialIntegrands", "STLaunchHyperInticaPartialIntegrandsEpsOrder",
-  "STlaunchHyperIntMaple", "STleadingLaurentOrder", "stLetterDegeneraciesAtPoint", "STListDirectoriesNP", "STListDirectoriesNP2", "STlnStringReplace", "stLoadContributor", "stLog",
+  "STlaunchHyperIntMaple", "STleadingLaurentOrder", "stLetterDegeneraciesAtPoint", "STListDirectoriesNP", "STListDirectoriesNP2", "STlnStringReplace", "stLoadContributor", "stLog", "stLostSuperscriptHint",
   "stMakeNonDegenerateVerificationPoint", "stMakeResultTeXPreview", "STmatrixData", "STMaxTimePerOrder", "stMergeResultRecord", "stMintResultDataId", "STMoRExpand", "stMzvTokenToZeta", "stNickelBareFirstLess", "stNIntegrateAMFlow",
   "stNIntegrateEuler", "stNIntegrateFeyntrop", "stNIntegrateFIESTA", "stnOpts", "stnOpts$", "stNormalizeSubLHS", "STnrmlzTriangulate", "stopAt$",
   "storedDim", "storedDim$", "storedVersion", "stOverrideAMFlowPaths", "stParseDimension", "stParseDistevalMathematica", "STParseFaceDirectory", "stParseFIESTAResult",
-  "stParseFlatSubName", "stPath", "stPath$", "STpolyToMath", "STpowerExpand", "STprepareIntegrandsMaple", "STpreparePolysAndPairs", "STpreparePolysAndPairsMaple",
+  "stParseFlatSubName", "stPath", "stPath$", "STpolyToMath", "stPositiveMonomialQ", "stPositiveOnDomainQ", "STpowerExpand", "stPowerExpandInVars", "STprepareIntegrandsMaple", "STpreparePolysAndPairs", "STpreparePolysAndPairsMaple",
   "STProduceAllUs", "STProduceUs", "stPySecDecFactorIntegrand", "stPySecDecFromGraph",
   (* homogenization route for STNIntegrate inhomogeneous [0,Inf) integrands (2026-06-24) *)
   "stHomogenizePoly", "stHomogenizeForPySecDec", "stBuildPySecDecSumScript",
@@ -38010,16 +42227,48 @@ With[{stnsLedger = {
   (* issue #52 round 3: budget-trip ledger/advice/provenance + TimeBudget *)
   "stHFBudgetAdvice", "stHFBudgetTripSummarize", "stBudgetTrippedAnywhere",
   "stHFBudgetTripGather", "stOrderProvenance", "stValidateTimeBudget",
-  "stWarnGlobalStructuralSymbols", "stWithSuppressedOutput", "STwrapTranslator", "stWriteSplitEntry", "STXStringReplace", "style$", "STzetaStringReplace", "STZetaStringReplace",
+  "stWarnEuclideanComplex", "stWarnGlobalStructuralSymbols", "stWithSuppressedOutput", "STwrapTranslator", "stWriteSplitEntry", "STXStringReplace", "style$", "STzetaStringReplace", "STZetaStringReplace",
   "stCarryTau", "stCarryPerfectSquareRoot", "stCarrySubstitute", "stCarryChamberOKQ", "stCarryChamberPoint", "stCarryEndpointMap", "stCarryConicPredicate", "stCarryConicRadicand", "stCarryTriggerCheck",
   "stCarryTransformIntegrand", "stCarryExecuteTerm", "stCarryTermSplit", "stCarryApplyExecution",
   (* INV-HF-SYMBOL-NAMES (2026-09-27): alias registry for names the HF tokenizer cannot carry *)
   "stHFAdmissibleNameQ", "stHFRoundTripsQ", "stHFNextAliasName", "stHyperFlintAliasRules",
-  (* Private helpers in the FeynALL runtime patch. *)
-  "stHyperFlintCallPersistent", "stHyperFlintStopPersistent",
-  "stResolvePolymakeCommand", "stTryProjectiveGaugeReuse", "stValidTropicalDataQ",
   "stHyperFlintUnalias", "stHFUnaliasName",
-  "stIsolateHFLRQ", "stDefaultLRBackend"}},
+  (* v2, compatibility-graph reduction (2026-12-15) *)
+  "stCGAllPairsPath", "stCGAllPairsStepID", "stCGBestOrders", "stCGCached", "stCGCanonSign",
+  "stCGCart", "stCGCheckOrder", "stCGClearCaches", "stCGCode", "stCGCoef", "stCGCoefFac",
+  "stCGCoefVal", "stCGDecode", "stCGDivisorIDs", "stCGEvalAt", "stCGExactDivQ", "stCGFactorIDs",
+  "stCGGraph", "stCGInitialGraph", "stCGIntDivQ", "stCGLinearQ", "stCGMaxDeg", "stCGMaxTerms",
+  "stCGMonomialQ", "stCGNormalize", "stCGOrderCount", "stCGOrders", "stCGPath", "stCGPathDriver",
+  "stCGPolyID", "stCGPolyVal", "stCGPtVal", "stCGReset", "stCGResExpr", "stCGResFac", "stCGSearch",
+  "stCGSkipQ", "stCGStats", "stCGStep", "stCGStepID", "stCGStepLinearQ", "stCGSubsetTable",
+  "stCGTablePolys", "stCGTermCount", "stCGWithin",
+  (* v2, undamped subtraction (2026-12-15) *)
+  "stUndampedCandidate", "stUndampedCertify", "stUndampedChoose", "stUndampedHF", "stUndampedLetters",
+  "stUndampedOrders", "stUndampedScore", "stUndampedSteered", "stSetGraphIntegrationResult", "stLetterClash", "stLetterJobOffset", "stUndampedSimplify", "stMergeFaceLetterTables", "stUndampedBinaryGate", "stUndampedDropped", "stUndampedFaceDirs", "stUndampedGraphGauges", "stUndampedHandOver", "stUndampedLauncherCheck", "stUndampedManifest", "stUndampedPositive", "stUndampedRestoreOuter", "stUndampedResume", "stUndampedRoute", "stUndampedSeal", "stUndampedSetRecord", "stUndampedTierOrders", "stUndampedWithin", "stDampedReadyUs", "stSubtractionClass", "stSubtractionClasses", "stSubtractionPre", "stSubtractionTest", "stUndampedAll", "stUndampedBuild", "stUndampedCones", "stUndampedFactors", "stUndampedPrimitive", "stUndampedReject",
+  "stUndampedSlice", "stUndampedSymbols", "stUndampedTriangulate", "stUndampedTrop",
+  (* STCGTable private helpers (2026-09-30) *)
+  "stCGNormalizePoly", "stCGPrepareGroup", "stCGInputQ",
+  (* stage 9, step 0: the callers of the reduction fail closed (2026-12-28) *)
+  "stUndampedScoreQ", "stUndampedCertifiedQ", "stUndampedOrderQ", "stUndampedCappedQ", "stCGHFMemory",
+  (* stage 9: the reduction in HyperFLINT (2026-12-29) *)
+  "stCGHFCountsReset", "stCGHFSessionCounts", "stCGHFActiveQ", "stCGHFNote", "stCGHFSkip", "stCGHFHash", "stCGHFRun", "stCGHFOverranQ", "stCGHFDown", "stCGHFCountsAdd", "stCGHFCountsSince", "stCGHFRecord",
+  "stCGHFInputs", "stCGHFBatch", "stCGHFUsable", "stCGHFWhy", "stCGHFRequest", "stCGHFCap", "stCGHFPathValue", "stCGHFScores",
+  "stCGHFTables", "stCGHFSearch", "stUndampedTableVerdict", "stUndampedCertifyWith", "stUndampedCertifyTerms",
+  "stUndampedSearchWL", "stUndampedSearchHF", "stUndampedTableWL", "stUndampedTableHF", "stUndampedTierCG",
+  (* repairs of the side findings (2026-12-28) *)
+  "stUndampedMissingTerms", "stPVFetchAllowedQ", "stStopAtValidQ", "stReadResultsDirs",
+  "stCollectSimplified",
+  (* a saved path to an engine of another version (2026-12-29) *)
+  "stHyperFlintProgramVersion", "stReplaceSavedEngine",
+  (* an installation with the program and without the library (2026-12-29) *)
+  "stHFProgramAllowedQ", "stHFProgramOfThisVersionQ",
+  (* a session value of an exported name (side finding 9, 2026-12-29) *)
+  "stWithoutSessionValues", "stHasValueQ", "stSessionValuesQ",
+  (* side findings 23, 32, 33 and 36 (2026-12-29) *)
+  "stNegativeInDomainQ", "stWarnPhysicalNumbers", "stPythonPowers", "stEvalScriptName", "stContourStopQ", "$stContourStop", "stFreshProblemID", "stPySecDecPropagatorFactor", "stFailOnContour", "stContourMessageQ", "stRememberLetters", "stGenericInvariantsQ", "stShiftToGenericPoint",
+  "stLetterConditions", "stIdenticalLetterConditions",
+  (* FeynALL portability, validation, and Apple Silicon 1.2.16 isolation helpers *)
+  "stHyperFlintBinaryQ", "stFunctionalPolymakeQ", "stValidTropicalDataQ", "stIsolateHFLRQ", "stDefaultLRBackend"}},
  With[{leaked = Select[
       Names["SubTropica`Private`ST*"] ~Join~ Names["SubTropica`Private`st*"],
       (!MemberQ[stnsLedger, Last[StringSplit[#, "`"]]]

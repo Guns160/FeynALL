@@ -8,7 +8,7 @@ $CharacterEncoding = "UTF-8";
 Needs["SubTropica`"];
 eps = SubTropica`eps;
 
-Module[{tStart, tInt, tPost, sq, prop, kin, a, raw, mi, miNorm, C11, B11, outAssoc, outFile},
+Module[{tStart, tInt, tPost, sq, prop, kin, a, raw, hasBuiltinPropSign, extMult, mi, miNorm, C11, B11, outAssoc, outFile},
   tStart = AbsoluteTime[];
 
   a = {1, 0, 1, 1, 0, 0, 0};
@@ -40,10 +40,13 @@ Module[{tStart, tInt, tPost, sq, prop, kin, a, raw, mi, miNorm, C11, B11, outAss
     ]
   ];
 
-  (* Universal Form-2 sign theorem: I_Mink^MSbar(a) = (-1)^Total[a] * raw *)
+  (* Universal Form-2 sign: v1.2.x omits (-1)^Total[a], while v2.0.0+ applies
+     stPropagatorSignPhase[Total[combinedExponents]] directly in STSymanzik. *)
+  hasBuiltinPropSign = (Names["SubTropica`Private`stPropagatorSignPhase"] =!= {});
+  extMult = If[hasBuiltinPropSign, 1, (-1)^Total[a]];
   {tPost, {mi, miNorm, B11}} = AbsoluteTiming[
     Module[{m, mn, c11, b11},
-      m = (-1)^Total[a] * raw /. {
+      m = extMult * raw /. {
         SubTropica`mzv[2] -> Pi^2/6, Global`mzv[2] -> Pi^2/6,
         SubTropica`mzv -> Zeta, Global`mzv -> Zeta
       };
@@ -62,6 +65,8 @@ Module[{tStart, tInt, tPost, sq, prop, kin, a, raw, mi, miNorm, C11, B11, outAss
     "benchmark_id" -> "01_shape_qcd_n11",
     "engine" -> If[TrueQ[SubTropica`$HyperFLINTAvailable], "HyperFLINT", "HyperIntica"],
     "sign_factor_applied" -> (-1)^Total[a],
+    "external_sign_multiplier" -> extMult,
+    "subtropica_builtin_propagator_sign" -> hasBuiltinPropSign,
     "M_normalized_wl" -> ToString[Normal[miNorm], InputForm],
     "B11_normalized_wl" -> ToString[Normal[B11], InputForm],
     "timing_sec" -> N[AbsoluteTime[] - tStart],

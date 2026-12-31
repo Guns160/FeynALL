@@ -67,6 +67,16 @@ def which_augmented(executable: str) -> str | None:
     return shutil.which(executable, path=augmented_search_path())
 
 
+# Fixed system locations checked before PATH fallback when WOLFRAMSCRIPT_PATH/FEYNALL_WOLFRAMSCRIPT are unset.
+FIXED_WOLFRAMSCRIPT_LOCATIONS: tuple[str, ...] = (
+    "/usr/local/bin/wolframscript",
+    "/opt/homebrew/bin/wolframscript",
+    "/Applications/Wolfram.app/Contents/MacOS/wolframscript",
+    "/Applications/Mathematica.app/Contents/MacOS/wolframscript",
+    "/usr/bin/wolframscript",
+)
+
+
 def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[str, str]]:
     """Return ordered list of candidate Wolfram CLI launchers, avoiding Windows GUI kernels."""
     sys_name = (sys_override or platform.system()).lower()
@@ -83,8 +93,12 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
             candidates.append({"path": path_str, "kind": kind, "source": source})
 
     env_ws = os.environ.get("FEYNALL_WOLFRAMSCRIPT", "").strip()
+    env_ws_path = os.environ.get("WOLFRAMSCRIPT_PATH", "").strip()
     if env_ws:
         _add(env_ws, "wolframscript", "env:FEYNALL_WOLFRAMSCRIPT")
+    if env_ws_path:
+        _add(env_ws_path, "wolframscript", "env:WOLFRAMSCRIPT_PATH")
+    has_explicit_env = bool(env_ws or env_ws_path)
 
     if sys_name == "windows":
         prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Wolfram Research"
@@ -108,6 +122,11 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
             if found:
                 _add(found, name.replace(".exe", ""), "PATH")
     elif sys_name == "darwin":
+        if not has_explicit_env:
+            for fixed in FIXED_WOLFRAMSCRIPT_LOCATIONS:
+                fp = Path(fixed)
+                if fp.is_file() and os.access(fp, os.X_OK):
+                    _add(fixed, "wolframscript", "fixed_system")
         for app in ("/Applications/Wolfram.app", "/Applications/Mathematica.app", str(Path.home() / "Applications/Wolfram.app")):
             app_p = Path(app)
             for rel, kind in (
@@ -123,6 +142,11 @@ def discover_wolfram_candidates(sys_override: str | None = None) -> list[dict[st
             if found:
                 _add(found, name, "PATH")
     else:
+        if not has_explicit_env:
+            for fixed in FIXED_WOLFRAMSCRIPT_LOCATIONS:
+                fp = Path(fixed)
+                if fp.is_file() and os.access(fp, os.X_OK):
+                    _add(fixed, "wolframscript", "fixed_system")
         for base in ("/usr/local/Wolfram/Wolfram", "/usr/local/Wolfram/Mathematica", "/usr/local/Wolfram/WolframEngine"):
             bp = Path(base)
             if bp.exists():

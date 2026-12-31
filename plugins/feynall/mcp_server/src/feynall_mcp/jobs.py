@@ -73,10 +73,17 @@ def _connect_db(workspace_dir: Path) -> sqlite3.Connection:
             output_files_json TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
-            error_summary TEXT
+            error_summary TEXT,
+            failure_reason TEXT,
+            memory_mb REAL
         )
         """
     )
+    existing_cols = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+    if "failure_reason" not in existing_cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN failure_reason TEXT")
+    if "memory_mb" not in existing_cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN memory_mb REAL")
     conn.commit()
     return conn
 
@@ -190,8 +197,9 @@ def submit_job(
             INSERT INTO jobs (
                 job_id, stage, profile, target_type, state, entry_script,
                 staged_dir, status_file, pid, pgid, remote_id,
-                command_preview, output_files_json, created_at, updated_at, error_summary
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                command_preview, output_files_json, created_at, updated_at,
+                error_summary, failure_reason, memory_mb
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 sub.job_id,
@@ -209,13 +217,15 @@ def submit_job(
                 "[]",
                 now,
                 now,
+                sub.error_summary,
+                sub.failure_reason,
                 None,
             ),
         )
         conn.commit()
     register_job_index(sub.job_id, ws)
 
-    return {
+    result: dict[str, Any] = {
         "job_id": sub.job_id,
         "state": sub.state,
         "profile": prof_name,
@@ -225,6 +235,11 @@ def submit_job(
         "script_path": normalize_posix_path(entry_path),
         "command_preview": sub.command_preview,
     }
+    if sub.failure_reason is not None:
+        result["failure_reason"] = sub.failure_reason
+    if sub.error_summary is not None:
+        result["error_summary"] = sub.error_summary
+    return result
 
 
 def poll_job_status(
@@ -247,6 +262,8 @@ def poll_job_status(
             "resource_usage": {"profile": rec["profile"], "target_type": rec["target_type"]},
             "output_files": rec["output_files"],
             "error_summary": rec["error_summary"],
+            "failure_reason": rec.get("failure_reason"),
+            "memory_mb": rec.get("memory_mb"),
         }
 
     _, prof_cfg = resolve_profile_for_stage(rec["stage"], explicit_profile=rec["profile"], workspace_dir=ws)
@@ -261,8 +278,15 @@ def poll_job_status(
     now = datetime.now(timezone.utc).isoformat()
     with _connect_db(ws) as conn:
         conn.execute(
-            "UPDATE jobs SET state = ?, updated_at = ?, error_summary = ? WHERE job_id = ?",
-            (status_res.state, now, status_res.error_summary, job_id),
+            "UPDATE jobs SET state = ?, updated_at = ?, error_summary = ?, failure_reason = ?, memory_mb = ? WHERE job_id = ?",
+            (
+                status_res.state,
+                now,
+                status_res.error_summary,
+                status_res.failure_reason,
+                status_res.memory_mb,
+                job_id,
+            ),
         )
         conn.commit()
 
@@ -275,6 +299,8 @@ def poll_job_status(
         "resource_usage": status_res.resource_usage,
         "output_files": rec["output_files"],
         "error_summary": status_res.error_summary,
+        "failure_reason": status_res.failure_reason,
+        "memory_mb": status_res.memory_mb,
     }
 
 
@@ -343,7 +369,10 @@ def cancel_job(*, workspace_dir: str | Path, job_id: str) -> dict[str, Any]:
 
     now = datetime.now(timezone.utc).isoformat()
     with _connect_db(ws) as conn:
-        conn.execute("UPDATE jobs SET state = 'CANCELLED', updated_at = ? WHERE job_id = ?", (now, job_id))
+        conn.execute(
+            "UPDATE jobs SET state = 'CANCELLED', failure_reason = 'cancelled', updated_at = ? WHERE job_id = ?",
+            (now, job_id),
+        )
         conn.commit()
     return res
 

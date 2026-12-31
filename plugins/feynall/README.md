@@ -4,7 +4,7 @@ FeynALL is a cross-platform AI agent plugin for Claude Code, Claude Desktop Cowo
 
 ## What It Does
 
-FeynALL coordinates a complete six-stage theoretical high-energy physics workflow across FeynRules, FeynArts, FeynCalc 10.x, integration-by-parts (IBP) reducers (Kira, FIRE6/7, Blade, LiteRed), SubTropica for analytic evaluation, and AMFlow 1.x/2.0 for independent high-precision numerical cross-checks. Every step generates standalone, human-readable Wolfram Language (`.wl`) scripts and structured JSON contracts so physicists can inspect and reproduce every calculation directly in Mathematica.
+FeynALL coordinates a complete six-stage theoretical high-energy physics workflow across FeynRules, FeynArts, FeynCalc 10.x, integration-by-parts (IBP) reducers (Kira, FIRE6/7, Blade, LiteRed), SubTropica 2.0.0 for analytic evaluation (supporting `"Subtraction" -> Automatic | "Damped" | "Undamped"`, `$STLastRoute`, `STAssembleNumeric`, built-in `stPropagatorSignPhase` Form-2 sign fix with automatic `v1.2.x` vs `v2.0.0+` detection, and a 50k-leaf `Simplify` guard), and AMFlow 1.x/2.0 for independent high-precision numerical cross-checks. Every step generates standalone, human-readable Wolfram Language (`.wl`) scripts and structured JSON contracts so physicists can inspect and reproduce every calculation directly in Mathematica.
 
 ## How to Use It
 
@@ -14,9 +14,18 @@ FeynALL coordinates a complete six-stage theoretical high-energy physics workflo
 
 ## Data and Execution Privacy
 
-FeynALL runs its bundled MCP server (`feynall-mcp`) locally over stdio on your computer and executes calculations using your local Mathematica installation, WSL2 environment, or explicitly configured SSH/Slurm compute hosts. FeynALL itself sends no telemetry or physics files to any external service. If you optionally enable Wolfram's official Cloud MCP in your host client, expressions explicitly routed to Wolfram Cloud MCP are sent to Wolfram Research under your direct connection.
+FeynALL runs its bundled MCP server (`feynall-mcp`) locally over stdio on your computer and executes calculations using your local Mathematica installation, WSL2 environment, or explicitly configured SSH/Slurm compute hosts. Local jobs run under a hardened supervisor featuring:
+
+- `VmRSS+VmSwap` (Linux) / `ri_phys_footprint` (macOS) memory-limit enforcement;
+- Disk pre-flight and runtime free-space checks (`min_free_disk_gb`, default `0.5` GB);
+- Wolfram license-seat exhaustion classification (`no_license_seat`);
+- Isolated supervisor execution via `python3 -I` with SHA-256 config verification;
+- Safe `PATH` filtering (stripping workspace, active virtualenv, temp, and relative directories unless `FEYNALL_ALLOW_UNSAFE_LOCATIONS=1`);
+- Pure-Python read-only `CNickelIndex` local library lookup (`accel/cnickel.py`) with strict untrusted-data boundaries (symlink refusal, file/graph size caps, ANSI/control/bidi stripping, and `UNTRUSTED_DATA_NOTICE`).
+
+FeynALL itself sends no telemetry or physics files to any external service. If you optionally enable Wolfram's official Cloud MCP in your host client, expressions explicitly routed to Wolfram Cloud MCP are sent to Wolfram Research under your direct connection.
 
 ## License
 
 - **FeynALL Original Work** (MCP server, skills, templates, agents, rules, packaging, and documentation): Licensed under the standard OSI **MIT License** (`SPDX-License-Identifier: MIT`), compatible with Google Antigravity, OpenAI Codex, and Claude plugins and matching the bundled MIT SubTropica and AMFlow runtimes. See `LICENSE`.
-- **Bundled Upstream Engines**: Source-only Wolfram Language runtimes under `engines/subtropica/` (SubTropica 1.2.16) and `engines/amflow/` (AMFlow 2.0) remain under their original verbatim **MIT** licenses (`engines/subtropica/LICENSE` and `engines/amflow/LICENSE.md`). Native binaries and SubTropica's CC BY-NC-SA 4.0 `library-bundled/` dataset are not distributed.
+- **Bundled Upstream Engines**: Source-only Wolfram Language runtimes under `engines/subtropica/` (**SubTropica 2.0.0**, `patch_version: 4`, 9 MIT source/metadata files: `SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m`, plus `LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`) and `engines/amflow/` (AMFlow 2.0) remain under their original verbatim **MIT** licenses (`engines/subtropica/LICENSE` and `engines/amflow/LICENSE.md`). Native binaries and SubTropica's CC BY-NC-SA 4.0 `library-bundled/` dataset are not distributed.

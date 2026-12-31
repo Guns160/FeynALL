@@ -4,7 +4,7 @@
 
 To provide a portable, out-of-the-box Wolfram Language workflow without distributing platform-specific binaries or non-MIT data, FeynALL draws a strict, CI-verified distribution boundary enforced by [`scripts/export_plugin.py`](scripts/export_plugin.py) (`--verify`) and [`tests/test_manifests.py`](tests/test_manifests.py):
 
-- **Bundled upstream engines (source-only, original verbatim MIT)**: Wolfram Language runtime sources from **SubTropica 1.2.16** and **AMFlow 2.0** under `plugins/feynall/engines/` remain strictly under their original upstream **MIT** licenses, with upstream copyrights and license files (`engines/subtropica/LICENSE`, `engines/amflow/LICENSE.md`) preserved verbatim.
+- **Bundled upstream engines (source-only, original verbatim MIT)**: Wolfram Language runtime sources from **SubTropica 2.0.0** and **AMFlow 2.0** under `plugins/feynall/engines/` remain strictly under their original upstream **MIT** licenses, with upstream copyrights and license files (`engines/subtropica/LICENSE`, `engines/amflow/LICENSE.md`) preserved verbatim.
 - **Strictly excluded (user-installed only)**: Compiled C++/WSTP/LibraryLink binaries (`desolver`, `link`, `HyperFLINT`, `.so`/`.dylib`/`.dll`/`.exe`), external IBP reducers and CAS tools (`Blade`, `FiniteFlow`, `LiteRed`, `Kira`, `FIRE`, `Fermat`, `Ratracer`), the **CC BY-NC-SA 4.0 (No Machine Learning)** SubTropica integral library (`library-bundled/`, `ui/library.json`), and external HEP/math runtimes (`Wolfram Mathematica`/`Wolfram Engine`, `FeynCalc`, `FeynHelpers`, `FeynArts`, `FeynRules`, `polymake`, `MPSolve`, `FLINT`, `GiNaC`).
 
 ---
@@ -15,8 +15,9 @@ To provide a portable, out-of-the-box Wolfram Language workflow without distribu
 
 - **Bundled path**: `plugins/feynall/engines/subtropica/`
 - **Upstream repository**: <https://github.com/SubTropica/SubTropica>
-- **Upstream version / FeynALL patch**: `1.2.16` (`patch_version: 3`, tracked in `plugins/feynall/engines/subtropica/PATCH_VERSION.json`)
-- **Included source files**: `Kernel/init.m`, `SubTropica.wl`, `HyperIntica.wl`, `PolynomialQuotientFF.wl`, `mzv.wl` (plus `LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`)
+- **Upstream version / FeynALL patch**: `2.0.0` (`patch_version: 4`, tracked in `plugins/feynall/engines/subtropica/PATCH_VERSION.json`; papers `arXiv:2604.20954` and `arXiv:2612.17265`)
+- **Included source files (9 files total, MIT source/metadata)**: 5 Wolfram Language runtime files (`SubTropica.wl`, `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m`) plus 4 metadata/license files (`LICENSE`, `LICENSE-DATA`, `README.md`, `PATCH_VERSION.json`).
+- **Key v2.0.0 runtime updates**: Supports `"Subtraction" -> Automatic | "Damped" | "Undamped"`, `$STLastRoute`, `STAssembleNumeric`, compatibility-graph routing, and upstream's built-in `stPropagatorSignPhase` Form-2 propagator sign fix in `STSymanzik` (FeynALL auto-detects `v1.2.x` vs `v2.0.0+` so no double negation occurs).
 - **Excluded upstream components**:
   - `library-bundled/` and `ui/library.json` (CC BY-NC-SA 4.0 + No Machine Learning restriction; `LICENSE-DATA` is retained solely as an upstream attribution and exclusion notice).
   - `HyperFLINT` native C++ binaries and LibraryLink add-on (see Section 2).
@@ -108,7 +109,7 @@ FeynALL does **not** bundle or redistribute any of the packages, binaries, or da
 | **FLINT** | <https://flintlib.org>, <https://github.com/flintlib/flint> | **LGPL-3.0-or-later** | Not bundled; user-installed C library (used by HyperFLINT, Blade/FiniteFlow, and FIRE 7) |
 | **GiNaC** (`cs/0004015`) | <https://www.ginac.de> | **GPL-2.0-or-later** | Not bundled; optional external C++ library / `ginsh` CLI used for numerical multiple-polylogarithm evaluation and Kira builds |
 | **HyperFLINT** (C++17 backend for SubTropica) | <https://github.com/SubTropica/SubTropica/tree/main/HyperFLINT> | **MIT** (HyperFLINT source); native/static builds link **LGPL** libraries (**FLINT**, **GMP**, **MPFR** — see upstream `HyperFLINT/THIRD-PARTY-LICENSES`), plus optional `libomp` (Apache-2.0 WITH LLVM-exception) and `mimalloc` (MIT) | Not bundled; optional user-built or upstream add-on binary |
-| **SubTropica Integral Library Data** (`library-bundled/`, `ui/library.json`) | <https://github.com/SubTropica/SubTropica> (`LICENSE-DATA`) | **CC BY-NC-SA 4.0 + No Machine Learning restriction** | **Strictly excluded** from FeynALL and all exported bundles; if installed separately by the user, FeynALL's optional SQLite cache only indexes it locally in read-only mode without copying data into FeynALL |
+| **SubTropica Integral Library Data** (`library-bundled/`, `ui/library.json`) | <https://github.com/SubTropica/SubTropica> (`LICENSE-DATA`) | **CC BY-NC-SA 4.0 + No Machine Learning restriction** | **Strictly excluded** from FeynALL and all exported bundles; if installed separately by the user, FeynALL's optional SQLite cache and pure-Python `CNickelIndex` reader (`accel/cnickel.py`) index it locally in read-only mode with untrusted-data boundaries (symlink refusal, 4 MB/64 MB size caps, ANSI/control/bidi stripping, `UNTRUSTED_DATA_NOTICE`) without copying data into FeynALL |
 | **Wolfram Mathematica / Wolfram Engine** | <https://www.wolfram.com> | **Proprietary / Commercial** (Wolfram Research, Inc.) | Not bundled; user-installed runtime |
 
 ### Additional Build-Time Libraries for Optional Native `AMFlow` `desolver` / `link`
