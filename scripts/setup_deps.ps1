@@ -11,6 +11,7 @@
     .\scripts\setup_deps.ps1 -DryRun
     .\scripts\setup_deps.ps1 -Profile full -WithWL
     .\scripts\setup_deps.ps1 -Profile minimal -Yes
+    .\scripts\setup_deps.ps1 -Profile analytic -WithExtras   # + FORM/Fermat/ginsh/LoopTools inside WSL2
 #>
 
 [CmdletBinding()]
@@ -26,7 +27,11 @@ param(
     [switch]$WithPySecDec,
     [switch]$DryRun,
     [switch]$Yes,
-    [switch]$KeepBuild
+    [switch]$KeepBuild,
+    # Optional extras (FORM 5 / Fermat / GiNaC ginsh / LoopTools) are installed inside
+    # WSL2 by setup_deps.sh. Default: on for -Profile full, off otherwise.
+    [switch]$WithExtras,
+    [switch]$NoExtras
 )
 
 Set-StrictMode -Version Latest
@@ -35,6 +40,10 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot  = Split-Path -Parent $ScriptDir
 $McpDir    = Join-Path $RepoRoot "plugins\feynall\mcp_server"
+$UseWsl    = ($Profile -ne "minimal") -or $WithExtras
+$ExtrasArgs = @()
+if ($WithExtras) { $ExtrasArgs += "--with-extras" }
+if ($NoExtras)   { $ExtrasArgs += "--no-extras" }
 
 function Find-WolframScriptWindows {
     if ($env:FEYNALL_WOLFRAMSCRIPT -and (Test-Path $env:FEYNALL_WOLFRAMSCRIPT)) {
@@ -128,7 +137,7 @@ if ($WolframBin) {
 
 # 4. Check WSL2 (needed for polymake / HyperFLINT / AMFlow C++ desolver on Windows when profile != minimal)
 $ActiveDistro = $null
-if ($Profile -ne "minimal") {
+if ($UseWsl) {
     $ActiveDistro = Get-DefaultWslDistro -Preferred $WslDistro
     if ($ActiveDistro) {
         Write-Host ("  [FOUND  ] WSL2 distro      ({0})" -f $ActiveDistro)
@@ -145,7 +154,7 @@ if ($DryRun) {
     if ($ActiveDistro) {
         $wslScript = Convert-ToWslPath (Join-Path $ScriptDir "setup_deps.sh")
         Write-Host (" [DRY-RUN] Checking inside WSL2 ({0})..." -f $ActiveDistro)
-        & wsl.exe -d $ActiveDistro -- bash $wslScript --profile $Profile --channel $Channel --dry-run
+        & wsl.exe -d $ActiveDistro -- bash $wslScript --profile $Profile --channel $Channel --dry-run @ExtrasArgs
     }
     Write-Host "------------------------------------------------------------------------"
     exit 0
@@ -173,7 +182,7 @@ if ($NeedMcpSync) {
 }
 
 # Delegate Linux-only math tools (polymake / HyperFLINT / AMFlow C++) cleanly into WSL2
-if ($Profile -ne "minimal") {
+if ($UseWsl) {
     if (-not $ActiveDistro) {
         Write-Warning "WSL2 is not yet installed. Install it once with 'wsl --install -d Ubuntu-24.04' (reboot), then re-run this script — or configure a remote Linux SSH profile in ~/.feynall/profiles.yaml."
     } else {
@@ -181,11 +190,14 @@ if ($Profile -ne "minimal") {
         $wslArgs = @("--profile", $Profile, "--channel", $Channel)
         if ($Yes) { $wslArgs += "--yes" }
         if ($KeepBuild) { $wslArgs += "--keep-build" }
+        $wslArgs += $ExtrasArgs
         Write-Host ("==> Running incremental setup inside WSL2 ({0})..." -f $ActiveDistro)
         & wsl.exe -d $ActiveDistro -- bash $wslScript @wslArgs
 
-        Write-Host "==> Installing transparent Windows <-> WSL2 polymake shim..."
-        & uv run --directory $McpDir python -c "from feynall_mcp.shims.polymake_wsl_shim import install_polymake_wsl_shim; import json; print(json.dumps(install_polymake_wsl_shim(distro='$ActiveDistro'), indent=2))"
+        if ($Profile -ne "minimal") {
+            Write-Host "==> Installing transparent Windows <-> WSL2 polymake shim..."
+            & uv run --directory $McpDir python -c "from feynall_mcp.shims.polymake_wsl_shim import install_polymake_wsl_shim; import json; print(json.dumps(install_polymake_wsl_shim(distro='$ActiveDistro'), indent=2))"
+        }
     }
 }
 

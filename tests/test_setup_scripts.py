@@ -395,7 +395,7 @@ exit 0
         "FEYNALL_SRC_DIR": str(sb["src_dir"]),
     }
     res = subprocess.run(
-        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes"],
+        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes", "--no-extras"],
         capture_output=True,
         text=True,
         env=env,
@@ -519,7 +519,7 @@ exit 0
 
     # Pass 1: Everything succeeds, verify exact flags & symbol gate invocation
     ok_res = subprocess.run(
-        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes"],
+        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes", "--no-extras"],
         capture_output=True,
         text=True,
         env=base_env,
@@ -564,7 +564,7 @@ exit 0
 
     fail_env = {**base_env, "SIMULATE_GATE_FAIL": "1", "SIMULATE_MAKE_FAIL": "1"}
     fail_res = subprocess.run(
-        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes"],
+        ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes", "--no-extras"],
         capture_output=True,
         text=True,
         env=fail_env,

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Optional extras: FORM 5 / Fermat / GiNaC `ginsh` / LoopTools / Package-X**: `setup_deps.sh --with-extras` (default on for `--profile full`, `--no-extras` to skip; `setup_deps.ps1 -WithExtras/-NoExtras` forwards to WSL2) installs the official FORM 5.0.2 and Fermat binaries and a LoopTools 2.16 source build into `~/.feynall/opt` (symlinked into `~/.feynall/bin`), plus `ginsh`/`gfortran` from the system package manager. Extras failures are `[SKIP]`, never fatal. `install_wl_packages.wl` reports FeynHelpers' bundled Package-X `OneLoop.m`, installs full Package-X 2.1.1 from the McMule mirror when `FEYNALL_WL_EXTRAS=1`, and links the LoopTools MathLink executable into FeynHelpers. `env_doctor` reports optional `tools.form` / `tools.ginsh` / `tools.looptools` (PATH lookups only in quick mode; version probes in verify mode) and `tools.packagex` / `tools.looptools_mathlink` (fixed-path checks inside the existing single kernel call); Fermat detection honours `FERMATPATH`. The local runner auto-exports `FERMATPATH` / `FEYNALL_LOOPTOOLS_MLINK` when unset. FeynCalc templates gain an opt-in `load_feynhelpers` flag (default off: generated scripts are byte-identical to before). Tests: `tests/test_extras.py`.
+
+### Performance
+- `env_doctor(mode="quick")` ~30% faster (10.1 -> 7.1 ms on the dev VM): `augmented_search_path()` (run on every `which_augmented` call) uses `os.path.exists` instead of building `pathlib.Path` objects; the extras probe reuses a single search path.
+- `generate_script` template rendering ~11x faster on repeat calls (33 -> 3 ms for feyncalc + feyncalc_auto): one cached Jinja `Environment` per templates directory keeps compiled templates warm (`auto_reload` still picks up edited templates).
+
 ### Security
 - **pySecDec driver: `parse_expr` code-execution escape closed**: `wl_to_sympy` and the generated `pysecdec_aux.py.j2` driver now validate every expression with an AST whitelist (identifiers without leading underscore, int/float literals, `+ - * / **`, unary `+/-`, `sqrt(x)`) before sympy's `eval`-based `parse_expr`; attribute chains such as `().__class__.__base__` are rejected. The generated header comment now strips every line-breaking control character (`\r`, `\x0b`, `\x0c`, `\x85`, `\u2028`, `\u2029`), not only `\n`.
 

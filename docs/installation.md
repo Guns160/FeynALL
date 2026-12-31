@@ -11,6 +11,20 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
   bash scripts/setup_deps.sh --profile full --dry-run   # preview what is found vs missing
   bash scripts/setup_deps.sh --profile full --with-wl   # install only missing tools (fault-tolerant)
   bash scripts/setup_deps.sh --with-pysecdec            # optional: pySecDec for the AMFlow-only auxiliary check
+  bash scripts/setup_deps.sh --profile minimal --with-extras   # optional extras (default ON for --profile full)
+  ```
+  **Optional extras** (`--with-extras`, default on for `--profile full`; `--no-extras` to skip). Install-time only: nothing is preloaded, so FeynALL's runtime is unchanged. Failures are reported as `[SKIP]` and never fail the installer.
+
+  | Tool | Installed as | Used by |
+  |---|---|---|
+  | FORM 5.0.2 (`form`, `tform`) | official static binary -> `~/.feynall/opt/form-5.0.2` | SubTropica `Integrator->"HyperFORM"` (needs FORM >= 5; apt ships 4.3) |
+  | Fermat (`fer64`) | official binary (R. H. Lewis; Linux x86_64, macOS arm64/x86_64) -> `~/.feynall/opt/fermat` | Kira (`FERMATPATH` auto-exported by the local runner), FeynHelpers `FerSolve` |
+  | GiNaC `ginsh` | `apt ginac-tools` / `brew ginac` / `dnf ginac-utils` / `pacman ginac` | SubTropica `STVerify` |
+  | LoopTools 2.16 (`lt`, MathLink `LoopTools` if `mcc` exists) | built from source (needs `gfortran`) -> `~/.feynall/opt/looptools` | FeynHelpers `LToolsEvaluate`, numerical one-loop checks |
+  | Package-X | `OneLoop.m` ships inside FeynHelpers; full X 2.1.1 (McMule mirror) via `--with-wl` | FeynHelpers `PaXEvaluate` |
+
+  Overrides: `FEYNALL_OPT_DIR`, `FEYNALL_FORM_VERSION`, `FEYNALL_LOOPTOOLS_VERSION`, `FERMATPATH`. `env_doctor` reports them as optional `tools.form` / `tools.ginsh` / `tools.looptools` (plus `tools.packagex` / `tools.looptools_mathlink` in verify mode).
+  ```bash
   ```
   > **macOS 26/27 (Apple Clang 21 / libc++ 21) note**: `polymake` and `mpsolve` are no longer in Homebrew core, and upstream `polymake 4.15` does not compile under Apple Clang 21 / libc++ 21. `setup_deps.sh` automatically builds `mpsolve` from source (`~/.local/bin/mpsolve`), builds HyperFLINT (`hyperflint-cli` + `hyperflint_librarylink` with Homebrew `libomp`/`mimalloc`/static `libflint.a`) and AMFlow `desolver` with Apple Clang + `libomp`, and never aborts if `polymake` is skipped. To build `polymake 4.15` natively on macOS 26/27 via Homebrew `gcc` or `llvm@19` (with automatic `support/configure.pl` `-iwithsysroot` & GCC 14 `lrs` patches):
   > ```bash

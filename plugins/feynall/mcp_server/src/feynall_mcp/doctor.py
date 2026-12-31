@@ -55,8 +55,10 @@ def augmented_search_path() -> str:
 
     merged: list[str] = []
     seen: set[str] = set()
+    # os.path.exists == Path(p).exists() but without pathlib object overhead: this runs
+    # for every PATH entry on every which_augmented() call (hot in env_doctor).
     for p in extra + parts:
-        if p and p not in seen and Path(p).exists():
+        if p and p not in seen and os.path.exists(p):
             seen.add(p)
             merged.append(p)
     return os.pathsep.join(merged)
@@ -684,7 +686,7 @@ def _probe_wsl2_environment() -> dict[str, Any]:
             "--",
             "bash",
             "-lc",
-            "for t in polymake kira fer64 FIRE7 wolframscript; do "
+            "for t in polymake kira fer64 FIRE7 wolframscript form ginsh lt; do "
             "p=$(command -v $t 2>/dev/null || true); echo \"$t=$p\"; done",
         ],
         capture_output=True,
@@ -723,7 +725,13 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
         '"AMFlow" -> Quiet[Length[FileNames["AMFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
         '"Blade" -> Quiet[Length[FileNames["Blade.wl", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
         '"FiniteFlow" -> (PacletFind["FiniteFlow"] =!= {} || Quiet[Length[FileNames["FiniteFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]),'
-        '"LiteRed" -> Quiet[Length[FileNames[{"LiteRed.m", "LiteRed2.m"}, {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]'
+        '"LiteRed" -> Quiet[Length[FileNames[{"LiteRed.m", "LiteRed2.m"}, {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
+        # Optional extras: fixed-path checks only (O(1) stat calls, no recursive scan).
+        '"PackageX" -> AnyTrue[{$UserBaseDirectory, $BaseDirectory}, Function[b, '
+        'DirectoryQ[FileNameJoin[{b, "Applications", "X"}]] || '
+        'FileExistsQ[FileNameJoin[{b, "Applications", "FeynCalc", "AddOns", "FeynHelpers", "ExternalTools", "OneLoopFromPackageX", "OneLoop.m"}]]]],'
+        '"LoopTools_MathLink" -> AnyTrue[{$UserBaseDirectory, $BaseDirectory}, Function[b, '
+        'FileExistsQ[FileNameJoin[{b, "Applications", "FeynCalc", "AddOns", "FeynHelpers", "ExternalTools", "LoopTools", "LoopTools"}]]]]'
         '|>; '
         'WriteString["stdout", "FEYNALL_PKGS|" <> ExportString[pkgs, "RawJSON", "Compact" -> True] <> "\\n"]'
     )
@@ -901,6 +909,76 @@ def _probe_pysecdec(mode: str) -> dict[str, Any]:
     return entry
 
 
+_EXTRAS_HINT = "Optional: bash scripts/setup_deps.sh --with-extras (Linux/macOS/WSL2); add --with-wl for Package-X/LoopTools MathLink."
+_OPTIONAL_WL_EXTRAS: dict[str, str] = {
+    "PackageX": "analytic one-loop integrals (FeynHelpers PaXEvaluate; OneLoop.m ships with FeynHelpers)",
+    "LoopTools_MathLink": "numerical one-loop integrals inside Mathematica (FeynHelpers LToolsEvaluate)",
+}
+_CLI_EXTRAS: tuple[tuple[str, tuple[str, ...], str], ...] = (
+    ("form", ("form", "tform"), "FORM >= 5 symbolic engine (SubTropica Integrator->\"HyperFORM\")"),
+    ("ginsh", ("ginsh",), "GiNaC interactive shell (SubTropica STVerify high-precision checks)"),
+    ("looptools", ("lt",), "LoopTools one-loop numerics (lt CLI; MathLink exe for FeynHelpers)"),
+)
+
+
+def _probe_cli_version(argv: list[str], stdin: str | None = None, timeout: float = 5.0) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    return proc.returncode == 0, (proc.stdout or proc.stderr).strip()
+
+
+def _probe_extras(mode: str) -> dict[str, dict[str, Any]]:
+    """Optional FORM / ginsh / LoopTools entries.
+
+    Quick mode only performs ``which``-style lookups (no subprocesses), so the
+    default doctor cost is unchanged; verify mode adds short, bounded version probes.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    search = augmented_search_path()  # computed once for all extras lookups
+    for key, names, role in _CLI_EXTRAS:
+        found = None
+        for name in names:
+            found = shutil.which(name, path=search)
+            if found:
+                break
+        entry: dict[str, Any] = {
+            "status": "ok" if found else "missing",
+            "path": found,
+            "backend": "native" if found else "none",
+            "optional": True,
+            "role": role,
+            "install_hint": _EXTRAS_HINT,
+        }
+        if key == "looptools":
+            mlink = shutil.which("LoopTools", path=search)
+            if mlink:
+                entry["mathlink_exe"] = mlink
+        if found and mode == "verify":
+            if key == "form":
+                ok, text = _probe_cli_version([found, "-v"])
+                first = text.splitlines()[0] if text else ""
+                m = re.search(r"FORM\s+(\d+)\.(\d+)(?:\.(\d+))?", first)
+                entry["version"] = ".".join(g for g in m.groups() if g) if m else None
+                if m and int(m.group(1)) < 5:
+                    entry["status"] = "degraded"
+                    entry["note"] = "FORM < 5: SubTropica HyperFORM needs FORM 5.x (setup_deps.sh --with-extras installs 5.0.2)."
+                entry["functional_probe"] = {"verified": bool(m), "status": "ok" if m else "degraded", "detail": first[:200]}
+            elif key == "ginsh":
+                ok, text = _probe_cli_version([found], stdin="1+1;\nquit;\n")
+                passed = "2" in text.split()
+                entry["functional_probe"] = {"verified": passed, "status": "ok" if passed else "degraded", "detail": text[-200:]}
+                if not passed:
+                    entry["status"] = "degraded"
+            elif key == "looptools":
+                entry["functional_probe"] = {"verified": True, "status": "ok", "detail": "lt executable present"}
+        elif found:
+            entry["functional_probe"] = {"verified": False, "status": "not_run"}
+        out[key] = entry
+    return out
+
+
 def run_doctor(
     *,
     mode: Literal["quick", "verify"] = "quick",
@@ -972,6 +1050,10 @@ def run_doctor(
                 "status": "ok" if present else "missing",
                 "backend": "wolfram_native",
             }
+            if pkg_name in _OPTIONAL_WL_EXTRAS:
+                tools[pkg_name.lower()].update(
+                    {"optional": True, "role": _OPTIONAL_WL_EXTRAS[pkg_name], "install_hint": _EXTRAS_HINT}
+                )
 
     # 2b. Bundled plugin engines & configured fork checkouts (SubTropica & AMFlow)
     engine_info = _resolve_bundled_and_configured_engines(workspace_dir)
@@ -1028,7 +1110,13 @@ def run_doctor(
         ("uv", ("uv",)),
     ):
         found = None
+        if key == "fermat":
+            env_fer = os.environ.get("FERMATPATH", "").strip()
+            if env_fer and Path(env_fer).is_file() and os.access(env_fer, os.X_OK):
+                found = env_fer
         for b in bin_names:
+            if found:
+                break
             found = which_augmented(b)
             if found:
                 break
@@ -1087,6 +1175,9 @@ def run_doctor(
             tools["fire7"]["backend"] = "docker"
             tools["fire7"]["note"] = "Native FIRE7 not found; Docker available (docker pull asmirnov80/fire:7.2.0)."
 
+    # 4b. Optional extras (FORM / GiNaC ginsh / LoopTools); PATH lookups only in quick mode
+    tools.update(_probe_extras(mode))
+
     # 5. Windows WSL2 bridge & polymake shim
     wsl_info = _probe_wsl2_environment()
     if sys_lower == "windows":
@@ -1096,6 +1187,9 @@ def run_doctor(
                 key = "fermat" if t == "fer64" else ("fire7" if t == "FIRE7" else t)
                 if t in wsl_tools and tools[key]["status"] == "missing":
                     tools[key] = {"status": "ok", "path": wsl_tools[t], "backend": "wsl2"}
+            for t, key in (("form", "form"), ("ginsh", "ginsh"), ("lt", "looptools")):
+                if t in wsl_tools and tools.get(key, {}).get("status") == "missing":
+                    tools[key].update({"status": "ok", "path": wsl_tools[t], "backend": "wsl2"})
             if install_wsl_shims and "polymake" in wsl_tools:
                 shim_dir = get_ascii_scratch_root().parent / "shims"
                 cmd_path, wl_snippet = generate_polymake_wsl_cmd(

@@ -44,6 +44,24 @@ from feynall_mcp.runners.base import (
     parse_tool_progress,
 )
 
+def auto_extras_env(tools: dict[str, Any], search_path: str) -> dict[str, str]:
+    """Env vars for optional extras installed by ``setup_deps.sh --with-extras``.
+
+    Only fills values that neither the profile nor the caller's environment already
+    set; costs at most two PATH lookups (fer64 / LoopTools in ~/.feynall/bin).
+    """
+    extra: dict[str, str] = {}
+    if not tools.get("fermat") and not os.environ.get("FERMATPATH"):
+        auto_fer = shutil.which("fer64", path=search_path)
+        if auto_fer:
+            extra["FERMATPATH"] = auto_fer
+    if not os.environ.get("FEYNALL_LOOPTOOLS_MLINK"):
+        lt_mlink = tools.get("looptools_mathlink") or shutil.which("LoopTools", path=search_path)
+        if lt_mlink:
+            extra["FEYNALL_LOOPTOOLS_MLINK"] = str(lt_mlink)
+    return extra
+
+
 # Self-contained stdlib-only supervisor script written inside staged_dir and launched with `python -I`.
 _SUPERVISOR_PY = '''"""FeynALL detached local job supervisor (stdlib-only, isolated mode)."""
 import ctypes, hashlib, hmac, json, os, platform, shutil, signal, subprocess, sys, time
@@ -858,6 +876,7 @@ class LocalRunner(ExecutionRunner):
         fermat_bin = tools.get("fermat")
         if fermat_bin:
             env_extra["FERMATPATH"] = str(fermat_bin)
+        env_extra.update(auto_extras_env(tools, env_extra["PATH"]))
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)

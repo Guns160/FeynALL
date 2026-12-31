@@ -43,6 +43,7 @@ Check the active tool list to see which Wolfram MCP tiers are already connected,
 3. If SubTropica is installed locally, index its `library-bundled/` read-only once via `mi_cache_lookup(action="index_library", subtropica_dir=...)` for O(1) lookup and instant `elliptic` early-routing.
 4. Optionally install or switch between `upstream` (`1.0x` baseline) and `feynall-fast` (`Guns160/SubTropica` + `Guns160/AMFlow` forks) via `accel_profile(action="install_fork"|"switch_fork", ...)`.
 5. Optional (not in any profile): `bash scripts/setup_deps.sh --with-pysecdec` installs pySecDec into `~/.feynall/venvs/pysecdec` for the auxiliary cross-check of AMFlow-only masters; `env_doctor` lists it as optional `tools.pysecdec` (missing is not an error).
+6. Optional extras (default on for `--profile full`, otherwise `bash scripts/setup_deps.sh --with-extras`; PowerShell `-WithExtras`): FORM 5.0.2, Fermat `fer64`, GiNaC `ginsh`, LoopTools 2.16 (+ Package-X / LoopTools MathLink via `--with-wl`). Installed under `~/.feynall/opt` with symlinks in `~/.feynall/bin`; nothing is preloaded. `env_doctor` lists them as optional `tools.form`, `tools.ginsh`, `tools.looptools` (verify mode adds `tools.packagex`, `tools.looptools_mathlink`; FORM < 5 is `degraded` because HyperFORM needs 5.x). Missing extras are not errors.
 
 ## Output Format
 Present a concise status table (Tool | Status | Backend | Version | Action Needed), the active stage-to-profile routing map, warm daemon & cache readiness, and exact next commands to resolve any missing or unsafe components.

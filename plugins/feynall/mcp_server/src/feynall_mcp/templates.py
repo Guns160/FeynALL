@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -63,15 +64,22 @@ def get_templates_dir(override: str | Path | None = None) -> Path:
     return resolve_plugin_root() / "templates"
 
 
-def _jinja_env(templates_dir: Path) -> Environment:
+@functools.lru_cache(maxsize=16)
+def _jinja_env_cached(templates_dir: str) -> Environment:
+    # One Environment per templates dir keeps Jinja's compiled-template cache warm;
+    # auto_reload (default True) re-checks mtimes, so edited templates still reload.
     return Environment(
-        loader=FileSystemLoader(str(templates_dir)),
+        loader=FileSystemLoader(templates_dir),
         undefined=StrictUndefined,
         keep_trailing_newline=True,
         trim_blocks=True,
         lstrip_blocks=True,
         autoescape=False,
     )
+
+
+def _jinja_env(templates_dir: Path) -> Environment:
+    return _jinja_env_cached(str(templates_dir))
 
 
 def render_template(
@@ -380,6 +388,8 @@ def generate_stage_scripts(
             "outgoing_momenta": opts.get("outgoing_momenta", []),
             "output_json_wl": encode_wl_path(out_json, quote=True),
             "output_m_wl": encode_wl_path(out_m, quote=True),
+            # Opt-in only: default keeps $LoadAddOns = {"FeynArts"} (no extra load time).
+            "load_feynhelpers": bool(opts.get("load_feynhelpers", spec.get("load_feynhelpers", False))),
         }
         rendered = render_template("feyncalc_reduce.wl.j2", ctx, templates_dir=templates_dir)
         entry_script = out_dir / f"run_feyncalc_{fam['family_id']}.wl"
@@ -425,6 +435,8 @@ def generate_stage_scripts(
             "family_prefix": fam_prefix,
             "auto_complete_isps": bool(opts.get("auto_complete_isps", s3.get("auto_complete_isps", True))),
             "pak_dedup": bool(opts.get("pak_dedup", s3.get("pak_dedup", True))),
+            # Opt-in only: default keeps $LoadAddOns = {"FeynArts"} (no extra load time).
+            "load_feynhelpers": bool(opts.get("load_feynhelpers", s3.get("load_feynhelpers", False))),
             "diagram_label_wl": encode_wl_string(
                 str(opts.get("diagram_label") or spec.get("process_id") or spec.get("diagram_label") or fam_prefix),
                 quote=True,
