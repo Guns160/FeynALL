@@ -289,7 +289,10 @@ def spec_validate(
     if schema_type == "amplitude_family":
         for fam in validated.families:  # type: ignore[attr-defined]
             n_l = len(fam.loops)
-            n_e = max(0, len(fam.external_momenta) - len(fam.conservation))
+            # Same convention as feyncalc_auto_family.wl.j2: a conservation rule only removes an
+            # external momentum when its LHS is one of the listed external momenta.
+            cons_lhs = {str(rule).split("->", 1)[0].strip() for rule in fam.conservation if "->" in str(rule)}
+            n_e = len([e for e in fam.external_momenta if str(e).strip() not in cons_lhs])
             expected_complete = n_l * (n_l + 1) // 2 + n_l * n_e
             if len(fam.propagators_wl) != expected_complete:
                 warnings.append(
@@ -457,7 +460,8 @@ def compare_pysecdec_aux(
     """Auxiliary AMFlow-vs-pySecDec check for AMFlow-only masters (no analytic result); writes 06_report/pysecdec_aux_report.json.
 
     Verdict per eps order uses pySecDec's error estimate: consistent if |diff| <= sigma_tolerance*sigma, inconclusive if
-    pySecDec's error exceeds 10% of the value, inconsistent otherwise. Never certifies PASS; 'inconsistent' blocks PASS.
+    pySecDec's error exceeds 10% of the value, inconsistent otherwise. sigma_tolerance must lie in [1, 10]. Never certifies
+    PASS; 'inconsistent' or 'stale' (report no longer bound to the current AMFlow/pySecDec files) blocks PASS.
     """
     return compare_pysecdec_aux_files(
         workspace_dir=workspace_dir,

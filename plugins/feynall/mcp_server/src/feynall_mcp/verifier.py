@@ -823,11 +823,18 @@ def export_calculation_report(
     if aux_invalid:
         invalidation_reasons.append(aux_invalid)
     auxiliary_status = aux_report.get("verdict", "stale" if aux_invalid else "not_run")
-    if aux_report.get("blocks_pass") or auxiliary_status == "inconsistent":
+    if auxiliary_status == "inconsistent":
         invalidation_reasons.append("pySecDec auxiliary check disagrees with AMFlow for an AMFlow-only master; status cannot be PASS")
         status = "PENDING/CHECK"
-    elif auxiliary_status == "stale" and not aux_invalid:
-        invalidation_reasons.append("pySecDec auxiliary run was planned against a different AMFlow numeric file")
+    elif aux_invalid or auxiliary_status == "stale" or aux_report.get("blocks_pass"):
+        # A report that exists but no longer matches the current inputs cannot be ignored: re-run
+        # compare_pysecdec_aux (or remove the auxiliary report deliberately) before PASS is possible.
+        if not aux_invalid:
+            invalidation_reasons.append(
+                aux_report.get("error") or "pySecDec auxiliary run was planned against a different AMFlow numeric file"
+            )
+        invalidation_reasons.append("pySecDec auxiliary report is stale; re-run compare_pysecdec_aux before PASS")
+        status = "PENDING/CHECK"
 
     project_name = proj.get("project_name", ws.name)
     conventions = proj.get("conventions", {})
