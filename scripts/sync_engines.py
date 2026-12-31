@@ -79,8 +79,8 @@ ENGINE_SPECS: dict[str, dict[str, Any]] = {
         "upstream_commit": "e3f29c9e247bbe1e6ca2566f2d8485f0d30dc8a3",
         "fork_repo": "https://github.com/Guns160/AMFlow.git",
         "fork_branch": "feynall",
-        "fork_tag": "feynall-v2.0-r1",
-        "fork_commit": "3080c761b4bbc331c36983bd4503585cfc6b3c04",
+        "fork_tag": "feynall-v2.0-r2",
+        "fork_commit": "dbc251ecee6d5d73f5f2bc14ace5c4fc02051671",
         "local_files": {"README.md", "PATCH_VERSION.json"},
         "synced_files": {
             "AMFlow.m": "AMFlow.m",

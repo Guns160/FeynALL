@@ -55,6 +55,7 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
   SetDirectory[outDir];
 
   BLNthreads = {{ threads | default(1) }};
+  If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, BLNthreads = 1];
   targets = Map[BL[{{ family_id }}, #] &, {{ wl_list(targets_wl) }}];
   Print["[FeynALL][Blade] Defining family {{ family_id }}..."];
   tSetup = First @ AbsoluteTiming[
@@ -104,5 +105,53 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
   |>;
 
   If[Export[FileNameJoin[{outDir, "blade_summary.json"}], summaryAssoc, "RawJSON"] === $Failed, Exit[1]];
+
+  {% if emit_ibp_reduction_json | default(False) %}
+  Module[{ampTerms, redAmp, masterIds, masterRefs, redTerms, ibpAssoc, ruleMap, ibpJsonPath},
+    ibpJsonPath = {{ wl_str(ibp_reduction_json_wl) }};
+    ampTerms = ImportString[{{ amplitude_terms_json_wl | default('"[]"') }}, "RawJSON"];
+    ruleMap = AssociationThread[(Last /@ targets) -> reduced];
+    redAmp = Total[Table[
+      Module[{t = ampTerms[[k]], coeff, idx, val},
+        coeff = ToExpression[t["coeff_wl"], InputForm];
+        idx = t["indices"];
+        val = Lookup[ruleMap, Key[idx], 0];
+        coeff * val
+      ],
+      {k, Length[ampTerms]}
+    ]];
+    redAmp = Collect[Expand[redAmp], _BL, Together];
+    masterRefs = Table[
+      <|
+        "id" -> "M" <> ToString[k],
+        "family_id" -> "{{ family_id }}",
+        "indices" -> masters[[k, 2]]
+      |>,
+      {k, Length[masters]}
+    ];
+    redTerms = Table[
+      Module[{c = Together[Coefficient[redAmp, masters[[k]]]]},
+        If[TrueQ[c === 0], Nothing,
+          <|
+            "master_id" -> "M" <> ToString[k],
+            "coeff_wl" -> ToString[c, InputForm]
+          |>]
+      ],
+      {k, Length[masters]}
+    ];
+    ibpAssoc = <|
+      "schema_version" -> "1.0",
+      "backend" -> <|"name" -> "Blade", "threads" -> BLNthreads|>,
+      "family_id" -> "{{ family_id }}",
+      "reduction_complete" -> True,
+      "unreduced_integrals" -> {},
+      "master_integrals" -> masterRefs,
+      "reduction_rules_file" -> FileNameJoin[{outDir, "blade_rules.m"}],
+      "reduced_amplitude" -> redTerms
+    |>;
+    If[Export[ibpJsonPath, ibpAssoc, "RawJSON"] === $Failed, Exit[1]];
+    Print["[FeynALL][Blade] Wrote IBPReductionSpec -> ", ibpJsonPath];
+  ];
+  {% endif %}
   Print["[FeynALL][Blade] Reduced to ", Length[masters], " masters in ", NumberForm[summaryAssoc["timing_sec"], {6, 3}], " s."];
 ];

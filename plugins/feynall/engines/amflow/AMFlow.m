@@ -1423,7 +1423,7 @@ AMFSystemDirectCPPCompatibleQ[basischange_, masters_] := Block[{mat},
 
 AMFSystemSolutionDirectCPP[sysid_, epslist_] := Module[
   {dir, basischange, masters, diffeq, boundary, direction, boundaryMI, regions, powers, pattern,
-   patExprs, nEps, nPat, nMI, bmapAll, evaluate, jobFile, solFile, rawSol, masterIdx, pickSol,
+   allExps, patExprs, nEps, nPat, nMI, bmapAll, evaluate, jobFile, solFile, rawSol, masterIdx, pickSol,
    toInputStr, yamlLines},
   dir = AMFSystemDirectory[sysid];
   basischange = AMFSystemRead[sysid, "BasisChange"];
@@ -1436,35 +1436,67 @@ AMFSystemSolutionDirectCPP[sysid_, epslist_] := Module[
   pattern = Select[pattern, AnyTrue[Flatten[#[[1]] - boundary[[All, 1]]], IntegerQ]&];
 
   toInputStr[x_] := ToString[x, InputForm, NumberMarks -> False];
-  patExprs = pattern[[All, 1]];
+  (* Match DESolver`ConvertBCS[ReverseBCS /@ bc]: each mod-Z congruence class uses
+     its MAXIMUM eta-exponent across all masters in pattern and active boundary
+     regions so every shift patExpr - p0[[m]] is guaranteed to be a non-negative
+     integer >= 0, preventing negative-order out-of-bounds writes in C++ desolver. *)
+  allExps = Join[
+    Flatten[pattern],
+    Join @@ Table[
+      Pick[boundary[[r, 1]], Positive[Length /@ boundary[[r, -1]]]],
+      {r, Length[boundary]}
+    ]
+  ];
+  patExprs = Map[
+    Function[cls,
+      With[{ref = cls[[1]]},
+        Expand[ref + Max[Expand[# - ref]& /@ cls]]
+      ]
+    ],
+    Gather[allExps, IntegerQ[Expand[#1 - #2]]&]
+  ];
   nEps = Length[epslist];
   nPat = Length[patExprs];
   nMI = Length[masters];
   evaluate[tab_, list_, epsr_] := Map[#.list&, tab /. epsr, {2}];
 
   bmapAll = Table[
-    Module[{epsr = {$Eps -> epslist[[n]]}, bmi, bvals, perPat},
+    Module[{epsr = {$Eps -> epslist[[n]]}, bmi, bvals, acc},
       bmi = Map[N[#, $WorkingPre]&, Values[boundaryMI][[All, All, n]], {2}];
       bvals = MapThread[evaluate[#1, #2, epsr]&, {boundary[[All, -1]], bmi}];
-      perPat = ConstantArray[{}, {nPat, nMI}];
+      acc = Table[<||>, {nPat}, {nMI}];
       Do[
-        Module[{p0 = boundary[[r, 1]], pIdx, shifts},
-          pIdx = SelectFirst[Range[nPat], IntegerQ[Expand[patExprs[[#]] - p0[[1]]]]&, 0];
-          If[pIdx > 0,
-            shifts = Expand[patExprs[[pIdx]] - p0];
-            Do[
-              Module[{ordVals = bvals[[r, m]], entries = {}},
-                Do[
-                  If[ordVals[[o]] =!= 0,
-                    entries = Join[entries, {shifts[[m]] + o - 1, N[ordVals[[o]], $WorkingPre]}]];
-                , {o, Length[ordVals]}];
-                perPat[[pIdx, m]] = Join[perPat[[pIdx, m]], entries];
-              ];
-            , {m, nMI}];
-          ];
+        Module[{p0 = boundary[[r, 1]], ordVals, pIdx, shift, ord, val},
+          Do[
+            ordVals = bvals[[r, m]];
+            If[Length[ordVals] > 0,
+              pIdx = SelectFirst[Range[nPat], IntegerQ[Expand[patExprs[[#]] - p0[[m]]]]&, 0];
+              If[pIdx === 0,
+                Print["AMFSystemSolutionDirectCPP: unmatched boundary power -> ", p0[[m]]];
+                Abort[]];
+              shift = Expand[patExprs[[pIdx]] - p0[[m]]];
+              If[!IntegerQ[shift] || shift < 0,
+                Print["AMFSystemSolutionDirectCPP: invalid negative boundary shift -> ", {patExprs[[pIdx]], p0[[m]], shift}];
+                Abort[]];
+              Do[
+                val = N[ordVals[[o]], $WorkingPre];
+                If[val =!= 0,
+                  ord = shift + o - 1;
+                  acc[[pIdx, m]] = Append[acc[[pIdx, m]], ord -> Lookup[acc[[pIdx, m]], ord, 0] + val];
+                ];
+              , {o, Length[ordVals]}];
+            ];
+          , {m, nMI}];
         ];
       , {r, Length[boundary]}];
-      perPat
+      Map[
+        Function[a,
+          Module[{nz = Select[KeySort[a], # =!= 0 &]},
+            Flatten[KeyValueMap[{#1, N[#2, $WorkingPre]}&, nz]]
+          ]
+        ],
+        acc, {2}
+      ]
     ], {n, nEps}];
 
   PutFile[diffeq, FileNameJoin[{dir, "cpp_diffeq"}]];

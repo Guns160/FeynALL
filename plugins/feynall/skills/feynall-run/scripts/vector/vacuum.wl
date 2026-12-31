@@ -48,20 +48,29 @@ reduce[f_,nlp_] := Module[{basis=If[nlp==1,{xx},{xx,yy,ww}],row},
  row=family[f,basis];
  If[!FreeQ[row,uu|vv|xx|yy|ww|tt],Print["incomplete basis: ",Short[row]];Exit[5]];
  {row,Factor[Total[(Last[#] If[nlp==1,tad@@First[#],jvac@@First[#]])&/@row]]}];
-(* 将 Stage 3 的 GLI 按动量平移写回真空展开变量。归一化只剥掉源相位、色和耦合。 *)
+(* 将 Stage 3 自动推导的 GLI 积分族按动量平移写回真空展开变量（不再硬编码传播子）。归一化只剥掉源相位、色和耦合。 *)
 fromGLI[w_] := Module[{key=StringJoin[str/@w],dx=xx+2 tt uu+tt^2,dy=yy+2 tt vv+tt^2,
-                      denominators,physical,fac,expr,num},
- {denominators,fac}=Switch[key,
-   "xy", {{xx,dx},-nc},
-   "xgyg", {{xx,yy,ww,dy,dx},I col[w]},
-   "xygg", {{dx,yy,xx,ww,tt vv},I col[w]},
-   "xggy", {{xx,dy,dx,ww,-tt vv-tt^2},I col[w]}];
- physical=If[Length[w]==2,xx dx,Times@@Take[denominators,4] If[key==="xgyg",dx,denominators[[3]]]];
- expr=Get[key<>".m"] /. {CA->nc, SUNN->nc, CF->cf, SMP["g_s"]->1, mh->1,s->tt^2,D->dd};
- expr=expr /. GLI[name_,a_List] /; name===key :> Times@@(denominators^(-a));
- num=Cancel[expr physical/fac];
- check["scalar GLI "<>key,FreeQ[num,_GLI] && Exponent[num,zLong]===1];
- {Coefficient[num,zLong,0],Coefficient[num,zLong,1]}];
+                      famJson,rawProps,momMap,spToVac,denominators,physical,fac,expr,num},
+ famJson = Import[key <> "_family.json", "RawJSON"];
+ rawProps = ToExpression /@ famJson["families"][[1, "propagators_wl"]];
+ {momMap, fac} = Switch[key,
+   "xy", {{Global`k -> kk, Global`p -> -qq}, -nc},
+   "xgyg", {{Global`k -> kk, Global`l -> -hh, Global`p -> qq}, I col[w]},
+   "xygg", {{Global`k -> kk + qq, Global`l -> hh, Global`p -> qq}, I col[w]},
+   "xggy", {{Global`k -> -kk, Global`l -> -hh - qq, Global`p -> qq}, I col[w]}];
+ spToVac = {kk^2 -> 1 + xx, hh^2 -> 1 + yy, kk hh -> 1 + (xx + yy - ww)/2,
+            qq^2 -> tt^2, kk qq -> tt uu, hh qq -> tt vv, Global`mh -> 1, Global`s -> tt^2};
+ denominators = Factor[Expand[# /. momMap] /. spToVac] & /@ rawProps;
+ physical = Switch[key,
+   "xy", xx dx,
+   "xgyg", xx yy ww dy dx,
+   "xygg", dx yy xx^2 ww,
+   "xggy", xx dy dx^2 ww];
+ expr = Get[key<>".m"] /. {CA->nc, SUNN->nc, CF->cf, SMP["g_s"]->1, Global`gs->1, mh->1, s->tt^2, D->dd, Global`d->dd};
+ expr = expr /. GLI[name_, a_List] /; name===key :> Times @@ (denominators^(-a));
+ num = Cancel[expr physical/fac];
+ check["scalar GLI "<>key, FreeQ[num,_GLI] && Exponent[num,zLong]===1];
+ {Coefficient[num,zLong,0], Coefficient[num,zLong,1]}];
 process[w_,n_] := Module[{pr=propSeries[w,n],nlp=Length[w]/2,gtrace,ltrace,glist,llist,red,gt,lt,pt},
  Print["reducing ",w];
  If[longGluon,

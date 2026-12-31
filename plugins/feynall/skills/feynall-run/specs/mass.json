@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "process_id": "mass",
+  "title": "QCD Heavy-Quark On-Shell to MSbar Mass Relation at 1-Loop and 2-Loop",
+  "model_name": "LiveModel",
+  "lagrangian_symbol": "LTotal",
+  "loop_orders": [1, 2],
+  "process": {
+    "incoming": ["F[1]"],
+    "outgoing": ["F[1]"]
+  },
+  "exclude_topologies": ["Reducible", "Tadpoles"],
+  "exclude_particles": [],
+  "prefactor_option": 1,
+  "stage3": {
+    "incoming_momenta": ["p"],
+    "outgoing_momenta": ["p"],
+    "external_momenta": ["p"],
+    "conservation": [],
+    "kinematics_wl": ["p^2 -> mh^2"],
+    "mass_dimensions": {"mh": 1},
+    "projector_wl": "expr",
+    "fa_rules_wl": ["Global`TT -> Global`FASUNT"],
+    "auto_complete_isps": true,
+    "pak_dedup": true,
+    "family_prefix": "mass"
+  },
+  "masters_policy": {
+    "ibp_backend": "Blade",
+    "target_max_eps_order": 2,
+    "precision_digits": 20,
+    "numeric_point": {"mh": 1},
+    "threads": 1,
+    "require_dual_backend": true,
+    "subtraction": "Automatic"
+  },
+  "regression": {
+    "legacy_entry": "main.wl",
+    "evidence_files": ["diagrams.json", "reduced.m", "relations.json", "pivots.m"],
+    "master_families": ["faMass", "faOS"],
+    "expected_diagrams_by_loop": {"1": 1, "2": 8}
+  }
+}

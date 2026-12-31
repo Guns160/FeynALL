@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "process_id": "vector",
+  "title": "Massive Heavy-Quark Vector Current Vacuum Polarization First Moment at 1-Loop and 2-Loop QCD",
+  "model_name": "LiveModel",
+  "lagrangian_symbol": "LTotal",
+  "loop_orders": [1, 2],
+  "process": {
+    "incoming": ["V[2]"],
+    "outgoing": ["V[2]"]
+  },
+  "exclude_topologies": ["Reducible", "Tadpoles"],
+  "exclude_particles": ["V[2]"],
+  "prefactor_option": 1,
+  "stage3": {
+    "incoming_momenta": ["p"],
+    "outgoing_momenta": ["p"],
+    "external_momenta": ["p"],
+    "conservation": [],
+    "kinematics_wl": ["p^2 -> s"],
+    "mass_dimensions": {"mh": 1, "s": 2},
+    "projector_wl": "(expr /. Pair[LorentzIndex[i_,D],Momentum[_Polarization,D]] :> Pair[LorentzIndex[i,D],LorentzIndex[mu,D]]) + zLong/s (expr /. Pair[LorentzIndex[i_,D],Momentum[_Polarization,D]] :> Pair[LorentzIndex[i,D],Momentum[p,D]])",
+    "fa_rules_wl": ["Global`TT -> Global`FASUNT"],
+    "auto_complete_isps": true,
+    "pak_dedup": true,
+    "family_prefix": "vec"
+  },
+  "masters_policy": {
+    "ibp_backend": "Blade",
+    "target_max_eps_order": 0,
+    "precision_digits": 20,
+    "numeric_point": {"mh": 1},
+    "threads": 1,
+    "require_dual_backend": true,
+    "subtraction": "Automatic"
+  },
+  "regression": {
+    "legacy_entry": "vector.wl",
+    "evidence_files": ["wick.json", "vertices.json", "all.m", "reduction.json"],
+    "master_families": ["faMass", "faVac"],
+    "expected_diagrams_by_loop": {"1": 1, "2": 3}
+  }
+}

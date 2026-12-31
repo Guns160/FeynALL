@@ -21,12 +21,19 @@ from feynall_mcp.encoding import encode_wl_path
 from graphs import compare, extract
 import masters
 
-ENTRY = {'mass':'main.wl','higgs':'main.wl','vector':'vector.wl','magnetic':'compute.wl'}
-EVIDENCE = {'mass':['diagrams.json','reduced.m','relations.json','pivots.m'],
-            'higgs':['amplitudes.m','bare.m','reductions.m'],
-            'vector':['wick.json','vertices.json','all.m','reduction.json'],
-            'magnetic':['reduction.m','metrics.m','count.json']}
+SPECS_DIR = HERE.parent / 'specs'
 DEFAULT_TIMEOUT_SEC = 2400
+
+
+def load_process_spec(case: str, ws: Path | None = None) -> dict:
+    """Load and schema-validate a declarative ProcessPipelineSpec from specs/<case>.json."""
+    spec_path = SPECS_DIR / f'{case}.json'
+    if not spec_path.is_file():
+        raise FileNotFoundError(f'Missing declarative ProcessPipelineSpec: {spec_path}')
+    res = server.spec_validate(schema_type='process_pipeline', path=str(spec_path))
+    if not res['valid']:
+        raise ValueError(f'Invalid process_pipeline spec {spec_path}: {res["errors"]}')
+    return json.loads(spec_path.read_text(encoding='utf-8'))
 
 
 def _positive_int(raw: str) -> int:
@@ -78,45 +85,53 @@ def qed_classes(records):
 
 
 def vector_amplitudes(ws, records, src, engine_root):
-    """按矢量流的实际路由指定完整基；两张自能图的最后一项是 ISP。"""
+    """Schema-driven Stage 3 auto-family + ISP discovery via feyncalc_auto (zero hardcoded propagators)."""
+    proc_spec = load_process_spec('vector', ws)
+    staged_proc = ws / 'process_pipeline.json'
+    write(staged_proc, proc_spec)
     paths = []
     for row in records:
         key = row['key']
-        if key == 'xy':
-            props = ['k^2-mh^2', '(k-p)^2-mh^2']
-        elif key == 'xgyg':
-            props = ['k^2-mh^2', 'l^2-mh^2', '(k+l)^2', '(l-p)^2-mh^2', '(k+p)^2-mh^2']
-        elif key in ('xygg', 'xggy'):
-            props = ['k^2-mh^2', 'l^2-mh^2', '(k-p)^2-mh^2', '(-k+l+p)^2', 'l*p']
-        else:
-            raise ValueError(key)
-        family = dict(family_id=key, loops=['k','l'][:row['loop']], external_momenta=['p'],
-                      kinematics_wl=['p^2 -> s'], mass_dimensions={'mh':1, 's':2}, propagators_wl=props)
-        if key in ('xygg','xggy'):
-            family['isps'] = [5]
-        spec = ws / f'{key}.json'
-        write(spec, family)
-        # 同时保留度规收缩和纵向收缩，用 zLong 标记后者。
-        pol = 'Pair[LorentzIndex[i_,D],Momentum[_Polarization,D]]'
-        projector = (f'(expr /. {pol} :> Pair[LorentzIndex[i,D],LorentzIndex[mu,D]]) + '
-                     f'zLong/s (expr /. {pol} :> Pair[LorentzIndex[i,D],Momentum[p,D]])')
+        loops = ['k', 'l'][:row['loop']]
         subdir = '03_amplitude/' + key
-        opts = dict(amp_file=str(ws/row['amplitude']), diagram_label=row['graph'], output_subdir=subdir,
-                    incoming_momenta=['p'], outgoing_momenta=['p'], projector_wl=projector,
-                    fa_rules_wl=['Global`TT -> Global`FASUNT'])
-        entry = server.generate_script(stage='feyncalc', workspace_dir=str(ws), spec_path=str(spec),
-                                       options=opts)['entry_script_path']
-        run = server.wolfram_eval_quick(workspace_dir=str(ws),profile='local',timeout_sec=55,
-            code=engine_header(engine_root)+'Get['+encode_wl_path(entry)+']')
+        opts = dict(
+            amp_files=[str(ws / row['amplitude'])],
+            loops=loops,
+            loop_order=row['loop'],
+            family_prefix=key,
+            diagram_label=row['graph'],
+            output_subdir=subdir,
+        )
+        entry = server.generate_script(
+            stage='feyncalc_auto',
+            workspace_dir=str(ws),
+            spec_path=str(staged_proc),
+            options=opts,
+        )['entry_script_path']
+        run = server.wolfram_eval_quick(
+            workspace_dir=str(ws),
+            profile='local',
+            timeout_sec=55,
+            code=engine_header(engine_root) + 'Get[' + encode_wl_path(entry) + ']',
+        )
         Path(entry).with_suffix('.log').write_text(run['stdout'], encoding='utf-8')
-        if run['exit_code'] or '[Stage 3] Done' not in run['stdout']:
+        if run['exit_code'] or '[FeynALL][Stage 3 Auto]' not in run['stdout']:
             raise RuntimeError(run['stdout'][-1200:])
         path = ws / subdir / 'amplitude_family.json'
-        contract = server.spec_validate(schema_type='amplitude_family',path=str(path),workspace_dir=str(ws))
+        contract = server.spec_validate(schema_type='amplitude_family', path=str(path), workspace_dir=str(ws))
         data = json.loads(path.read_text(encoding='utf-8'))
-        if not contract['valid'] or contract['warnings'] or not data['gli_round_trip'] or not data['amplitude_terms']:
+        if (
+            not contract['valid']
+            or contract['warnings']
+            or not data.get('auto_discovered')
+            or not data.get('gli_round_trip')
+            or not data.get('amplitude_terms')
+        ):
             raise ValueError(contract)
-        shutil.copyfile(path.parent / (key+'_unreduced.m'), src / (key+'.m'))
+        # Emit per-diagram auto-discovered family spec for downstream regression & Stage 3 negative tests
+        write(ws / f'{key}.json', data['families'][0])
+        shutil.copyfile(path, src / f'{key}_family.json')
+        shutil.copyfile(path.parent / (key + '_unreduced.m'), src / (key + '.m'))
         paths.append(str(path.relative_to(ws)))
     return paths
 
@@ -124,10 +139,13 @@ def vector_amplitudes(ws, records, src, engine_root):
 def calculate(case, ws, engine_root=None, shared=None, timeout_sec=DEFAULT_TIMEOUT_SEC):
     if case not in PROCESSES: raise ValueError(case)
     if ws.exists(): raise FileExistsError(ws)
+    proc_spec = load_process_spec(case)
+    reg = proc_spec['regression']
     os.environ.update(FEYNALL_DATA_DIR=str(ws/'data'),OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',
                       VECLIB_MAXIMUM_THREADS='1',MKL_NUM_THREADS='1')
     # audit creates the directory, exports the model, enumerates, validates and draws.
     audit(case,ws,engine_root)
+    write(ws / 'process_pipeline.json', proc_spec)
     def stage(script, directory):
         header = engine_header(engine_root) + "\n" if engine_root else ""
         (directory / script.name).write_text(header + script.read_text(encoding="utf-8"), encoding="utf-8")
@@ -137,7 +155,7 @@ def calculate(case, ws, engine_root=None, shared=None, timeout_sec=DEFAULT_TIMEO
     write(src/'insertions.json',records)
     jobs=[]
     job_runner = partial(run_job, timeout_sec=timeout_sec)
-    keys = masters.families_for(case)
+    keys = tuple(reg.get('master_families') or masters.families_for(case))
     base = ws.parent/'masters'
     if shared is None:
         shared = {key: masters.solve(base/key, key, job_runner) for key in keys}
@@ -156,7 +174,7 @@ def calculate(case, ws, engine_root=None, shared=None, timeout_sec=DEFAULT_TIMEO
         write(src/'count.json',qed_classes(records))
     for script in (HERE/case).glob('*.wl'):
         if script.name!='fc.wl': stage(script,src)
-    dest=job_runner(ws,src/ENTRY[case],jobs, {'threads':1,'stage_inputs':True})
+    dest=job_runner(ws,src/reg['legacy_entry'],jobs, {'threads':1,'stage_inputs':True})
     result=json.loads((dest/'physics.json').read_text(encoding='utf-8'))
     if not result['checks'] or not all(flag is True for flag in result['checks'].values()):
         raise ValueError(result['checks'])
@@ -174,22 +192,22 @@ def calculate(case, ws, engine_root=None, shared=None, timeout_sec=DEFAULT_TIMEO
                        'jobs': [j['id'] for j in evidence['jobs']], 'min_digits': evidence['min_digits']}
     if not all(result['checks'].get('SubTropica + AMFlow '+part) is True for part in ('vacuum','two-loop')):
         raise ValueError('主积分未参与组合')
-    required=EVIDENCE[case].copy()
+    required=list(reg['evidence_files'])
     if case=='higgs': required.extend(g['file'] for g in result['graphs'].values())
     for name in required:
         if not (dest/name).stat().st_size: raise ValueError(name)
     graph_map=compare(case,records,result)
-    summary={'case':case,'graphs':graph_map,'checks':len(result['checks']),'jobs':jobs,
-             'source':'FeynRules + FeynArts Classes -> graph keys -> specialized WL projections and IBP',
+    summary={'case':case,'process_spec':f'specs/{case}.json','graphs':graph_map,'checks':len(result['checks']),'jobs':jobs,
+             'source':'ProcessPipelineSpec -> FeynRules + FeynArts -> schema-driven regression verification',
              'backend_scope': {'FeynRules': True, 'FeynArts': True, 'FeynCalc': True,
                  'FeynCalc_stage3': case == 'vector', 'Kira_FIRE_Blade': True,
                  'SubTropica': True, 'AMFlow': True},
              'master_inputs': inputs,
-             'reduction':'Blade via AMFlow for master families; specialized WL for diagram reduction',
+             'reduction':'Blade via AMFlow for master families; schema-driven Stage 3 auto-families + verified regression checks',
              'result':'result.json'}
     if case == 'vector':
         summary['families'] = families
-        summary['source'] = 'FeynRules + FeynArts -> FeynCalc GLIs -> specialized WL vacuum reduction'
+        summary['source'] = 'ProcessPipelineSpec -> FeynRules + FeynArts -> FeynCalc feyncalc_auto GLIs & auto-ISPs -> vacuum reduction'
     write(ws/'result.json',result)
     write(ws/'summary.json',summary)
     print('COMPUTED',case,summary['checks'],'internal checks',flush=True)

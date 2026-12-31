@@ -6,15 +6,17 @@ All contracts live in the user workspace and are validated via `spec_validate(sc
 ```text
 <workspace>/
 ├── project.json                        # Stage 0: sole convention authority
+├── process_pipeline.json               # Optional declarative ProcessPipelineSpec (Stage 1-6)
 ├── .feynall.json                       # Optional project-local profile/routing overrides
 ├── 01_model/model_spec.json            # Stage 1: FeynRules -> FeynArts model
 ├── 02_diagrams/diagrams_manifest.json  # Stage 2: FeynArts topologies & selected amplitudes
-├── 03_amplitude/amplitude_family.json  # Stage 3: FeynCalc algebra + GLI propagator basis
+├── 03_amplitude/amplitude_family.json  # Stage 3: FeynCalc algebra + auto-derived GLI families & ISPs
 ├── 04_ibp/ibp_reduction.json           # Stage 4: Master integrals + reduction rules
 ├── 05_analytic/master_integrals_analytic.json  # Stage 5a: SubTropica analytic series
 ├── 05_numeric/master_integrals_numeric.json    # Stage 5b: AMFlow high-precision numeric series
 ├── 06_report/
 │   ├── verification_report.json        # Stage 6: 5-layer audit & digit match
+│   ├── process_result.json             # Stage 6: universal ProcessResultSpec summary
 │   ├── result.tex / result.md
 │   └── reproduce_in_mathematica.wl     # Standalone Mathematica GUI reproduction script
 └── .feynall/jobs.db                    # Persistent local async job ledger
@@ -31,9 +33,11 @@ All contracts live in the user workspace and are validated via `spec_validate(sc
   *(Record $i^L$ explicitly — at $L=2$, $i^2 = -1$!)*
 
 ## Key Contract Fields Checked by `spec_validate`
-- `amplitude_family.json`: verifies $N = L(L+1)/2 + L E$ complete propagator basis, full-rank scalar-product matrix, `propagator_types` (`quadratic` vs `linear`), `feynman_prescriptions` (length `L`), `cut_vector` (length `N`), and `mass_dimensions` (required by Kira).
+- `process_pipeline.json` (`schema_type="process_pipeline"`): declarative end-to-end Stage 1–6 specification (`process_id`, `model_name`, `loop_orders`, `process: {incoming, outgoing}`, `stage3` projection/kinematics/auto-ISP flags, `masters_policy` IBP/precision/dual-backend rules, and optional `assembly` checks) — zero hardcoded propagators or per-process WL required.
+- `amplitude_family.json`: verifies $N = L(L+1)/2 + L E_{\text{indep}}$ complete propagator basis, full-rank scalar-product matrix, `propagator_types` (`quadratic` vs `linear`), `feynman_prescriptions` (length `L`), `cut_vector` (length `N`), and `mass_dimensions` (required by Kira). When generated via `generate_script(stage="feyncalc_auto", ...)`, also records `auto_discovered: true`, `isp_completions`, `topology_mappings` (Pak deduplication), and exact `gli_round_trip: true`.
 - `ibp_reduction.json`: verifies `reduction_complete: true`, `unreduced_integrals: []`, and explicit rational `coeff_wl` per master integral.
 - `master_integrals_analytic.json` & `master_integrals_numeric.json`: record exact `conventions` applied (`apply_universal_sign`, `amflow_epsorder`, `recursion_mode`, `apply_msbar_factor`) alongside per-order $\epsilon$ coefficients under top-level `"integrals": [{"id": "M1", ...}]`.
+- `process_result.json` (`schema_type="process_result"`): records `process_id`, `pipeline_mode`, `families_discovered`, `master_integrals_verified` (SubTropica + AMFlow provenance & digit matches), `assembled_observables`, `checks`, and `jobs`.
 
 ## Minimal Copy-Paste Examples (Validated by `spec_validate`)
 

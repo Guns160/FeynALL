@@ -101,6 +101,7 @@ def verify_pair(ws, key, analytic, numeric):
 
 def solve(ws, key, run_job, blade_dir=None):
     ws.mkdir(parents=True)
+    os.environ.setdefault('FEYNALL_ENGINES_ROOT', str(Path.home() / '.feynall' / 'engines'))
     os.environ['FEYNALL_DATA_DIR'] = str(ws/'data')
     blade = resolve_blade_dir(blade_dir)
     if not _is_valid_blade_dir(blade):
@@ -121,9 +122,9 @@ def solve(ws, key, run_job, blade_dir=None):
     dump(ws/'preflight.json', {'pak':pak, 'cache':cache, 'conventions':conversions})
     jobs, outputs = [], []
     for stage, name, settings in (
-        ('subtropica', FILES[0], dict(order=order, subtropica_dir=str(PLUGIN/'engines/subtropica'))),
+        ('subtropica', FILES[0], dict(order=order)),
         ('amflow', FILES[1], dict(target_max_eps_order=order, precision_digits=25, threads=1,
-                                blade_dir=str(blade), amflow_dir=str(PLUGIN/'engines/amflow'))),
+                                blade_dir=str(blade))),
     ):
         # 相对输出写入本次隔离作业，不能只校验日志和脚本的校验和。
         opts = dict(settings, integrals=targets, output_json_path='./'+name)

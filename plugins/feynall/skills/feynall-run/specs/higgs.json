@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "process_id": "higgs",
+  "title": "Heavy-Quark Induced H -> gamma gamma Form Factors at 1-Loop and 2-Loop QCD",
+  "model_name": "LiveModel",
+  "lagrangian_symbol": "LTotal",
+  "loop_orders": [1, 2],
+  "process": {
+    "incoming": ["S[1]"],
+    "outgoing": ["V[2]", "V[2]"]
+  },
+  "exclude_topologies": ["Reducible", "Tadpoles"],
+  "exclude_particles": ["V[2]", "S[1]"],
+  "prefactor_option": 1,
+  "stage3": {
+    "incoming_momenta": ["pH"],
+    "outgoing_momenta": ["p1", "p2"],
+    "external_momenta": ["p1", "p2"],
+    "conservation": ["pH -> p1 + p2"],
+    "kinematics_wl": ["p1^2 -> 0", "p2^2 -> 0", "p1*p2 -> s/2"],
+    "mass_dimensions": {"mh": 1, "s": 2},
+    "projector_wl": "expr",
+    "fa_rules_wl": ["Global`TT -> Global`FASUNT"],
+    "auto_complete_isps": true,
+    "pak_dedup": true,
+    "family_prefix": "higgs"
+  },
+  "masters_policy": {
+    "ibp_backend": "Blade",
+    "target_max_eps_order": 0,
+    "precision_digits": 20,
+    "numeric_point": {"mh": 1},
+    "threads": 1,
+    "require_dual_backend": true,
+    "subtraction": "Automatic"
+  },
+  "regression": {
+    "legacy_entry": "main.wl",
+    "evidence_files": ["amplitudes.m", "bare.m", "reductions.m"],
+    "master_families": ["faMass", "faVac"],
+    "expected_diagrams_by_loop": {"1": 2, "2": 12}
+  }
+}
