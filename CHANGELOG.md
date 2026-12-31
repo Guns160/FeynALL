@@ -4,13 +4,12 @@ All notable changes to **FeynALL** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
----
-
 ## [0.6.0] - 2026-12-31
 
 ### Added
+- **Optional pySecDec Auxiliary Cross-Check for AMFlow-Only Masters (PR #18)**:
+  - Added `generate_script(stage="pysecdec_aux")` and the `compare_pysecdec_aux` MCP tool (19 tools total). A strict opt-in gate (`pysecdec_aux.py`) selects only masters explicitly declared AMFlow-only (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) that have AMFlow coefficients and no analytic result; all other masters remain disabled and write no files.
+  - Added standalone Python driver `templates/pysecdec_aux.py.j2` (matching FeynALL/AMFlow conventions, supporting scale-1 families, restricted `parse_expr`, macOS Homebrew `gmake` / GNU Make >= 4 auto-detection, and `DistevalLibrary` worker cleanup), component-wise Re/Im tolerance comparison with truncation-order cap and SHA-256 provenance checks, `export_report` `auxiliary_status` (`inconsistent` blocks `PASS`, never certifies `PASS`), `setup_deps.sh --with-pysecdec` (external GPL-3.0 venv), optional `env_doctor` `tools.pysecdec`, and `tests/test_pysecdec_aux.py`.
 - **Schema-Driven Generic Stage 3–6 Pipeline (Issue #10)**:
   - Extended `schemas.py`, `templates.py`, `server.py`, and `pipeline-contracts.md` with universal contracts (`ProcessSpec`, `AmplitudeExtractionResult`, `FamilyExtractionResult`, `IBPReductionResult`, `MasterEvaluationResult`, `AssemblyResult`) and two new generic templates: `feyncalc_auto_family.wl.j2` (auto-extracts propagators, `SFAD`/`GLI` families, and independent scalar products directly from `FCFAConvert` with round-trip verification and Alexey Pak deduplication — zero hardcoded propagators) and `blade_run.wl.j2` (generic Blade IBP reducer emitting `ibp_result.json`).
   - Added the universal JSON-spec orchestrator [`plugins/feynall/skills/feynall-run/scripts/pipeline.py`](plugins/feynall/skills/feynall-run/scripts/pipeline.py) and five process specs (`phi4_selfenergy.json`, `mass.json`, `higgs.json`, `vector.json`, `magnetic.json`), verified live end-to-end on the brand-new 2-loop $\phi^4$ zero-momentum self-energy $\Sigma(p=0)$ (2 auto-discovered families, Blade IBP, SubTropica `v2.0.0` `HyperFLINT` $\parallel$ AMFlow `2.0` C++ `desolver` matching to 26.14–50.0 digits, exact UV poles + Davydychev–Tausk Clausen $\mathrm{Cl}_2(\pi/3)$ finite part to >25 digits, 14/14 checks PASS) plus all four classic 2-loop live regression cases (`tests/test_generic_pipeline.py`).

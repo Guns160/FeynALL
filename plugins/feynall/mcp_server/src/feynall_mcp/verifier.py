@@ -15,6 +15,7 @@ from typing import Any, Mapping, Sequence
 import mpmath
 
 from feynall_mcp.encoding import encode_wl_path, normalize_posix_path, validate_workspace_path
+from feynall_mcp.pysecdec_aux import load_current_aux_report
 
 
 class ExpressionSecurityError(ValueError):
@@ -817,6 +818,17 @@ def export_calculation_report(
             status = "PENDING/CHECK"
             verif = {}
 
+    # Optional pySecDec cross-check of AMFlow-only masters: auxiliary, never upgrades the status.
+    aux_report, aux_invalid = load_current_aux_report(ws, digests.get("numeric_sha256"))
+    if aux_invalid:
+        invalidation_reasons.append(aux_invalid)
+    auxiliary_status = aux_report.get("verdict", "stale" if aux_invalid else "not_run")
+    if aux_report.get("blocks_pass") or auxiliary_status == "inconsistent":
+        invalidation_reasons.append("pySecDec auxiliary check disagrees with AMFlow for an AMFlow-only master; status cannot be PASS")
+        status = "PENDING/CHECK"
+    elif auxiliary_status == "stale" and not aux_invalid:
+        invalidation_reasons.append("pySecDec auxiliary run was planned against a different AMFlow numeric file")
+
     project_name = proj.get("project_name", ws.name)
     conventions = proj.get("conventions", {})
     output_files: list[str] = []
@@ -897,6 +909,26 @@ def export_calculation_report(
                         f"| `{ir['integral_id']}` | `eps^{o['eps_power']}` | `{o['analytic_re']}` | `{o['numeric_re']}` | `{o['rel_err']}` | `{o['matching_digits']}` | `{'PASS' if o['passed'] else 'FAIL'}` |"
                     )
             md_lines.append("")
+        if aux_report.get("integrals"):
+            md_lines += [
+                "## AMFlow-only masters: pySecDec auxiliary check",
+                "",
+                f"Overall: `{auxiliary_status}` (auxiliary, low precision; never certifies digits). "
+                f"Tolerance: {aux_report.get('sigma_tolerance')} sigma of the pySecDec error estimate.",
+                "",
+                "| Integral | Reason | Order | AMFlow (Re, Im) | pySecDec (Re, Im) | sigma | Pull | Verdict |",
+                "|---|---|---:|---:|---:|---:|---:|:---:|",
+            ]
+            for ir in aux_report["integrals"]:
+                if not ir.get("orders"):
+                    md_lines.append(f"| `{ir.get('integral_id')}` | `{ir.get('reason')}` | - | - | - | - | - | `{ir.get('verdict')}` |")
+                for o in ir.get("orders", []):
+                    md_lines.append(
+                        f"| `{ir.get('integral_id')}` | `{ir.get('reason')}` | `eps^{o['eps_power']}` | "
+                        f"`{o['amflow_re']}, {o['amflow_im']}` | `{o['pysecdec_re']}, {o['pysecdec_im']}` | "
+                        f"`{o['pysecdec_sigma']}` | `{o['pull_sigma']}` | `{o['verdict']}` |"
+                    )
+            md_lines.append("")
         if diagrams:
             md_lines += ["## Diagrams", ""] + [f"- `{d}`" for d in diagrams] + [""]
         if stage_scripts:
@@ -932,6 +964,7 @@ def export_calculation_report(
     return {
         "project_name": project_name,
         "verification_status": status,
+        "auxiliary_status": auxiliary_status,
         "invalidation_reasons": invalidation_reasons,
         "output_files": output_files,
         "latex_snippet": latex_snippet,

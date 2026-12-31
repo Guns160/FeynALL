@@ -30,6 +30,7 @@ Consult `references/pipeline-contracts.md` for full JSON schemas and `references
   - Always translate via `convert_conventions` so SubTropica's universal `(-1)^Total[a]` sign, AMFlow's `e^{L γ_E ε}` factor, AMFlow's `epsorder = K + 2L + 2` headroom, and `"RecursionMode" -> "AMF"` physical-region guard are enforced automatically.
 - **Stage 6 — Verify, Cache & Export (`loop-verify-report`)**:
   - Call `compare_numeric` to verify order-by-order agreement (target ≥ 15–30 digits across ≥ 2 kinematic points when multi-scale).
+  - Only for AMFlow-only masters (no analytic result) and only if pySecDec is installed: optional `pysecdec_aux` stage + `compare_pysecdec_aux` low-precision cross-check (never enabled for other masters).
   - Store newly verified master integrals into `~/.feynall/mi_cache.sqlite` via `mi_cache_lookup(action="store", ...)` and inspect measured speedup telemetry via `accel_profile(action="telemetry")`.
   - Call `export_report(formats=["latex", "markdown", "mathematica_bundle"])` to emit `.tex`, `.md`, `verification_report.json`, and standalone `reproduce_in_mathematica.wl`.
 

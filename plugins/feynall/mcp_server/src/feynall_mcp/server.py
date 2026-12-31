@@ -1,6 +1,6 @@
 """FeynALL Local MCP Server (FastMCP / MCPServer stdio transport).
 
-Exposes 14 HEP pipeline & compute orchestration tools and 4 read-only resources,
+Exposes 19 HEP pipeline & compute orchestration tools and 5 read-only resources,
 cooperating seamlessly with Wolfram Official Cloud MCP (Tier B) and Local MCP (Tier C).
 """
 
@@ -42,6 +42,7 @@ from feynall_mcp.jobs import (
     run_wolfram_eval_quick,
     submit_job as _submit_job,
 )
+from feynall_mcp.pysecdec_aux import compare_pysecdec_aux_files
 from feynall_mcp.profiles import (
     load_global_profiles,
     load_profiles,
@@ -102,7 +103,7 @@ _STAGE_DIRS = (
 
 
 # ---------------------------------------------------------------------------
-# Group A: Synchronous Fast Tools (9 tools)
+# Group A: Synchronous Fast Tools (10 tools)
 # ---------------------------------------------------------------------------
 
 
@@ -371,6 +372,7 @@ def generate_script(
         "ibp_blade",
         "subtropica",
         "amflow",
+        "pysecdec_aux",
         "assemble",
     ],
     workspace_dir: str,
@@ -388,6 +390,12 @@ def generate_script(
       - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("MMA" for source-only or remote installs, "CPP" auto-selected for local solver binaries; explicit override supported), amflow_dir (str), threads (int), apply_msbar_factor (bool), ibp_reducer ("Blade"|"Kira"|"FiniteFlow+LiteRed"|"FIRE+LiteRed"), blade_dir (worker directory containing Blade.wl and install.m).
       - ibp_blade: blade_dir (worker path), threads (int), blade_prescriptions (one integer per propagator, distinct from AMFlow loop prescriptions).
       - ibp_kira: r (int), s (int), threads (int), symbol_to_replace_by_one (str).
+      - pysecdec_aux (optional auxiliary cross-check, AMFlow-only masters ONLY): amflow_only (dict id -> reason, reasons:
+        nolr|elliptic|physicalpoint|subtropica_failed|early_route_to_amflow; required, otherwise nothing is generated),
+        numeric_path, analytic_path (masters with an analytic result are refused unless reason is physicalpoint),
+        numeric_point (defaults to the AMFlow file kin_point), epsrel (1e-4), timeout_sec (1800), threads (4),
+        contour_deformation ("auto"|bool). Returns applicable=False and writes nothing when no master qualifies.
+        Run the script with the pySecDec interpreter (submit_job does this), then call compare_pysecdec_aux.
     """
     return generate_stage_scripts(
         stage=stage,
@@ -436,6 +444,26 @@ def compare_numeric(
         target_digits=target_digits,
         measure_ratio=measure_ratio,
         workspace_dir=workspace_dir,
+    )
+
+
+@mcp.tool()
+def compare_pysecdec_aux(
+    workspace_dir: str,
+    numeric_path: str | None = None,
+    pysecdec_path: str | None = None,
+    sigma_tolerance: float = 5.0,
+) -> dict[str, Any]:
+    """Auxiliary AMFlow-vs-pySecDec check for AMFlow-only masters (no analytic result); writes 06_report/pysecdec_aux_report.json.
+
+    Verdict per eps order uses pySecDec's error estimate: consistent if |diff| <= sigma_tolerance*sigma, inconclusive if
+    pySecDec's error exceeds 10% of the value, inconsistent otherwise. Never certifies PASS; 'inconsistent' blocks PASS.
+    """
+    return compare_pysecdec_aux_files(
+        workspace_dir=workspace_dir,
+        numeric_path=numeric_path,
+        pysecdec_path=pysecdec_path,
+        sigma_tolerance=sigma_tolerance,
     )
 
 

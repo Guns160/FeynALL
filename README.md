@@ -51,7 +51,7 @@ Lagrangian / Process Spec (.fr / JSON)
 
 | Tier | Server / Runtime | Primary Role |
 |---|---|---|
-| **Tier A (Required)** | **`feynall-mcp`** (bundled local `stdio` MCP, 18 tools / 5 resources) | Executes local, WSL2, SSH, and Slurm Mathematica/Wolfram, IBP, SubTropica, and AMFlow jobs; enforces conventions, caches, and verification contracts. |
+| **Tier A (Required)** | **`feynall-mcp`** (bundled local `stdio` MCP, 19 tools / 5 resources) | Executes local, WSL2, SSH, and Slurm Mathematica/Wolfram, IBP, SubTropica, and AMFlow jobs; enforces conventions, caches, and verification contracts. |
 | **Tier B (Recommended)** | **Wolfram Official Cloud MCP** (user-connected remote HTTP) | Stateless Wolfram Language documentation lookup (`WolframContext`), PolyLog/MZV numerical checks, and rapid symbolic sanity checks while local kernels are busy. |
 | **Tier C (Optional)** | **Wolfram Official Local MCP** (`Wolfram/AgentTools`, Mathematica 15+) | Interactive `.nb` notebook authoring and inspection (`ReadNotebook`/`WriteNotebook`), `CodeInspector`, and `TestReport`. |
 
@@ -318,6 +318,7 @@ When publishing results computed with FeynALL, **always cite the upstream physic
 | [**MPSolve**](https://github.com/robol/MPSolve) | Multiprecision polynomial rootfinder (optional C++ `desolver`) | Bini & Robol, *J. Comput. Appl. Math.* 272 (2014) 276 [`doi:10.1016/j.cam.2013.04.037`] | **GPL-3.0** |
 | [**FLINT**](https://flintlib.org) | Number theory & polynomial arithmetic (`HyperFLINT`, Blade, FIRE 7) | The FLINT team, *FLINT: Fast Library for Number Theory* | **LGPL-3.0-or-later** |
 | [**GiNaC**](https://www.ginac.de) | Multiple polylogarithm evaluation (`ginsh`) & Kira dependency | Bauer, Frink, Kreckel, *J. Symb. Comput.* 33 (2002) 1 [`cs/0004015`] | **GPL-2.0-or-later** |
+| [**pySecDec**](https://github.com/gudrunhe/secdec) | Optional auxiliary cross-check for AMFlow-only masters | Borowka et al., *CPC* 222 (2018) 313 [`arXiv:1703.09692`]; Heinrich et al., *CPC* 273 (2022) 108267 [`arXiv:2108.10807`], *CPC* 295 (2024) 108956 [`arXiv:2305.19768`] | **GPL-3.0** |
 
 ### (c) How to Cite
 

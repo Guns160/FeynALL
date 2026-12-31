@@ -63,6 +63,9 @@ def build_remote_tool_command(
         fire = shlex.quote(str(tools.get("fire7", "FIRE7")))
         stem = shlex.quote(entry_name[:-7])
         return f"{fire} -c {stem}"
+    if stage == "pysecdec_aux" and entry_name.endswith(".py"):
+        py = shlex.quote(str(tools.get("pysecdec_python", "python3")))
+        return f"{py} {q_entry}"
     ws = shlex.quote(str(tools.get("wolframscript", "wolframscript")))
     return f"{ws} -file {q_entry}"
 

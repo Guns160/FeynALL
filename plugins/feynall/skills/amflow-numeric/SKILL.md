@@ -38,7 +38,8 @@ Consult `references/amflow2-api.md` and `references/physical-contours.md` before
    - On **Windows native**, prefer a remote Linux SSH/Slurm profile or WSL2 Linux Wolfram Engine for AMFlow 2.0's C++ `diffeq_solver` (use `"DESolver" -> "MMA"` locally only for tiny 1-loop / simple 2-loop tests).
    - Preview heavy cluster runs with `submit_job(..., dry_run=true)`, then submit via `submit_job(stage="amflow", ...)`.
    - Poll cleanly via `job_status(workspace_dir, job_id, wait_seconds=20)`, inspect progress via `job_logs`, and pull results via `job_fetch_outputs`.
-5. **Cross-Check & Log Telemetry**: Pass `05_numeric/master_integrals_numeric.json` directly to `compare_numeric` (`loop-verify-report` skill), store verified points via `mi_cache_lookup(action="store", ...)`, and view speedup comparisons via `accel_profile(action="telemetry")`.
+5. **Optional pySecDec Auxiliary Check (AMFlow-only masters ONLY)**: When a master has no trustworthy analytic result (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) and pySecDec is installed (`env_doctor` → optional `tools.pysecdec`), call `generate_script(stage="pysecdec_aux", options={"amflow_only": {"M3": "elliptic"}})`, `submit_job(stage="pysecdec_aux", ...)`, then `compare_pysecdec_aux`. It is a low-precision sanity check (never certifies PASS; `inconsistent` blocks PASS); masters with an analytic result, linear propagators, cuts, or non-`+i0` prescriptions are refused. See `references/pysecdec-aux.md`.
+6. **Cross-Check & Log Telemetry**: Pass `05_numeric/master_integrals_numeric.json` directly to `compare_numeric` (`loop-verify-report` skill), store verified points via `mi_cache_lookup(action="store", ...)`, and view speedup comparisons via `accel_profile(action="telemetry")`.
 
 ## Wolfram Official MCP Cooperation
 - **Tier A (`feynall`)**: Strictly required for all AMFlow execution (never call Wolfram Cloud MCP for AMFlow).

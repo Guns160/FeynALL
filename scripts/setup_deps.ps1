@@ -23,6 +23,7 @@ param(
 
     [string]$WslDistro = "",
     [switch]$WithWL,
+    [switch]$WithPySecDec,
     [switch]$DryRun,
     [switch]$Yes,
     [switch]$KeepBuild
@@ -197,6 +198,13 @@ if ($WithWL) {
     } else {
         Write-Warning "-WithWL requested, but wolframscript.exe was not found on Windows."
     }
+}
+
+# Optional pySecDec (auxiliary cross-check of AMFlow-only masters): Linux/macOS/WSL2 only
+if ($WithPySecDec) {
+    Write-Warning ("-WithPySecDec: pySecDec builds integration libraries with GNU make + g++ and is not supported on native Windows. " +
+        "Inside WSL2 run: bash scripts/setup_deps.sh --with-pysecdec, then route stage 'pysecdec_aux' to the WSL2 profile " +
+        "(tools.pysecdec_python = ~/.feynall/venvs/pysecdec/bin/python).")
 }
 
 Write-Host "========================================================================"
