@@ -59,8 +59,8 @@ ENGINE_SPECS: dict[str, dict[str, Any]] = {
         "upstream_commit": "994cee43d52f56bed916014dcb54d768bd7833aa",
         "fork_repo": "https://github.com/Guns160/SubTropica.git",
         "fork_branch": "feynall",
-        "fork_tag": "feynall-v2.0.0-r1",
-        "fork_commit": "8063773c087880e02e640e86c90f178ac6fef074",
+        "fork_tag": "feynall-v2.0.0-r2",
+        "fork_commit": "ae787d94f3085b78122cd4c216f6935a1a1bdc7a",
         # Local FeynALL-authored bundle files kept alongside synced fork files
         "local_files": {"README.md", "PATCH_VERSION.json"},
         "synced_files": {

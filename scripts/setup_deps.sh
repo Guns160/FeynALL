@@ -766,12 +766,15 @@ build_mpsolve_macos() {
         autoreconf -fi || exit 1
       fi
     fi
-    # MPSolve configure.ac honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
+    # MPSolve 3.2.1 defines `enum { false = 0, true = 1 } mps_boolean;` in include/mps/types.h,
+    # which fails under Apple Clang 21 / C23 where `false`/`true` are keywords unless -std=gnu11 is set.
+    # configure.ac also honors GMP_CFLAGS / GMP_LDFLAGS (not --with-gmp).
+    CFLAGS="-std=gnu11 -O2 -Wno-implicit-function-declaration -Wno-incompatible-function-pointer-types" \
     CPPFLAGS="-I${BREW_PREFIX}/include" \
     LDFLAGS="-L${BREW_PREFIX}/lib" \
     GMP_CFLAGS="-I${BREW_PREFIX}/include" \
     GMP_LDFLAGS="-L${BREW_PREFIX}/lib" \
-    ./configure --prefix="${HOME}/.local" --disable-matlab --disable-octave --disable-examples --disable-ui || exit 1
+    ./configure --prefix="${HOME}/.local" --disable-examples --disable-ui --disable-documentation || exit 1
     make -j "${NCPU}" || exit 1
     make install || exit 1
   ) || return 1

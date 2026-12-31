@@ -10,7 +10,7 @@ Every Wolfram Language runtime file bundled under `plugins/feynall/engines/` is 
 
 | Engine | Upstream Commit | Integration Branch | Pinned Tag | Fork Commit | Bundled Diff Policy |
 |---|---|---|---|---|---|
-| **SubTropica 2.0.0** | `SubTropica/SubTropica@v2.0.0` (`994cee4`) | `Guns160/SubTropica@feynall` | `feynall-v2.0.0-r1` | `8063773` | `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m` byte-identical to upstream (0 diff lines); minimal zero-whitespace-noise portability patch in `SubTropica.wl` |
+| **SubTropica 2.0.0** | `SubTropica/SubTropica@v2.0.0` (`994cee4`) | `Guns160/SubTropica@feynall` | `feynall-v2.0.0-r2` | `ae787d9` | `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m` byte-identical to upstream (0 diff lines); minimal zero-whitespace-noise portability patch in `SubTropica.wl` |
 | **AMFlow 2.0** | `multiloop-pku/amflow@master` (`e3f29c9`) | `Guns160/AMFlow@feynall` | `feynall-v2.0-r1` | `3080c76` | `FiniteFlow+LiteRed/sup.m` byte-identical to upstream; 1-line path sanitization in `DESolver.m`; minimal path-neutral `ibp_interface/*` adapters + Blade 2-master-kernel subkernel fix + `DESolver -> "MMA"` default & `DirectCPPBatch` fix in `AMFlow.m` |
 
 ### Default Bundled Channel vs. Acceleration Channel Evaluation (Issue #11)
@@ -36,13 +36,14 @@ To keep upstream contributions surgical, reviewable, and free of FeynALL-specifi
 ### (b) SubTropica / HyperFLINT: LibraryLink Teardown, OpenMP Thread Safety & CMake Portability
 
 - **Upstream**: [`SubTropica/SubTropica`](https://github.com/SubTropica/SubTropica) (`main` / `v2.0.0` @ `994cee4`)
-- **Clean PR branch**: [`Guns160/SubTropica@upstream-pr/fix-hyperflint-librarylink-and-cmake`](https://github.com/SubTropica/SubTropica/compare/main...Guns160:SubTropica:upstream-pr/fix-hyperflint-librarylink-and-cmake) (commit `c75beec`, **7 files, +176 / -47 lines**)
+- **Clean PR branch**: [`Guns160/SubTropica@upstream-pr/fix-hyperflint-librarylink-and-cmake`](https://github.com/SubTropica/SubTropica/compare/main...Guns160:SubTropica:upstream-pr/fix-hyperflint-librarylink-and-cmake) (commits `c75beec` + `6c2851c`, **8 files**)
 - **Fixes included**:
   1. **`HyperFLINT/bridge/librarylink/hf_library.cpp`**: Call `hyperflint::lr_search::reset_lr_memos()` strictly before `flint_cleanup_master()` in every LibraryLink entry point (`hf_find_lr_orders`, `hf_factor_table`, `hf_find_lr_orders_scan`, `hf_hyperflint_sym`, `hf_clear_state`) and `WolframLibrary_uninitialize` so no FLINT objects outlive `flint_cleanup_master()` or `dlclose`.
-  2. **`HyperFLINT/src/core/poly.cpp`**: Replace unsynchronized `static int cached = -1` in `mul_narrow_enabled()` and double-checked non-atomic `DumpMulState::initialized` with C++11 thread-safe static initialization under OpenMP.
-  3. **`HyperFLINT/CMakeLists.txt` & `HyperFLINT/scripts/build_static_flint.sh`**:
+  2. **`HyperFLINT/src/integrator/integration_step.cpp:1557`**: Guard `#pragma omp for schedule(dynamic, 1)` in `check_divergences_pass` with `#ifdef HF_OMP_FULL_SCHEDULES` (falling back to `schedule(static, 1)` in `hyperflint_nomp_sd`), eliminating the leaked `___kmpc_dispatch_deinit` undefined symbol that broke Wolfram's bundled `libiomp5.dylib` on Apple Silicon macOS.
+  3. **`HyperFLINT/src/core/poly.cpp`**: Replace unsynchronized `static int cached = -1` in `mul_narrow_enabled()` and double-checked non-atomic `DumpMulState::initialized` with C++11 thread-safe static initialization under OpenMP.
+  4. **`HyperFLINT/CMakeLists.txt` & `HyperFLINT/scripts/build_static_flint.sh`**:
      - Auto-detect Homebrew `libomp` on macOS (`arm64` & `x86_64`), static `libflint.a`/`libgmp.a`/`libmpfr.a` locations, and add missing `-Wl,-U,_mi_*` weak symbols when `HF_MIMALLOC=OFF`.
      - Derive `_HF_STATIC_FLINT_INCLUDE_DIRS` from `HF_FLINT_STATIC_ARCHIVE` and prepend it ahead of system `FLINT_INCLUDE_DIRS` to prevent FLINT 3.0/3.4 header/archive ABI mismatches.
      - Exclude `c_abi.cpp` from `hyperflint_nomp_sd` (`HF_SOURCES_LIBRARYLINK`), guard `mimalloc` hooks cleanly under `#ifdef HF_USE_MIMALLOC`, pass `-Wl,--no-as-needed` for Linux LibraryLink CTest, and pass `-fexceptions` in `build_static_flint.sh`.
-  4. **`HyperFLINT/scripts/build_librarylink_dylib.sh`**: Enforce the `__kmpc_dispatch_deinit == 0` symbol gate on Linux alongside macOS.
-- **Verification**: Passes all 74 core C++ / LR-search / `dlopen` LibraryLink CTests and ABI symbol gates on Linux x86_64 and Apple Silicon (`macos-arm64`) GitHub Actions runners.
+  5. **`HyperFLINT/scripts/build_librarylink_dylib.sh`**: Fix the command-substitution subshell bug (`$(... rc=1 ...)`) in `gate_macos` and `gate_linux` that silently exited `0` when an ABI/OpenMP symbol gate failed, and enforce `__kmpc_dispatch_deinit == 0` on both macOS and Linux.
+- **Verification**: Passes all 74 core C++ / LR-search / `dlopen` LibraryLink CTests, Mach-O/ELF ABI gates (`fmpz=0`, `___kmpc_dispatch_deinit=0`, `___kmpc_fork_call=1`), and multi-facet in-process LibraryLink stress & reload cycles on Linux x86_64 and Apple Silicon (`macos-26` arm64) GitHub Actions runners.

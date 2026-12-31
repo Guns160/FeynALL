@@ -252,13 +252,14 @@ fi
 # Download and extract polymake 4.15
 mkdir -p "${SRC_BASE}"
 TARBALL="${SRC_BASE}/polymake-${POLYMAKE_VERSION}.tar.gz"
-SRC_DIR="${SRC_BASE}/polymake-${POLYMAKE_TAG}"
+SRC_DIR="${SRC_BASE}/polymake-${POLYMAKE_VERSION}"
 
 if [[ ! -f "${SRC_DIR}/configure" ]]; then
   echo "==> Downloading polymake ${POLYMAKE_TAG} from GitHub..."
   curl -fsSL "${POLYMAKE_TARBALL_URL}" -o "${TARBALL}"
   rm -rf "${SRC_DIR}"
-  tar xzf "${TARBALL}" -C "${SRC_BASE}"
+  mkdir -p "${SRC_DIR}"
+  tar xzf "${TARBALL}" --strip-components=1 -C "${SRC_DIR}"
 fi
 
 # Patch support/configure.pl deterministically for Homebrew GCC on macOS (Issue #1 items 5d-5e)

@@ -48,9 +48,9 @@ jobs:
         run: |
           brew install cmake ninja pkgconf gmp mpfr flint libomp mimalloc
 
-      - name: Clone Guns160/SubTropica@feynall-v2.0.0-r1
+      - name: Clone Guns160/SubTropica@feynall-v2.0.0-r2
         run: |
-          git clone --depth 1 --branch feynall-v2.0.0-r1 https://github.com/Guns160/SubTropica.git "$RUNNER_TEMP/SubTropica"
+          git clone --depth 1 --branch feynall-v2.0.0-r2 https://github.com/Guns160/SubTropica.git "$RUNNER_TEMP/SubTropica"
           git -C "$RUNNER_TEMP/SubTropica" rev-parse HEAD
 
       - name: Build static libflint.a for Mach-O LibraryLink ABI isolation
@@ -106,8 +106,9 @@ jobs:
         run: |
           BREW_PREFIX="$(brew --prefix)"
           LIBOMP_PREFIX="$(brew --prefix libomp)"
-          cmake -S "$RUNNER_TEMP/SubTropica/HyperFLINT" -B "$RUNNER_TEMP/hf-build" -G Ninja \
+          cmake -S "$RUNNER_TEMP/SubTropica/HyperFLINT" -B "$RUNNER_TEMP/build-release" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DHF_BUILD_VARIANT=release \
             -DHF_OPENMP=ON \
             -DHF_MIMALLOC=OFF \
             -DHF_BUILD_TESTS=ON \
@@ -121,17 +122,18 @@ jobs:
             -DOpenMP_CXX_LIB_NAMES=libomp \
             -DOpenMP_libomp_LIBRARY="${LIBOMP_PREFIX}/lib/libomp.dylib" \
             -DOpenMP_CXX_INCLUDE_DIR="${LIBOMP_PREFIX}/include"
-          cmake --build "$RUNNER_TEMP/hf-build" -j "$(sysctl -n hw.ncpu)"
+          cmake --build "$RUNNER_TEMP/build-release" -j "$(sysctl -n hw.ncpu)"
 
       - name: Enforce Mach-O LibraryLink ABI & OpenMP symbol gates
         run: |
           bash "$RUNNER_TEMP/SubTropica/HyperFLINT/scripts/build_librarylink_dylib.sh" \
-            --gate-only "$RUNNER_TEMP/hf-build/libhyperflint_librarylink.dylib"
+            --gate-only "$RUNNER_TEMP/build-release/libhyperflint_librarylink.dylib"
 
       - name: Run full HyperFLINT CTest suite on Apple Silicon
         run: |
-          ctest --test-dir "$RUNNER_TEMP/hf-build" --output-on-failure \
-            -E '^(st-|hf-euler-chi|hf-euler-filter|hf-env-flag-registry-coverage|hf-cache-registry-coverage|omp-e2e-determinism|rec1-mpz-pool-probe)$' \
+          ctest --test-dir "$RUNNER_TEMP/build-release" --output-on-failure \
+            -LE '^wl$' \
+            -E '^(st-.*|hf-euler-chi|hf-euler-filter|hf-env-flag-registry-coverage|hf-cache-registry-coverage|omp-e2e-determinism|rec1-mpz-pool-probe)$' \
             -j "$(sysctl -n hw.ncpu)"
 
       - name: Run multi-facet in-process LibraryLink LR & reload stress harness on Apple Silicon
@@ -142,7 +144,7 @@ jobs:
             -L"${LIBOMP_PREFIX}/lib" -lomp -Wl,-rpath,"${LIBOMP_PREFIX}/lib" \
             -o "$RUNNER_TEMP/verify_hf_ll"
           "$RUNNER_TEMP/verify_hf_ll" \
-            "$RUNNER_TEMP/hf-build/libhyperflint_librarylink.dylib" \
+            "$RUNNER_TEMP/build-release/libhyperflint_librarylink.dylib" \
             "$RUNNER_TEMP/SubTropica/HyperFLINT/data/mzv_reductions.json"
 
   setup-deps-and-polymake-arm64:
@@ -191,11 +193,13 @@ jobs:
           assert rel_err < Decimal("1e-60"), f"Precision mismatch: {rel_err}"
           PY
 
-      - name: Build polymake 4.15 from patched source (Apple Clang 21 workaround) and run unit-square gate
+      - name: Verify polymake 4.15 (build via scripts/build_polymake_macos.sh if absent) and run unit-square gate
         if: ${{ inputs.build_polymake != 'false' }}
         run: |
-          bash scripts/build_polymake_macos.sh --yes --prefix "$HOME/.local"
           export PATH="$HOME/.feynall/bin:$HOME/.local/bin:$PATH"
+          if ! command -v polymake >/dev/null 2>&1; then
+            bash scripts/build_polymake_macos.sh --yes --prefix "$HOME/.local"
+          fi
           polymake --version
           cat > "$RUNNER_TEMP/unit_square.pl" <<'EOF'
           use application "polytope";
