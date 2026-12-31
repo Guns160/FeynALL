@@ -20,14 +20,14 @@ Every Wolfram Language runtime file bundled under `plugins/feynall/engines/` is 
 
 ---
 
-## 2. Prepared Upstream Pull Request Branches
+## 2. Candidate Upstream Fixes (Not Yet Submitted)
 
-To keep upstream contributions surgical, reviewable, and free of FeynALL-specific packaging changes, dedicated PR branches sit directly on top of each upstream default branch:
+The fixes below live on each fork's `feynall` integration branch. They are kept surgical and free of FeynALL-specific packaging so they can be proposed upstream later; no upstream pull request or dedicated PR branch has been published yet.
 
 ### (a) AMFlow: Two `diffeq_solver` Bug Fixes
 
 - **Upstream**: [`multiloop-pku/amflow`](https://gitlab.com/multiloop-pku/amflow) (`master` @ `e3f29c9`)
-- **Clean PR branch**: [`Guns160/AMFlow@upstream-pr/fix-desolver-poles-all-and-method2`](https://github.com/Guns160/AMFlow/compare/main...upstream-pr/fix-desolver-poles-all-and-method2) (commit `4bc5414`, **2 files, +3 / -2 lines**)
+- **Fork location**: [`Guns160/AMFlow@feynall`](https://github.com/Guns160/AMFlow/tree/feynall) (**2 files, +3 / -2 lines**)
 - **Fixes included**:
   1. **`diffeq_solver/src/diffeq.cpp` (`Segments::run`)**: Transform `poles_all` into `[0, 1]` segment coordinates alongside `poles_phy` (`for (auto& pole : poles_all) pole = a * pole + b;`), fixing missed pole-radius adaptation and unnecessary precision inflation along analytic continuation paths.
   2. **`diffeq_solver/src/mpsolver.cpp` (`MPSolver::amflow`)**: Change `else if (method == 1)` to `else if (method == 1 || method == 2)` before calling `regular_run(seg_run, bc);`, fixing the bug where `method == 2` computed `seg_run` via `Method::Zero` and then silently skipped `regular_run`.
@@ -36,7 +36,7 @@ To keep upstream contributions surgical, reviewable, and free of FeynALL-specifi
 ### (b) SubTropica / HyperFLINT: LibraryLink Teardown, OpenMP Thread Safety & CMake Portability
 
 - **Upstream**: [`SubTropica/SubTropica`](https://github.com/SubTropica/SubTropica) (`main` / `v2.0.0` @ `994cee4`)
-- **Clean PR branch**: [`Guns160/SubTropica@upstream-pr/fix-hyperflint-librarylink-and-cmake`](https://github.com/SubTropica/SubTropica/compare/main...Guns160:SubTropica:upstream-pr/fix-hyperflint-librarylink-and-cmake) (commits `c75beec` + `6c2851c`, **8 files**)
+- **Fork location**: [`Guns160/SubTropica@feynall`](https://github.com/Guns160/SubTropica/tree/feynall) (**8 files**)
 - **Fixes included**:
   1. **`HyperFLINT/bridge/librarylink/hf_library.cpp`**: Call `hyperflint::lr_search::reset_lr_memos()` strictly before `flint_cleanup_master()` in every LibraryLink entry point (`hf_find_lr_orders`, `hf_factor_table`, `hf_find_lr_orders_scan`, `hf_hyperflint_sym`, `hf_clear_state`) and `WolframLibrary_uninitialize` so no FLINT objects outlive `flint_cleanup_master()` or `dlclose`.
   2. **`HyperFLINT/src/integrator/integration_step.cpp:1557`**: Guard `#pragma omp for schedule(dynamic, 1)` in `check_divergences_pass` with `#ifdef HF_OMP_FULL_SCHEDULES` (falling back to `schedule(static, 1)` in `hyperflint_nomp_sd`), eliminating the leaked `___kmpc_dispatch_deinit` undefined symbol that broke Wolfram's bundled `libiomp5.dylib` on Apple Silicon macOS.

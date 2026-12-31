@@ -4,6 +4,20 @@ All notable changes to **FeynALL** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- **pySecDec driver: `parse_expr` code-execution escape closed**: `wl_to_sympy` and the generated `pysecdec_aux.py.j2` driver now validate every expression with an AST whitelist (identifiers without leading underscore, int/float literals, `+ - * / **`, unary `+/-`, `sqrt(x)`) before sympy's `eval`-based `parse_expr`; attribute chains such as `().__class__.__base__` are rejected. The generated header comment now strips every line-breaking control character (`\r`, `\x0b`, `\x0c`, `\x85`, `\u2028`, `\u2029`), not only `\n`.
+
+### Fixed
+- **pySecDec auxiliary comparison**: a pole that pySecDec finds below AMFlow's highest written order but that is absent from the AMFlow file is now compared against AMFlow = 0 (previously skipped, so a missing pole could be reported `consistent`); the truncation cap uses the highest order pySecDec actually returned (a missing top order is no longer compared as `0 ± 0`); float `numeric_point` values are converted exactly (`1e-15` was rounded to `0`); `sigma_tolerance` must be finite and in `[1, 10]`; a pySecDec result without `amflow_numeric_sha256` is `stale`.
+- `export_report` keeps `PENDING/CHECK` if a pySecDec report has outdated input hashes, an invalid tolerance or a missing or incompatible comparison version. Re-run `compare_pysecdec_aux` to refresh reports created by v0.6.0. The MCP tool and both Python comparison functions enforce the same tolerance bounds.
+- Stage 4 filters on Pak's `scaleless_zero` flag. The Blade generator checks every `scaleless_zero_integrals` entry against the current family using the Lee criterion. Assembly stops if an amplitude term has neither a reduction nor a proof that it vanishes.
+- Stage 3 and Pak now distinguish conservation constraints on listed external momenta from aliases such as `pH -> p1 + p2` in `higgs.json` and `p2 -> p1 + q` in `magnetic.json`. Pak resolves aliases in both kinematics and propagators without changing the external basis.
+
+### Documentation
+- Corrected the `[0.6.0]` entry below (actual workflow/test/schema/template names; the four classic 2-loop cases are exercised through `run.py` legacy regression entries, not the generic `pipeline.py`, because `mass`/`higgs`/`vector`/`magnetic` specs carry no FeynRules source), removed links to unpublished upstream PR branches from `docs/upstream-prs.md`, and fixed the compare links at the bottom of this file.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added
@@ -11,11 +25,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added `generate_script(stage="pysecdec_aux")` and the `compare_pysecdec_aux` MCP tool (19 tools total). A strict opt-in gate (`pysecdec_aux.py`) selects only masters explicitly declared AMFlow-only (`nolr`, `elliptic`, `physicalpoint`, `subtropica_failed`, `early_route_to_amflow`) that have AMFlow coefficients and no analytic result; all other masters remain disabled and write no files.
   - Added standalone Python driver `templates/pysecdec_aux.py.j2` (matching FeynALL/AMFlow conventions, supporting scale-1 families, restricted `parse_expr`, macOS Homebrew `gmake` / GNU Make >= 4 auto-detection, and `DistevalLibrary` worker cleanup), component-wise Re/Im tolerance comparison with truncation-order cap and SHA-256 provenance checks, `export_report` `auxiliary_status` (`inconsistent` blocks `PASS`, never certifies `PASS`), `setup_deps.sh --with-pysecdec` (external GPL-3.0 venv), optional `env_doctor` `tools.pysecdec`, and `tests/test_pysecdec_aux.py`.
 - **Schema-Driven Generic Stage 3–6 Pipeline (Issue #10)**:
-  - Extended `schemas.py`, `templates.py`, `server.py`, and `pipeline-contracts.md` with universal contracts (`ProcessSpec`, `AmplitudeExtractionResult`, `FamilyExtractionResult`, `IBPReductionResult`, `MasterEvaluationResult`, `AssemblyResult`) and two new generic templates: `feyncalc_auto_family.wl.j2` (auto-extracts propagators, `SFAD`/`GLI` families, and independent scalar products directly from `FCFAConvert` with round-trip verification and Alexey Pak deduplication — zero hardcoded propagators) and `blade_run.wl.j2` (generic Blade IBP reducer emitting `ibp_result.json`).
-  - Added the universal JSON-spec orchestrator [`plugins/feynall/skills/feynall-run/scripts/pipeline.py`](plugins/feynall/skills/feynall-run/scripts/pipeline.py) and five process specs (`phi4_selfenergy.json`, `mass.json`, `higgs.json`, `vector.json`, `magnetic.json`), verified live end-to-end on the brand-new 2-loop $\phi^4$ zero-momentum self-energy $\Sigma(p=0)$ (2 auto-discovered families, Blade IBP, SubTropica `v2.0.0` `HyperFLINT` $\parallel$ AMFlow `2.0` C++ `desolver` matching to 26.14–50.0 digits, exact UV poles + Davydychev–Tausk Clausen $\mathrm{Cl}_2(\pi/3)$ finite part to >25 digits, 14/14 checks PASS) plus all four classic 2-loop live regression cases (`tests/test_generic_pipeline.py`).
+  - Extended `schemas.py`, `templates.py`, `server.py`, and `pipeline-contracts.md` with pipeline contracts (`ProcessPipelineSpec`, `ProcessStage3Spec`, `ProcessMasterPolicy`, `ProcessResultSpec`), the new generic template `feyncalc_auto_family.wl.j2` (auto-extracts propagators, `SFAD`/`GLI` families, and independent scalar products directly from `FCFAConvert` with round-trip verification and Alexey Pak deduplication — zero hardcoded propagators) and an extended `blade_run.wl.j2` (optional reduced-amplitude output in `ibp_reduction.json`).
+  - Added the universal JSON-spec orchestrator [`plugins/feynall/skills/feynall-run/scripts/pipeline.py`](plugins/feynall/skills/feynall-run/scripts/pipeline.py) and five process specs (`phi4_selfenergy.json`, `mass.json`, `higgs.json`, `vector.json`, `magnetic.json`), verified live end-to-end on the brand-new 2-loop $\phi^4$ zero-momentum self-energy $\Sigma(p=0)$ (2 auto-discovered families, Blade IBP, SubTropica `v2.0.0` `HyperFLINT` $\parallel$ AMFlow `2.0` C++ `desolver` matching to 26.14–50.0 digits, exact UV poles + Davydychev–Tausk Clausen $\mathrm{Cl}_2(\pi/3)$ finite part to >25 digits, 14/14 checks PASS). The four classic 2-loop cases (`mass`, `higgs`, `vector`, `magnetic`) remain covered by the `run.py` legacy regression entries; their specs have no FeynRules source and cannot run through `pipeline.py` yet. `tests/test_generic_pipeline.py` contains offline template/schema checks only.
 - **Single-Source Bundled Engine Sync & CI Drift Guard (Issue #11)**:
   - Consolidated `Guns160/SubTropica` (`feynall`, tag `feynall-v2.0.0-r2`) and `Guns160/AMFlow` (`feynall`, tag `feynall-v2.0-r2`) onto minimal-diff single-source integration branches (`HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m`, and `FiniteFlow+LiteRed/sup.m` byte-identical to upstream).
-  - Added [`scripts/sync_engines.py`](scripts/sync_engines.py) (`--sync`, `--check`, `--verify-git`) to deterministically sync MIT source files and SHA-256 manifests (`PATCH_VERSION.json`) from pinned fork tags and enforce zero drift in CI (`.github/workflows/validate.yml`) and `tests/test_sync_engines.py`.
+  - Added [`scripts/sync_engines.py`](scripts/sync_engines.py) (`--sync`, `--check`, `--verify-git`) to deterministically sync MIT source files and SHA-256 manifests (`PATCH_VERSION.json`) from pinned fork tags and check manifest/file consistency in CI (`.github/workflows/validate-manifests.yml`, `--check`) and `tests/test_engine_sync.py`.
 - **Real `macos-26` Apple Silicon Hardware CI Workflow (`.github/workflows/macos-arm64-verify.yml`)**:
   - Verifies `HyperFLINT v2.0.0` LibraryLink + Mach-O symbol gates + 74/74 CTests + multi-facet in-process reload harness (Issue #7) and full `scripts/setup_deps.sh --profile full --yes` + `mpsolve` + AMFlow C++ `desolver` + `polymake 4.15` + `pytest` on real `macos-26` arm64 hardware (Issues #1 & #12).
 
@@ -163,7 +177,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
 - Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
 
-[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Guns160/FeynALL/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Guns160/FeynALL/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Guns160/FeynALL/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Guns160/FeynALL/compare/v0.2.2...v0.3.0

@@ -308,10 +308,16 @@ def run_schema_driven_pipeline(
             # Stage 4: Generic IBP reduction via Blade (filter scaleless zeros via Pak/Lee)
             raw_targets = [t["indices"] for t in fam["amplitude_terms"]]
             pak_info = server.pak_canonicalize(str(fam_spec_path), raw_targets, str(ws))
+            # pak_canon marks Lee-scaleless integrals with ``scaleless_zero`` (never ``is_scaleless``).
             unique_non_scaleless = [
                 list(item["indices"])
                 for item in pak_info["canonical_integrals"]
-                if not item.get("is_scaleless", False)
+                if not item.get("scaleless_zero", False)
+            ]
+            scaleless_vecs = [
+                list(item["indices"])
+                for item in pak_info["canonical_integrals"]
+                if item.get("scaleless_zero", False)
             ]
             # Preserve unique integer index tuples in deterministic order
             seen_idx: set[tuple[int, ...]] = set()
@@ -336,6 +342,7 @@ def run_schema_driven_pipeline(
                     options={
                         "integrals": targets_dedup,
                         "amplitude_terms": fam["amplitude_terms"],
+                        "scaleless_zero_integrals": scaleless_vecs,
                         "emit_ibp_reduction_json": True,
                         "ibp_reduction_json_path": str(ibp_json_path),
                         "blade_dir": str(resolved_blade),

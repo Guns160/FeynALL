@@ -26,6 +26,7 @@ If nothing qualifies, the tool returns `applicable: false` and **writes no file*
 3. `submit_job(stage="pysecdec_aux", entry_script_or_config=...)` — runners use the pySecDec interpreter, not the MCP venv.
    Output: `05_numeric/pysecdec_aux/master_integrals_pysecdec.json`. The script refuses to run if the AMFlow file changed since generation.
 4. `compare_pysecdec_aux(workspace_dir=...)` → `06_report/pysecdec_aux_report.json`.
+   The optional `sigma_tolerance` defaults to 5. The MCP tool and both Python comparison functions accept finite numbers from 1 through 10.
 
 ## Conventions
 Identical to FeynALL canonical / AMFlow: propagators `q^2 - m^2 + i0`, measure `d^d k / (i π^{d/2})` per loop, times
@@ -39,10 +40,13 @@ Verified on the massless bubble (Euclidean and `p² = 4` with `iπ`).
 | `inconclusive` | agrees, but σ > 10 % of the order's magnitude (or of the master scale on a vanishing order) |
 | `inconsistent` | disagreement beyond tolerance → **blocks PASS** in `export_report` |
 | `failed` | pySecDec failed / NaN or non-finite estimate |
-| `stale` | the pySecDec run was planned against a different AMFlow file |
+| `stale` | missing or mismatched input provenance, incompatible comparison version or invalid stored tolerance → **blocks PASS** |
 
-AMFlow orders below pySecDec's leading pole are compared against 0; AMFlow orders strictly above pySecDec's computed truncation order are skipped. On macOS, Homebrew `gmake` (GNU Make ≥ 4) is auto-detected. The check is **auxiliary**: it never certifies digits
-or upgrades the status to PASS; it exists to catch AMFlow setup/convention mistakes (wrong prescription, region, normalization).
+The comparison stops at the lower of the two highest returned orders. Within that range, an order present in only one result is compared against zero in the other. This catches extra poles on either side.
+
+Re-run `compare_pysecdec_aux` for old reports without a current `provenance.comparison_version`, even if both input hashes still match. If the pySecDec result lacks `amflow_numeric_sha256` or the AMFlow input changed, regenerate the pySecDec result first.
+
+On macOS, Homebrew `gmake` (GNU Make ≥ 4) is auto-detected. The auxiliary check can catch AMFlow setup or convention mistakes but never certifies digits or upgrades the status to PASS.
 `export_report` adds a Markdown section and returns `auxiliary_status`.
 
 ## Licensing

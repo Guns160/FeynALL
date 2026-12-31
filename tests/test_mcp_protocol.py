@@ -113,6 +113,14 @@ async def test_feynall_mcp_stdio_full_protocol_roundtrip(tmp_path: Path) -> None
             assert proj["unicode_path_mode"] is True
             assert Path(proj["project_json_path"]).exists()
 
+            # MCP must reject coercible inputs before the comparison tries to read any files.
+            for invalid_sigma in (True, "5"):
+                rejected = await session.call_tool(
+                    "compare_pysecdec_aux", {"workspace_dir": str(ws), "sigma_tolerance": invalid_sigma},
+                )
+                assert getattr(rejected, "is_error", None) or getattr(rejected, "isError", False)
+                assert any("sigma_tolerance" in getattr(item, "text", "") for item in rejected.content)
+
             # 5. Write amplitude_family.json and validate via spec_validate
             fam_file = ws / "03_amplitude" / "amplitude_family.json"
             fam_file.write_text(

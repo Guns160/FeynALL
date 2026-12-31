@@ -377,6 +377,45 @@ def test_blade_template_fallback_cut_slot_threads_and_ascii(tmp_path: Path) -> N
 
 
 @pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")
+@pytest.mark.parametrize("omit_massive", [False, True])
+def test_live_blade_assembly_only_omits_proven_zeros(tmp_path: Path, omit_massive: bool) -> None:
+    # Identity reduction isolates the generated WL assembly from the native Blade solver.
+    blade = tmp_path / "blade"
+    blade.mkdir()
+    (blade / "install.m").touch()
+    (blade / "Blade.wl").write_text(
+        'BLFamilyDefine[___] := Null;\n'
+        'BLReduce[ts_, ___] := (testMasters = ts);\n'
+        'BLFamilyInf[_] := <|"MastersRules" -> {}, "Masters" -> testMasters|>;\n'
+    )
+    spec = tmp_path / "family.json"
+    spec.write_text(json.dumps({
+        "family_id": "bubble", "loops": ["k"], "external_momenta": ["p"],
+        "kinematics_wl": ["p^2 -> -1"], "propagators_wl": ["k^2", "(k + p)^2 - 1"],
+        "amplitude_terms": [
+            {"indices": [1, 0], "coeff_wl": "7"},
+            {"indices": [0, 1], "coeff_wl": "3"},
+            {"indices": [1, 1], "coeff_wl": "5"},
+        ],
+    }))
+    entry = generate_stage_scripts(
+        stage="ibp_blade", workspace_dir=tmp_path, spec_path=spec,
+        options={"blade_dir": str(blade), "integrals": [[1, 1]] if omit_massive else [[0, 1], [1, 1]],
+                 "scaleless_zero_integrals": [[1, 0]]},
+    )
+    proc = _run_wl(Path(entry["entry_script_path"]), tmp_path)
+    result = tmp_path / "04_ibp/ibp_reduction.json"
+    if omit_massive:
+        assert proc.returncode != 0 and "not proven scaleless" in proc.stdout
+        assert not result.exists()
+    else:
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert json.loads(result.read_text())["reduced_amplitude"] == [
+            {"master_id": "M1", "coeff_wl": "3"}, {"master_id": "M2", "coeff_wl": "5"},
+        ]
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")
 def test_live_amflow_missing_reducers_fail_and_skip_reduction_works(tmp_path: Path) -> None:
     # 1. Default FiniteFlow+LiteRed missing -> must exit non-zero (no silent 0!)
     ws1 = tmp_path / "ff_missing"

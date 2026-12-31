@@ -17,6 +17,7 @@
 #  (setup_deps.sh --with-pysecdec creates ~/.feynall/venvs/pysecdec).
 # ============================================================================
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -98,6 +99,38 @@ def import_pysecdec():
     return pySecDec
 
 
+_SAFE_BINOPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)
+_SAFE_UNARYOPS = (ast.UAdd, ast.USub)
+
+
+def check_expr(text):
+    """Allow only names (no leading underscore), numbers, + - * / **, unary +/- and sqrt(x)."""
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError:
+        fail(f"Invalid expression in SPEC: {text!r}")
+
+    def _check(node):
+        if isinstance(node, ast.Expression):
+            _check(node.body)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, _SAFE_BINOPS):
+            _check(node.left)
+            _check(node.right)
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, _SAFE_UNARYOPS):
+            _check(node.operand)
+        elif isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and not node.id.startswith("_"):
+            return
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "sqrt"
+              and len(node.args) == 1 and not node.keywords):
+            _check(node.args[0])
+        else:
+            fail(f"Disallowed construct {type(node).__name__} in SPEC expression {text!r}")
+
+    _check(tree)
+
+
 def build_kinematics():
     """Return (independent external momenta, propagators, replacement rules, real parameters)."""
     import sympy
@@ -120,6 +153,9 @@ def build_kinematics():
     }
 
     def parse(text):
+        # parse_expr is eval-based: re-check the arithmetic-only whitelist here as well, so a
+        # hand-edited SPEC can never reach eval with attribute access or other constructs.
+        check_expr(text)
         return parse_expr(text, local_dict=local, global_dict=safe_globals)
 
     dependent = {}
@@ -168,15 +204,16 @@ def build_kinematics():
     else:
         sol = {}
     rules = []
+    used = set()
     for (i, j), u in unknowns.items():
         val = sympy.simplify(sol[u])
         bad = val.free_symbols - set(par_syms.values())
         if bad:
             fail(f"Scalar product {indep[i]}*{indep[j]} depends on non-parameter symbols {sorted(map(str, bad))}")
+        used |= {str(s) for s in val.free_symbols}
         rules.append((f"{indep[i]}*{indep[j]}", str(val)))
 
     props = []
-    used = set()
     for p in SPEC["propagators"]:
         e = subst(parse(p))
         stray = e.free_symbols - set(loop_syms) - set(indep_syms) - set(par_syms.values())
@@ -184,8 +221,6 @@ def build_kinematics():
             fail(f"Propagator {p!r} contains unknown symbols {sorted(map(str, stray))}")
         used |= {str(s) for s in e.free_symbols & set(par_syms.values())}
         props.append(str(e))
-    for _, val in rules:
-        used |= {str(s) for s in parse(val).free_symbols}
     real_params = [n for n in params if n in used]
     return indep, props, rules, real_params
 
