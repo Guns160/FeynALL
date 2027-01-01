@@ -463,11 +463,21 @@ find_blade_cli_bin() {
     echo "${FEYNALL_BLADE_CLI}"
     return 0
   fi
-  local b
-  for b in \
-    "${BLADE_CLI_DIR}/bin/fflowcli" \
-    "${FEYNALL_BIN}/fflowcli" \
-    "${HOME}/.local/bin/fflowcli"; do
+  local b platform_dir=""
+  local -a bins=("${BLADE_CLI_DIR}/bin" "${ENGINES_DIR}/blade/bin")
+  if [[ -n "${FEYNALL_BLADE_DIR:-}" ]]; then
+    bins+=("${FEYNALL_BLADE_DIR}/bin")
+  fi
+  if [[ "${OS_RAW}" == "Darwin" && "${ARCH_RAW}" == "arm64" ]]; then
+    platform_dir="apple-silicon"
+  elif [[ "${OS_RAW}" == "Linux" ]]; then
+    platform_dir="linux"
+  fi
+  if [[ -n "${platform_dir}" ]]; then
+    bins+=("${ENGINES_DIR}/blade/${platform_dir}/blade/bin" "${ENGINES_DIR}/blade/${platform_dir}/bin")
+  fi
+  for b in "${bins[@]}" "${FEYNALL_BIN}" "${HOME}/.local/bin"; do
+    b="${b}/fflowcli"
     if [[ -x "${b}" ]]; then
       echo "${b}"
       return 0
@@ -1594,53 +1604,36 @@ fi
 # 4i. Optional Wolfram-free Stage 5 backend (MIT chang18/amflow-cpp; strictly opt-in)
 build_amflow_cpp() {
   local src_dir="${SRC_BASE}/amflow-cpp"
-  local build_dir="${src_dir}/build-release"
-  local install_prefix="${AMFLOW_CPP_DIR}"
+  local build_dir install_prefix="${AMFLOW_CPP_DIR}"
   mkdir -p "${SRC_BASE}" "${install_prefix}/bin" "${FEYNALL_BIN}" || return 1
-  if [[ ! -d "${src_dir}/.git" ]]; then
+  if [[ ! -e "${src_dir}/.git" ]]; then
+    if [[ -e "${src_dir}" || -L "${src_dir}" ]]; then
+      echo "Refusing to replace existing source directory ${src_dir}. Set FEYNALL_SRC_DIR to another location." >&2
+      return 1
+    fi
     echo "==> Cloning MIT amflow-cpp (${AMFLOW_CPP_REPO}) -> ${src_dir}..."
-    rm -rf "${src_dir}"
     git clone --depth 1 "${AMFLOW_CPP_REPO}" "${src_dir}" || return 1
   fi
+  # Only clean directories created by this invocation. Leave developers' own builds alone.
+  build_dir="$(mktemp -d "${SRC_BASE}/.feynall-amflow-build.XXXXXXXX")" || return 1
   local cmake_args=(
     -S "${src_dir}"
     -B "${build_dir}"
     -DCMAKE_BUILD_TYPE=Release
-    -DCMAKE_INSTALL_PREFIX="${install_prefix}"
+    -DCMAKE_INSTALL_PREFIX="${build_dir}/stage"
     -DAMFLOW_BUILD_DRIVER=ON
+    -DAMFLOW_BUILD_TESTS=OFF
+    -DAMFLOW_INSTALL=ON
   )
   if [[ "${OS_RAW}" == "Darwin" && -n "${BREW_PREFIX}" ]]; then
     cmake_args+=("-DCMAKE_PREFIX_PATH=${BREW_PREFIX}")
   fi
   cmake "${cmake_args[@]}" || return 1
-  cmake --build "${build_dir}" -j "${NCPU}" || return 1
-  cmake --install "${build_dir}" >/dev/null 2>&1 || true
-
-  local built_cli="" cand
-  for cand in \
-    "${install_prefix}/bin/amflow_cli" \
-    "${build_dir}/amflow_cli" \
-    "${build_dir}/bin/amflow_cli" \
-    "${build_dir}/driver/amflow_cli" \
-    "${build_dir}/src/amflow_cli"; do
-    if [[ -x "${cand}" ]]; then
-      built_cli="${cand}"
-      break
-    fi
-  done
-  if [[ -z "${built_cli}" ]]; then
-    while IFS= read -r cand; do
-      if [[ -x "${cand}" ]]; then
-        built_cli="${cand}"
-        break
-      fi
-    done < <(find "${build_dir}" -maxdepth 4 -type f -name amflow_cli 2>/dev/null || true)
-  fi
-  [[ -n "${built_cli}" && -x "${built_cli}" ]] || return 1
-  if [[ ! "${built_cli}" -ef "${install_prefix}/bin/amflow_cli" ]]; then
-    cp "${built_cli}" "${install_prefix}/bin/amflow_cli" || return 1
-  fi
-  chmod +x "${install_prefix}/bin/amflow_cli" || return 1
+  cmake --build "${build_dir}" --target amflow_cli -j "${NCPU}" || return 1
+  cmake --install "${build_dir}" || return 1
+  local built_cli="${build_dir}/stage/bin/amflow_cli"
+  [[ -f "${built_cli}" && -x "${built_cli}" ]] || return 1
+  mv -f "${built_cli}" "${install_prefix}/bin/amflow_cli" || return 1
   ln -sf "${install_prefix}/bin/amflow_cli" "${FEYNALL_BIN}/amflow_cli" || return 1
   if [[ "${KEEP_BUILD}" -ne 1 ]]; then
     rm -rf "${build_dir}"
@@ -1663,14 +1656,14 @@ if [[ "${WITH_NOWOLFRAM}" -eq 1 ]]; then
     if build_amflow_cpp; then
       record_ok "amflow-cpp (${AMFLOW_CPP_DIR}/bin/amflow_cli; set FEYNALL_AMFLOW_CLI to override)"
     else
-      record_fail "amflow-cpp build failed (ensure CMake, C++17+, FLINT/GMP/MPFR/MPC/Boost deps are installed; re-run with --keep-build to inspect)"
+      record_fail "amflow-cpp build failed (ensure CMake, C++17, pkg-config, FLINT >= 3, GMP, MPFR and nlohmann-json are available)"
     fi
   fi
-  if ! has_cmd kira; then
+  if ! has_cmd kira && [[ ! -x "${FEYNALL_KIRA_EXECUTABLE:-}" ]]; then
     record_skip "amflow-cpp runtime requires Kira (install Kira 2.x/3.x in PATH or set FEYNALL_KIRA_EXECUTABLE)"
   fi
   if ! find_fermat_bin >/dev/null 2>&1; then
-    record_skip "amflow-cpp runtime recommends Fermat fer64 (run with --with-extras or set FERMATPATH)"
+    record_skip "Kira 3.1 needs Fermat fer64 (run with --with-extras or set FERMATPATH)"
   fi
   BLADE_CLI_BIN="$(find_blade_cli_bin || true)"
   if [[ -z "${BLADE_CLI_BIN}" ]]; then

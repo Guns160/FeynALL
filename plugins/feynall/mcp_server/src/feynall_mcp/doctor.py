@@ -1121,30 +1121,62 @@ _NOWOLFRAM_HINT = (
 )
 
 
-def _probe_nowolfram_tools(mode: str, search_path: str | None = None) -> dict[str, dict[str, Any]]:
+def _probe_amflow_cli(executable: str) -> tuple[bool, str]:
+    """Solve y'=0, y(0)=42 in the native solver. Does not require Kira."""
+    from decimal import Decimal, InvalidOperation
+
+    probe = {
+        "mode": "amflow",
+        "options": {"x_order": 20, "extra_x_order": 5, "silent_mode": True},
+        "matrix": [[{"coeffs": ["0"]}]],
+        "boundaries": [[{"mu": {"re": "0", "im": "0"}, "value": {"re": "42", "im": "0"}}]],
+    }
+    try:
+        with tempfile.TemporaryDirectory(prefix="feynall-cli-check-") as tmp:
+            path = Path(tmp) / "probe.json"
+            path.write_text(json.dumps(probe), encoding="utf-8")
+            ok, output = _probe_cli_version([executable, str(path)])
+        if not ok:
+            return False, output
+        doc = json.loads(output)
+        y, = doc["result"]
+        if doc["mode"] == "amflow" and Decimal(str(y["re"])) == 42 and Decimal(str(y["im"])) == 0:
+            return True, "Constant ODE returned 42 (solver only, no IBP reduction)"
+    except (OSError, ValueError, InvalidOperation, TypeError, KeyError) as exc:
+        return False, str(exc)
+    return False, "Unexpected constant ODE result"
+
+
+def _probe_nowolfram_tools(
+    mode: str, search_path: str | None = None, *, profile_tools: dict[str, Any] | None = None,
+    workspace_dir: str | Path | None = None, data_dir: Path | None = None,
+) -> dict[str, dict[str, Any]]:
     """Optional Wolfram-free C++ tools (amflow_cli, blade_cli / fflowcli).
 
     Quick mode performs path/which lookups only (zero subprocesses, zero extra
-    augmented_search_path calls); verify mode runs a bounded ``--help`` check.
+    augmented_search_path calls). Verification uses bounded functional probes.
     """
     from feynall_mcp.nowolfram import resolve_amflow_cpp_cli, resolve_blade_cli
 
     search = search_path if search_path is not None else os.environ.get("PATH", "")
+    data_dir = data_dir or resolve_data_dir()
     specs = (
         (
             "amflow_cli",
-            resolve_amflow_cpp_cli() or shutil.which("amflow_cli", path=search),
+            resolve_amflow_cpp_cli(profile_tools, search_path=search, data_dir=data_dir),
             "Wolfram-free AMFlow C++ numerical backend (chang18/amflow-cpp, MIT)",
         ),
         (
             "blade_cli",
-            resolve_blade_cli() or shutil.which("fflowcli", path=search),
-            "Optional Wolfram-free Blade IBP CLI (BootLoops-ai/blade fflowcli, MIT)",
+            resolve_blade_cli(profile_tools, search_path=search, data_dir=data_dir),
+            "Optional Blade FiniteFlow CLI (fflowcli, separate from Wolfram Blade and Kira)",
         ),
     )
     out: dict[str, dict[str, Any]] = {}
     for key, found, role in specs:
-        usable = bool(found and Path(found).is_file())
+        if found and os.path.basename(found) == found:
+            found = shutil.which(found, path=search)
+        usable = bool(found and Path(found).is_file() and os.access(found, os.X_OK))
         entry: dict[str, Any] = {
             "status": "ok" if usable else "missing",
             "path": found if usable else None,
@@ -1154,13 +1186,24 @@ def _probe_nowolfram_tools(mode: str, search_path: str | None = None) -> dict[st
             "install_hint": _NOWOLFRAM_HINT,
         }
         if usable and mode == "verify":
-            ok, output = _probe_cli_version([str(found), "--help"])
+            try:
+                if os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1":
+                    from feynall_mcp.wl_guard import validate_trusted_executable_path
+
+                    validate_trusted_executable_path(str(found), workspace_dir=workspace_dir)
+                if key == "amflow_cli":
+                    ok, output = _probe_amflow_cli(str(found))
+                else:
+                    ok, output = _probe_cli_version([str(found), "primes", "0"])
+                    ok = ok and bool(re.search(r"(?m)^prime 0 [1-9][0-9]*\s*$", output))
+            except ValueError as exc:
+                ok, output = False, str(exc)
             first = output.splitlines()[0][:200] if output else ""
             entry["status"] = "ok" if ok else "degraded"
             entry["functional_probe"] = {
                 "verified": ok,
                 "status": entry["status"],
-                "detail": first or ("--help OK" if ok else "--help failed"),
+                "detail": first or ("probe OK" if ok else "probe failed"),
             }
         elif usable:
             entry["functional_probe"] = {"verified": False, "status": "not_run"}
@@ -1503,10 +1546,14 @@ def run_doctor(
     tools["pysecdec"] = _probe_pysecdec(mode)
 
     # 5d. Optional Wolfram-free C++ tools (amflow_cli / blade_cli); zero subprocesses in quick mode
-    tools.update(_probe_nowolfram_tools(mode, search_path))
+    cfg = load_profiles(workspace_dir)
+    local = cfg["profiles"].get(profile or cfg.get("default_profile", "local"), {})
+    tools.update(_probe_nowolfram_tools(
+        mode, search_path, workspace_dir=workspace_dir,
+        profile_tools=local.get("tools") if local.get("type", "local") == "local" else None,
+    ))
 
     # 6. Configured remote SSH / Slurm profiles
-    cfg = load_profiles(workspace_dir)
     profile_checks: dict[str, Any] = {}
     target_profiles = [profile] if profile else list(cfg["profiles"].keys())
     for pname in target_profiles:

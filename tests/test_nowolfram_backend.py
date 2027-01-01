@@ -79,7 +79,7 @@ BOX_FAMILY = {
 def isolate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "feynall_data"))
     monkeypatch.setenv("FEYNALL_PLUGIN_ROOT", str(REPO_ROOT / "plugins" / "feynall"))
-    for var in ("FEYNALL_AMFLOW_CLI", "FEYNALL_BLADE_CLI", "FEYNALL_ENGINES_DIR", "FEYNALL_KIRA_EXECUTABLE", "FERMATPATH"):
+    for var in ("FEYNALL_AMFLOW_CLI", "FEYNALL_BLADE_CLI", "FEYNALL_BLADE_DIR", "FEYNALL_ENGINES_ROOT", "FEYNALL_ENGINES_DIR", "FEYNALL_KIRA_EXECUTABLE", "FERMATPATH"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -216,9 +216,9 @@ def test_build_amflow_cpp_request_single_scale_bubble() -> None:
     assert fam["replacement"] == {"p^2": "psq"}
     assert fam["propagators"] == ["l^2", "(l - p)^2"]
     assert fam["cut"] == [0, 0]
-    # Per-propagator prescription length == len(propagators) == 2 (expanded from len(loops) == 1!)
-    assert fam["prescription"] == [1, 1]
-    assert len(fam["prescription"]) == len(fam["propagators"])
+    # The native FamilyConfig checks prescription per loop and cut per propagator.
+    assert fam["prescription"] == [1]
+    assert len(fam["prescription"]) == len(fam["loops"])
 
     assert req["integrals"] == [{"indices": [1, 1]}]
     bb = req["amf_options"]["blackbox"]
@@ -257,7 +257,7 @@ def test_build_amflow_cpp_request_multiscale_4pt_box_with_conservation() -> None
         "(p2 + p3)^2": "t",
     }
     assert req["family"]["cut"] == [0, 0, 0, 0]
-    assert req["family"]["prescription"] == [1, 1, 1, 1]
+    assert req["family"]["prescription"] == [1]
     assert req["integrals"] == [{"indices": [1, 1, 1, 1]}, {"indices": [1, 0, 1, 0]}]
     assert req["amf_options"]["blackbox"]["numeric_values"] == {"s": "5", "t": "-7/3"}
 
@@ -270,7 +270,7 @@ def test_build_amflow_cpp_request_two_loop_eps_order_and_expr_cleaning() -> None
         "kinematics_wl": ["CenterDot[p, p] -> s"],
         "propagators_wl": [
             "Global`k[1]^2 - msq + I*0",
-            "Global`k[2]^2 - msq - I*0",
+            "Global`k[2]^2 - msq + I*0",
             "(Global`k[1] + Global`k[2] - p)^2 - msq",
         ],
         "feynman_prescriptions": [1, 1],
@@ -284,13 +284,15 @@ def test_build_amflow_cpp_request_two_loop_eps_order_and_expr_cleaning() -> None
     assert req["eps_order"] == 0 + 2 * 2  # L = 2 -> eps_order = 4
     assert req["family"]["loops"] == ["k_1", "k_2"]
     assert req["family"]["propagators"] == ["k_1^2 - msq", "k_2^2 - msq", "(k_1 + k_2 - p)^2 - msq"]
-    assert req["family"]["prescription"] == [1, 1, 1]
+    assert req["family"]["prescription"] == [1, 1]
     assert req["amf_options"]["blackbox"]["numeric_values"] == {"s": "5", "msq": "1"}
     assert clean_amflow_cpp_expr("CenterDot[p1, p2]") == "p1*p2"
     assert clean_amflow_cpp_expr("k1 . k1 - m**2") == "k1*k1 - m^2"
 
 
 def test_build_amflow_cpp_request_rejects_linear_cuts_prescriptions_and_complex() -> None:
+    with pytest.raises(NoWolframUnsupportedError, match="explicit -I"):
+        clean_amflow_cpp_expr("l^2 - msq - I*0")
     # Linear / HQET propagator rejected via detect_linear_propagators
     hqet_family = {
         "family_id": "hqet1l",
@@ -513,7 +515,7 @@ with open(req_path, "r", encoding="utf-8") as fh:
     req = json.load(fh)
 assert req["mode"] == "solve_integrals"
 assert req["family"]["name"] == "bub1l"
-assert req["family"]["prescription"] == [1, 1]
+assert req["family"]["prescription"] == [1]
 assert req["family"]["cut"] == [0, 0]
 assert req["eps_order"] == 5
 assert req["integrals"] == [{{"indices": [1, 1]}}]
@@ -744,7 +746,10 @@ def test_setup_deps_nowolfram_syntax_and_strict_opt_in_dry_run() -> None:
     assert "amflow-cpp (amflow_cli)" in res.stdout
     assert "blade-cli (fflowcli)" in res.stdout
     assert "Kira" in res.stdout and "Fermat" in res.stdout
-    assert "-DAMFLOW_BUILD_DRIVER=ON" in res.stdout
+    if "amflow-cpp (amflow_cli): found at" in res.stdout:
+        assert "would clone https://github.com/chang18/amflow-cpp" not in res.stdout
+    else:
+        assert "-DAMFLOW_BUILD_DRIVER=ON" in res.stdout
 
     # Strictly opt-in: default profiles (minimal/full) must NOT include nowolfram without flag
     for profile in ("minimal", "full"):
@@ -766,7 +771,7 @@ def test_setup_deps_nowolfram_hermetic_build_install(tmp_path: Path) -> None:
     fakebin.mkdir()
     for tool in (
         "bash", "sh", "cat", "cp", "cut", "dirname", "basename", "env", "grep",
-        "ln", "mkdir", "mv", "rm", "sed", "tr", "chmod", "touch", "head", "tail",
+        "ln", "mkdir", "mktemp", "mv", "rm", "sed", "tr", "chmod", "touch", "head", "tail",
         "true", "false", "id", "nproc", "find", "sort", "test", "[", "awk", "uname",
     ):
         found = shutil.which(tool)
@@ -807,6 +812,9 @@ if [[ "$1" == "--build" ]]; then
   mkdir -p "$2"
   printf "#!/usr/bin/env bash\\nexit 0\\n" > "$2/amflow_cli"
   chmod +x "$2/amflow_cli"
+elif [[ "$1" == "--install" ]]; then
+  mkdir -p "$2/stage/bin"
+  cp "$2/amflow_cli" "$2/stage/bin/amflow_cli"
 fi
 exit 0
 """,
@@ -834,6 +842,22 @@ exit 0
     assert "[SKIP] amflow-cpp runtime requires Kira" in res.stdout
     assert "https://example.invalid/custom/amflow-cpp.git" in git_log.read_text(encoding="utf-8")
     assert "-DAMFLOW_BUILD_DRIVER=ON" in cmake_log.read_text(encoding="utf-8")
+    assert "-DAMFLOW_BUILD_TESTS=OFF" in cmake_log.read_text(encoding="utf-8")
+
+    # A second installation must not delete an unrelated non-git directory.
+    other = tmp_path / "unmanaged" / "amflow-cpp"
+    other.mkdir(parents=True)
+    marker = other / "keep.txt"
+    marker.write_text("user files", encoding="utf-8")
+    clean_home = tmp_path / "other_home"
+    clean_home.mkdir()
+    second = subprocess.run(
+        res.args, env={**env, "HOME": str(clean_home), "FEYNALL_SRC_DIR": str(other.parent),
+                       "FEYNALL_ENGINES_DIR": str(tmp_path / "other_engines")},
+        capture_output=True, text=True, check=False,
+    )
+    assert "Refusing to replace" in second.stderr
+    assert marker.read_text(encoding="utf-8") == "user files"
 
 
 def test_generate_script_stage_amflow_cpp_and_doctor_probes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -861,8 +885,13 @@ def test_generate_script_stage_amflow_cpp_and_doctor_probes(tmp_path: Path, monk
     fake_cli = tmp_path / "bin" / "amflow_cli"
     fake_blade = tmp_path / "bin" / "fflowcli"
     fake_cli.parent.mkdir(parents=True)
-    fake_cli.write_text("#!/usr/bin/env bash\necho 'Usage: amflow_cli <request.json>'\nexit 0\n", encoding="utf-8")
-    fake_blade.write_text("#!/usr/bin/env bash\necho 'Usage: fflowcli'\nexit 0\n", encoding="utf-8")
+    fake_cli.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        "assert json.load(open(sys.argv[1]))['mode'] == 'amflow'\n"
+        "print(json.dumps({'mode':'amflow', 'result':[{'re':'42.0', 'im':'0'}]}))\n",
+        encoding="utf-8",
+    )
+    fake_blade.write_text("#!/usr/bin/env bash\necho 'nprimes 2048'\necho 'prime 0 9223372036854775783'\nexit 0\n", encoding="utf-8")
     fake_cli.chmod(0o755)
     fake_blade.chmod(0o755)
 
@@ -907,3 +936,163 @@ def test_generate_script_stage_amflow_cpp_and_doctor_probes(tmp_path: Path, monk
     assert v["amflow_cli"]["functional_probe"]["verified"] is True
     assert v["blade_cli"]["functional_probe"]["verified"] is True
 
+
+
+def test_native_arb_round_trip_and_uncertain_result_does_not_verify(tmp_path: Path) -> None:
+    # Representative arb_get_str output from amflow_cli, including a zero-centred ball.
+    raw = {
+        "mode": "solve_integrals", "options": {"d0": "4"},
+        "result": [{
+            "integral": {"family": "bubble", "indices": [1, 1]}, "leading_order": -1,
+            "coefficients": [
+                {"order": -1, "value": {"re": "[1.00000000000000000000000000000 +/- 3e-35]", "im": "0"}},
+                {"order": 0, "value": {"re": "[1.42278433509846713939348790992 +/- 2.41e-30]",
+                                       "im": "[+/- 2.0e-21]"}},
+            ],
+        }],
+    }
+    kwargs = dict(family_id="bubble", kin_point={"s": "-1"}, loop_order=1, target_max_eps_order=0)
+    out = convert_amflow_cpp_output(raw, **kwargs)
+    assert out["requested_precision_digits"] == 30
+    assert 19 <= out["precision_digits"] <= 21
+    n = tmp_path / "numeric.json"
+    a = tmp_path / "analytic.json"
+    n.write_text(json.dumps(out))
+    a.write_text(json.dumps({"integrals": [{
+        "id": "M1", "family_id": "bubble", "indices": [1, 1],
+        "eps_coefficients_mpmath_expr": {"-1": "1", "0": "2"},
+    }]}))
+    assert compare_numeric_files(a, n, target_digits=18)["passed"]
+    assert not compare_numeric_files(a, n, target_digits=24)["passed"]
+    out["integrals"][0]["eps_absolute_uncertainty"].pop("0")
+    n.write_text(json.dumps(out))
+    assert not compare_numeric_files(a, n, target_digits=18)["passed"]
+    raw["result"][0]["coefficients"][1]["value"]["im"] = "[0 +/- -1]"
+    with pytest.raises(ValueError, match="interval"):
+        convert_amflow_cpp_output(raw, **kwargs)
+
+
+@pytest.mark.parametrize("change", ["gap", "leading", "family", "dimension", "indices"])
+def test_native_output_requires_consistent_metadata_and_all_coefficients(change: str) -> None:
+    raw = {
+        "mode": "solve_integrals", "options": {"d0": 4},
+        "result": [{
+            "integral": {"family": "bubble", "indices": [1, 1]},
+            "leading_order": -1,
+            "coefficients": [{"order": i, "value": {"re": "1", "im": "0"}} for i in range(-1, 2)],
+        }],
+    }
+    row = raw["result"][0]
+    if change == "gap":
+        row["coefficients"].pop(1)
+    elif change == "leading":
+        row["leading_order"] = -2
+    elif change == "family":
+        row["integral"].pop("family")
+    elif change == "dimension":
+        raw["options"]["d0"] = "2"
+    else:
+        row["integral"]["indices"] = [True, 1]
+    with pytest.raises(ValueError):
+        convert_amflow_cpp_output(
+            raw, family_id="bubble", kin_point={"s": "-1"}, loop_order=1,
+            target_max_eps_order=1, expected_indices=[[1, 1]],
+        )
+
+
+def test_cpp_generation_preserves_target_ids_rejects_missing_values_and_unsafe_work(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    source = tmp_path / "spec.json"
+    source.write_text(json.dumps({**BUBBLE_FAMILY, "mass_dimensions": {"psq": 2}}))
+    options = {"numeric_point": {"psq": "-0.125"}, "integrals": [{"id": "my_master", "indices": [1, 1]}]}
+
+    def generate(opts):
+        return generate_stage_scripts(stage="amflow_cpp", workspace_dir=tmp_path, spec_path=source, options=opts)
+
+    files = generate(options)
+    assert "my_master" in Path(files["entry_script_path"]).read_text()
+    req = json.loads(Path(files["request_json_path"]).read_text())
+    assert req["amf_options"]["blackbox"]["numeric_values"] == {"psq": "-1/8"}
+    for extra in ({"integrals": [{"family_id": "other", "indices": [1, 1]}]}, {"numeric_point": {}},
+                  {"goal_digits": 12.5}, {"working_pre": 100.5}, {"threads": True},
+                  {"apply_msbar_factor": "false"}, {"work_dir": "../../outside"},
+                  {"output_filename": "collision", "request_filename": "collision"}):
+        with pytest.raises((ValueError, PermissionError)):
+            generate({**options, **extra})
+
+
+def test_local_cpp_profile_and_strict_secondary_executables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from feynall_mcp.runners.local import auto_extras_env, build_stage_command_argv
+
+    tools = {"amflow_cli": "/opt/cli", "kira": "/opt/kira", "fermat": "/opt/fer64", "python": "/opt/python"}
+    assert auto_extras_env(tools, "", stage="amflow_cpp") == {
+        "FEYNALL_AMFLOW_CLI": "/opt/cli", "FEYNALL_KIRA_EXECUTABLE": "/opt/kira", "FERMATPATH": "/opt/fer64",
+    }
+    assert build_stage_command_argv("amflow_cpp", Path("run.py"), {"tools": tools}) == ["/opt/python", "run.py"]
+    untrusted = tmp_path / "local_command"
+    untrusted.write_text("#!/bin/sh\nexit 0\n")
+    untrusted.chmod(0o755)
+    script = tmp_path / "run.py"
+    ctx = build_amflow_cpp_template_context(
+        build_amflow_cpp_spec(BUBBLE_FAMILY, [[1, 1]], {"psq": "-1"}),
+        output_json_path=tmp_path / "n.json", amflow_cli=sys.executable,
+    )
+    script.write_text(render_template(AMFLOW_CPP_TEMPLATE_NAME, ctx))
+    monkeypatch.setenv("FEYNALL_STRICT_TRUSTED_PATHS", "1")
+    monkeypatch.setenv("FEYNALL_JOB_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("FEYNALL_KIRA_EXECUTABLE", str(untrusted))
+    proc = subprocess.run([sys.executable, str(script), "--check"], text=True, capture_output=True)
+    assert proc.returncode != 0 and "untrusted executable" in proc.stderr
+
+
+@pytest.mark.skipif(not os.getenv("FEYNALL_TEST_AMFLOW_CLI"), reason="requires native amflow_cli")
+def test_live_amflow_cpp_bubble_with_analytic_ibp_tables(tmp_path: Path) -> None:
+    """Exercise the real C++ CLI and ODE, fitting and normalization, with analytic IBP fixtures."""
+    from feynall_mcp.doctor import _probe_amflow_cli
+    from feynall_mcp.templates import generate_stage_scripts
+
+    cli = os.environ["FEYNALL_TEST_AMFLOW_CLI"]
+    assert _probe_amflow_cli(cli)[0]
+    fixture = tmp_path / "analytic_ibp"
+    fixture.write_text(f"#!{sys.executable}\n" + (REPO_ROOT / "tests" / "support" / "bubble_ibp.py").read_text())
+    fixture.chmod(0o755)
+    source = tmp_path / "bubble.json"
+    source.write_text(json.dumps({**BUBBLE_FAMILY, "family_id": "bubble"}))
+    result = generate_stage_scripts(
+        stage="amflow_cpp", workspace_dir=tmp_path, spec_path=source,
+        options={"amflow_cli": cli, "kira_executable": str(fixture), "numeric_point": {"psq": "-1"},
+                 "precision_digits": 25, "target_max_eps_order": 2, "threads": 1},
+    )
+    proc = subprocess.run(
+        [sys.executable, result["entry_script_path"]], cwd=tmp_path,
+        capture_output=True, text=True, check=False, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    analytic = tmp_path / "analytic.json"
+    analytic.write_text(json.dumps({"integrals": [{
+        "id": "M1", "family_id": "bubble", "indices": [1, 1],
+        "eps_coefficients_mpmath_expr": {
+            "-1": "1", "0": "2", "1": "4 - pi**2 / 12", "2": "8 - pi**2 / 6 - 7*zeta(3)/3",
+        },
+    }]}))
+    check = compare_numeric_files(analytic, result["output_json_path"], target_digits=24)
+    assert check["passed"], check
+
+
+@pytest.mark.parametrize(("system", "machine", "folder"), [("Darwin", "arm64", "apple-silicon"), ("Linux", "x86_64", "linux")])
+def test_blade_cli_in_platform_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system, machine, folder) -> None:
+    from feynall_mcp import doctor
+
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    exe = tmp_path / ".feynall" / "engines" / "blade" / folder / "blade" / "bin" / "fflowcli"
+    exe.parent.mkdir(parents=True)
+    exe.write_text('#!/bin/sh\n[ "$*" = "primes 0" ] || exit 1\necho "prime 0 9223372036854775783"\n')
+    exe.chmod(0o755)
+    assert resolve_blade_cli() == str(exe)
+    assert doctor._probe_nowolfram_tools("verify")["blade_cli"]["functional_probe"]["verified"]
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    assert resolve_blade_cli() is None

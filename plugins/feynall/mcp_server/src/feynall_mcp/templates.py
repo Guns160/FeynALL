@@ -372,26 +372,43 @@ def _generate_amflow_cpp(
 ) -> dict[str, Any]:
     """Generate the optional Wolfram-free Stage 5 amflow-cpp Python driver & JSON request."""
     fam = _extract_primary_family(spec)
-    targets = _extract_target_indices(spec, fam, opts)
+    if len(spec.get("families") or []) > 1:
+        raise ValueError("amflow_cpp needs one family per request")
+    targets = opts.get("integrals")
+    if targets is None:
+        targets = spec.get("master_integrals") or spec.get("target_integrals") or fam.get("amplitude_terms")
+    if not targets and "integrals" not in opts:
+        targets = [[1] * len(fam.get("propagators_wl") or fam.get("propagators") or [])]
+    if not isinstance(targets, (list, tuple)):
+        raise ValueError("amflow_cpp integrals must be an array")
+    for item in targets:
+        if isinstance(item, dict) and item.get("family_id") and item["family_id"] != fam.get("family_id"):
+            raise ValueError("Integral family_id does not match the selected amflow_cpp family")
     integral_ids = opts.get("integral_ids")
-    if integral_ids is None and not opts.get("integrals"):
-        if spec.get("master_integrals"):
-            integral_ids = [str(m.get("id") or f"M{i}") for i, m in enumerate(spec["master_integrals"], start=1)]
-        elif spec.get("target_integrals"):
-            integral_ids = [str(t.get("id") or f"M{i}") for i, t in enumerate(spec["target_integrals"], start=1)]
-
-    num_pt = opts.get("numeric_point") or opts.get("numeric") or {k: 1 for k in fam.get("mass_dimensions", {})}
+    num_pt = opts.get("numeric_point", opts.get("numeric", spec.get("kin_point", {})))
+    if not isinstance(num_pt, dict):
+        raise ValueError("numeric_point must be an object of real kinematic parameters")
+    missing = set(fam.get("mass_dimensions") or {}) - num_pt.keys()
+    if missing:
+        raise ValueError(f"Missing numeric_point values for {sorted(missing)}")
     d0 = _dimension_base(opts, spec, fam, ws)
-    goal_digits = int(opts.get("precision_digits", opts.get("goal_digits", 30)))
-    target_max_ord = int(opts.get("target_max_eps_order", spec.get("target_max_eps_order", 0)))
-    threads = int(opts.get("threads", 4))
-    apply_msbar = bool(opts.get("apply_msbar_factor", True))
+    goal_digits = opts.get("precision_digits", opts.get("goal_digits", 30))
+    target_max_ord = opts.get("target_max_eps_order", spec.get("target_max_eps_order", 0))
+    threads = opts.get("threads", 4)
+    apply_msbar = opts.get("apply_msbar_factor", True)
+    if type(apply_msbar) is not bool:
+        raise ValueError("apply_msbar_factor must be a boolean")
     target_ws = opts.get("target_workspace_root")
-
     amflow_cli = opts.get("amflow_cli") or (None if target_ws else resolve_amflow_cpp_cli())
     kira_exe = opts.get("kira_executable")
     fermat_exe = opts.get("fermat_executable")
+    stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["amflow_cpp"]
+    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
     work_dir = opts.get("work_dir") or f"./amflow_cpp_work_{fam['family_id']}"
+    if not target_ws or not Path(work_dir).is_absolute():
+        work_path = validate_workspace_path(out_dir / work_dir, ws, write=True)
+        if work_path == ws or work_path == out_dir:
+            raise ValueError("Use a dedicated work_dir for amflow_cpp")
 
     cpp_spec = build_amflow_cpp_spec(
         fam,
@@ -407,17 +424,16 @@ def _generate_amflow_cpp(
         working_pre=opts.get("working_pre"),
         chop_pre=opts.get("chop_pre"),
         apply_msbar_factor=apply_msbar,
-        silent_mode=bool(opts.get("silent_mode", True)),
+        silent_mode=opts.get("silent_mode", True),
         integral_ids=integral_ids,
     )
 
-    stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["amflow_cpp"]
-    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     custom_out_json = opts.get("output_json_path")
     req_filename = opts.get("request_filename") or f"amflow_cpp_request_{fam['family_id']}.json"
     req_sidecar = validate_workspace_path(out_dir / req_filename, ws, write=True)
-    req_sidecar.write_text(json.dumps(cpp_spec["request"], indent=2) + "\n", encoding="utf-8")
+    fname = opts.get("output_filename") or f"run_amflow_cpp_{fam['family_id']}.py"
+    entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
 
     if target_ws:
         root = normalize_posix_path(target_ws).rstrip("/")
@@ -431,7 +447,7 @@ def _generate_amflow_cpp(
         output_json = normalize_posix_path(
             validate_workspace_path(custom_out_json, ws, write=True)
             if custom_out_json
-            else (out_dir / AMFLOW_CPP_OUTPUT_NAME)
+            else validate_workspace_path(out_dir / AMFLOW_CPP_OUTPUT_NAME, ws, write=True)
         )
         request_json_target = normalize_posix_path(req_sidecar)
 
@@ -449,8 +465,11 @@ def _generate_amflow_cpp(
         header_comment=header,
     )
     rendered = render_template(AMFLOW_CPP_TEMPLATE_NAME, ctx, templates_dir=templates_dir)
-    fname = opts.get("output_filename") or f"run_amflow_cpp_{fam['family_id']}.py"
-    entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    if req_sidecar == entry_script or spec_file in (req_sidecar, entry_script):
+        raise ValueError("amflow_cpp request, script and input must be distinct")
+    if not target_ws and Path(output_json) in (spec_file, entry_script, req_sidecar):
+        raise ValueError("amflow_cpp output must not overwrite the request, script or input")
+    req_sidecar.write_text(json.dumps(cpp_spec["request"], indent=2) + "\n", encoding="utf-8")
     entry_script.write_text(rendered, encoding="utf-8")
 
     preview = "\n".join(rendered.splitlines()[:25])

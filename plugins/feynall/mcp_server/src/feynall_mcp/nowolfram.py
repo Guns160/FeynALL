@@ -8,8 +8,7 @@ Supported scope:
 - Quadratic propagators only (linear / HQET / eikonal propagators are rejected up front).
 - Uncut integrals only (non-zero ``cut_vector`` entries are rejected up front).
 - Standard ``+i0`` Feynman prescription (FeynALL's per-loop ``feynman_prescriptions`` of
-  length ``L`` is validated to be all ``+1`` and expanded to per-propagator ``[1] * n_props``
-  as required by ``amflow_cli``).
+  length L is validated and passed per loop).
 - Real rational or decimal numeric kinematics only (complex values are rejected up front).
 
 Emitted numeric output conforms to FeynALL's canonical ``05_numeric/master_integrals_numeric.json``
@@ -23,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import platform
 import re
 import shutil
 from datetime import datetime, timezone
@@ -30,7 +30,11 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-import mpmath
+from feynall_mcp._amflow_cpp_series import (
+    _is_exact_int,
+    apply_msbar_factor_to_series as apply_msbar_factor_to_series,
+    convert_amflow_cpp_output as convert_amflow_cpp_output,
+)
 
 from feynall_mcp.conventions import detect_linear_propagators
 from feynall_mcp.encoding import normalize_posix_path, resolve_data_dir
@@ -43,6 +47,8 @@ AMFLOW_CPP_TEMPLATE_NAME = "amflow_cpp_run.py.j2"
 AMFLOW_CPP_TEMPLATE_CONTEXT_KEYS: tuple[str, ...] = (
     "header_comment",
     "spec_json_literal",
+    "series_adapter_source",
+    "trusted_paths_source",
     "output_json_literal",
     "request_json_literal",
     "amflow_cli_literal",
@@ -65,10 +71,6 @@ class NoWolframUnsupportedError(ValueError):
     """Raised when a family or kinematic point exceeds the ``amflow-cpp`` supported subset."""
 
 
-def _is_exact_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 def _expand_path_str(raw: Any) -> str | None:
     if raw is None:
         return None
@@ -78,88 +80,63 @@ def _expand_path_str(raw: Any) -> str | None:
     return str(Path(text).expanduser())
 
 
-def _engines_root() -> Path:
-    env_engines = os.environ.get("FEYNALL_ENGINES_DIR", "").strip()
-    if env_engines:
-        return Path(env_engines).expanduser()
-    return resolve_data_dir() / "engines"
-
-
-def resolve_amflow_cpp_cli(profile_tools: Mapping[str, Any] | None = None) -> str | None:
-    """Locate the ``amflow_cli`` executable (``chang18/amflow-cpp`` v1.1+).
-
-    Resolution order:
-    1. ``profile_tools["amflow_cli"]``
-    2. ``FEYNALL_AMFLOW_CLI`` environment variable
-    3. ``~/.feynall/engines/amflow-cpp/bin/amflow_cli`` (or ``$FEYNALL_ENGINES_DIR`` / ``$FEYNALL_DATA_DIR``)
-    4. ``~/.feynall/bin/amflow_cli``
-    5. ``~/.local/bin/amflow_cli``
-    6. ``shutil.which("amflow_cli")``
-    """
-    explicit = _expand_path_str((profile_tools or {}).get("amflow_cli"))
+def _lookup_cli(
+    binary: str, engine: str, env_var: str, override: Any,
+    *, search_path: str | None, data_dir: Path | None,
+) -> str | None:
+    explicit = _expand_path_str(override) or _expand_path_str(os.environ.get(env_var))
     if explicit:
         return explicit
+    data = data_dir or resolve_data_dir()
+    home = Path.home()
+    engines = (os.environ.get("FEYNALL_ENGINES_DIR") or os.environ.get("FEYNALL_ENGINES_ROOT") or "").strip()
+    roots = [Path(engines).expanduser()] if engines else []
+    roots.extend((data / "engines", home / ".feynall" / "engines"))
+    bins = [base / engine / "bin" for base in dict.fromkeys(roots)]
+    if engine == "blade-cli":
+        blade_env = os.environ.get("FEYNALL_BLADE_DIR", "").strip()
+        if blade_env:
+            bins.append(Path(blade_env).expanduser() / "bin")
+        system = platform.system()
+        platform_dir = None
+        if system == "Linux":
+            platform_dir = "linux"
+        elif system == "Darwin" and platform.machine().lower() in {"arm64", "aarch64"}:
+            platform_dir = "apple-silicon"
+        for root in dict.fromkeys(roots):
+            blade = root / "blade"
+            bins.append(blade / "bin")
+            if platform_dir:
+                bins.extend((blade / platform_dir / "blade" / "bin", blade / platform_dir / "bin"))
+    bins.extend((data / "bin", home / ".feynall" / "bin", home / ".local" / "bin"))
+    for folder in dict.fromkeys(bins):
+        candidate = folder / binary
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return shutil.which(binary, path=search_path)
 
-    env_cli = _expand_path_str(os.environ.get("FEYNALL_AMFLOW_CLI"))
-    if env_cli:
-        return env_cli
 
-    data_dir = resolve_data_dir()
-    candidates = [
-        _engines_root() / "amflow-cpp" / "bin" / "amflow_cli",
-        data_dir / "engines" / "amflow-cpp" / "bin" / "amflow_cli",
-        data_dir / "bin" / "amflow_cli",
-        Path.home() / ".local" / "bin" / "amflow_cli",
-    ]
-    seen: set[str] = set()
-    for cand in candidates:
-        key = str(cand)
-        if key in seen:
-            continue
-        seen.add(key)
-        if cand.is_file():
-            return key
-
-    return shutil.which("amflow_cli")
+def resolve_amflow_cpp_cli(
+    profile_tools: Mapping[str, Any] | None = None, *, search_path: str | None = None,
+    data_dir: Path | None = None,
+) -> str | None:
+    """Find the configured or installed amflow_cli on this host."""
+    return _lookup_cli(
+        "amflow_cli", "amflow-cpp", "FEYNALL_AMFLOW_CLI", (profile_tools or {}).get("amflow_cli"),
+        search_path=search_path, data_dir=data_dir,
+    )
 
 
-def resolve_blade_cli(profile_tools: Mapping[str, Any] | None = None) -> str | None:
-    """Locate the optional no-Wolfram Blade CLI executable (``fflowcli``).
-
-    Resolution order:
-    1. ``profile_tools["blade_cli"]`` or ``profile_tools["fflowcli"]``
-    2. ``FEYNALL_BLADE_CLI`` environment variable
-    3. ``~/.feynall/engines/blade-cli/bin/fflowcli`` (or ``$FEYNALL_ENGINES_DIR`` / ``$FEYNALL_DATA_DIR``)
-    4. ``~/.feynall/bin/fflowcli``
-    5. ``~/.local/bin/fflowcli``
-    6. ``shutil.which("fflowcli")``
-    """
+def resolve_blade_cli(
+    profile_tools: Mapping[str, Any] | None = None, *, search_path: str | None = None,
+    data_dir: Path | None = None,
+) -> str | None:
+    """Find an optional fflowcli installation. This is separate from Blade.wl."""
     tools = profile_tools or {}
-    explicit = _expand_path_str(tools.get("blade_cli")) or _expand_path_str(tools.get("fflowcli"))
-    if explicit:
-        return explicit
-
-    env_cli = _expand_path_str(os.environ.get("FEYNALL_BLADE_CLI"))
-    if env_cli:
-        return env_cli
-
-    data_dir = resolve_data_dir()
-    candidates = [
-        _engines_root() / "blade-cli" / "bin" / "fflowcli",
-        data_dir / "engines" / "blade-cli" / "bin" / "fflowcli",
-        data_dir / "bin" / "fflowcli",
-        Path.home() / ".local" / "bin" / "fflowcli",
-    ]
-    seen: set[str] = set()
-    for cand in candidates:
-        key = str(cand)
-        if key in seen:
-            continue
-        seen.add(key)
-        if cand.is_file():
-            return key
-
-    return shutil.which("fflowcli")
+    return _lookup_cli(
+        "fflowcli", "blade-cli", "FEYNALL_BLADE_CLI", tools.get("blade_cli") or tools.get("fflowcli"),
+        search_path=search_path, data_dir=data_dir,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +217,8 @@ def clean_amflow_cpp_expr(expr: str) -> str:
         raise ValueError("Empty expression is not valid for amflow-cpp")
 
     s = _GLOBAL_CTX_RE.sub("", raw)
+    if any(match[0].lstrip().startswith("-") for match in _I0_RE.finditer(s)):
+        raise NoWolframUnsupportedError("Non-+1 Feynman prescription: explicit -I*0 is not supported")
     s = _I0_RE.sub("", s).strip()
     s = _replace_centerdot_for_amflow_cpp(s)
     s = _INDEXED_RE.sub(lambda m: f"{m.group(1)}_{m.group(2)}", s)
@@ -309,7 +288,7 @@ def _normalize_real_numeric_value(key: str, value: Any) -> str:
         if value.is_integer():
             return str(int(value))
         text = str(value)
-        return str(Fraction(text)) if "e" in text.lower() else text
+        return str(Fraction(text))
     if isinstance(value, str):
         raw = value.strip()
         if not raw:
@@ -328,9 +307,7 @@ def _normalize_real_numeric_value(key: str, value: Any) -> str:
             raise ValueError(
                 f"numeric_point[{key!r}]={value!r} must be a real rational or decimal scalar for amflow-cpp"
             ) from exc
-        if "e" in compact.lower():
-            return str(frac)
-        return compact
+        return str(frac)
 
     raise ValueError(f"Unsupported numeric value type for {key!r}: {type(value).__name__}")
 
@@ -398,6 +375,8 @@ def _validate_and_build_core(
     silent_mode: bool = True,
     integral_ids: Sequence[str] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
+    if type(silent_mode) is not bool:
+        raise ValueError("silent_mode must be a boolean")
     if not _is_exact_int(d0) or d0 < 1:
         raise ValueError(f"d0 must be a positive integer, got {d0!r}")
     if not _is_exact_int(goal_digits) or goal_digits < 1:
@@ -408,9 +387,13 @@ def _validate_and_build_core(
         raise ValueError(f"threads must be a positive integer, got {threads!r}")
 
     family_id = str(family.get("family_id") or family.get("name") or "").strip()
-    if not family_id:
-        raise ValueError("family must specify a non-empty 'family_id' (or 'name')")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", family_id):
+        raise ValueError("family_id must be a non-empty, file-safe family name")
 
+    for field in ("loops", "external_momenta", "legs", "propagators_wl", "propagators"):
+        value = family.get(field)
+        if value is not None and not isinstance(value, (list, tuple)):
+            raise ValueError(f"{field} must be an array")
     raw_loops = list(family.get("loops") or [])
     if not raw_loops:
         raise ValueError("family must declare at least one loop momentum in 'loops'")
@@ -420,6 +403,8 @@ def _validate_and_build_core(
     raw_legs = list(family.get("external_momenta", family.get("legs", [])) or [])
     legs = [_sanitize_symbol(p, "external momentum") for p in raw_legs]
 
+    if len(set(loops + legs)) != len(loops + legs):
+        raise ValueError("Loop and external momenta must be distinct")
     raw_props = list(family.get("propagators_wl") or family.get("propagators") or [])
     if not raw_props:
         raise ValueError("family must declare at least one propagator in 'propagators_wl'")
@@ -482,7 +467,9 @@ def _validate_and_build_core(
                 f"Non-+1 Feynman prescriptions ({presc_list}) are not supported by amflow-cpp "
                 "(all propagators must use the standard +i0 prescription +1)."
             )
-    prescriptions = [1] * n_props
+    # FamilyConfig::build checks the number of loops (the JSON guide for
+    # 006a275 incorrectly describes this field as per propagator).
+    prescriptions = [1] * n_loops
 
     # 4. Convert conservation & kinematic replacement rules.
     conservation = _parse_rule_mapping(
@@ -509,8 +496,8 @@ def _validate_and_build_core(
             f"target_max_eps_order ({target_max_eps_order}) is below the deepest {n_loops}-loop pole (-{2 * n_loops})"
         )
 
-    eff_working_pre = int(working_pre) if working_pre is not None else max(3 * goal_digits + 25, 100)
-    eff_chop_pre = int(chop_pre) if chop_pre is not None else 20
+    eff_working_pre = working_pre if working_pre is not None else max(3 * goal_digits + 25, 100)
+    eff_chop_pre = chop_pre if chop_pre is not None else 20
     if not _is_exact_int(eff_working_pre) or eff_working_pre <= goal_digits:
         raise ValueError(f"working_pre ({eff_working_pre}) must be an integer strictly greater than goal_digits ({goal_digits})")
     if not _is_exact_int(eff_chop_pre) or eff_chop_pre < 1 or eff_chop_pre >= eff_working_pre:
@@ -624,6 +611,8 @@ def build_amflow_cpp_spec(
         silent_mode=silent_mode,
         integral_ids=integral_ids,
     )
+    if type(apply_msbar_factor) is not bool:
+        raise ValueError("apply_msbar_factor must be a boolean")
     return {
         "schema_version": "1.0",
         "backend": "amflow_cpp",
@@ -660,6 +649,9 @@ def build_amflow_cpp_template_context(
     req_path = normalize_posix_path(request_json_path)
     return {
         "header_comment": clean_header,
+        # Ship exactly the same parser and normalization as the in-process API.
+        "trusted_paths_source": Path(__file__).with_name("_trusted_paths.py").read_text(encoding="utf-8"),
+        "series_adapter_source": Path(__file__).with_name("_amflow_cpp_series.py").read_text(encoding="utf-8"),
         "spec_json_literal": repr(json.dumps(dict(spec), sort_keys=True)),
         "output_json_literal": repr(out_path),
         "request_json_literal": repr(req_path),
@@ -667,311 +659,3 @@ def build_amflow_cpp_template_context(
         "kira_executable_literal": repr(str(kira_executable or "")),
         "fermat_executable_literal": repr(str(fermat_executable or "")),
     }
-
-
-# ---------------------------------------------------------------------------
-# Arbitrary-precision MS-bar conversion & canonical output adapter
-# ---------------------------------------------------------------------------
-
-
-def _to_mpf_pair(val: Any) -> tuple[mpmath.mpf, mpmath.mpf]:
-    if isinstance(val, mpmath.mpc):
-        return mpmath.mpf(val.real), mpmath.mpf(val.imag)
-    if isinstance(val, tuple) and len(val) == 2:
-        return mpmath.mpf(val[0]), mpmath.mpf(val[1])
-    if isinstance(val, list) and len(val) == 2:
-        return mpmath.mpf(val[0]), mpmath.mpf(val[1])
-    if isinstance(val, Mapping):
-        return mpmath.mpf(str(val.get("re", "0"))), mpmath.mpf(str(val.get("im", "0")))
-    raise TypeError(f"Expected (re, im) tuple, mpc, or {{re, im}} mapping, got {type(val).__name__}")
-
-
-def _format_mpf(val: mpmath.mpf, sig_digits: int) -> str:
-    if not mpmath.isfinite(val):
-        raise ValueError(f"Non-finite coefficient value encountered: {val!r}")
-    if val == 0:
-        return "0"
-    return mpmath.nstr(val, sig_digits)
-
-
-def apply_msbar_factor_to_series(
-    coeffs: Mapping[int, tuple[mpmath.mpf, mpmath.mpf] | mpmath.mpc],
-    *,
-    loop_order: int,
-    max_order: int,
-    dps: int = 60,
-) -> dict[int, tuple[mpmath.mpf, mpmath.mpf]]:
-    """Multiply a Laurent series in ``eps`` by ``exp(L * EulerGamma * eps)`` and truncate at ``max_order``.
-
-    Computes ``exp(L * EulerGamma * eps) = sum_{n>=0} (L * EulerGamma)^n / n! * eps^n``
-    using arbitrary-precision ``mpmath`` arithmetic with extra guard digits.
-    """
-    if not _is_exact_int(loop_order) or loop_order < 0:
-        raise ValueError(f"loop_order must be a non-negative integer, got {loop_order!r}")
-    if not _is_exact_int(max_order):
-        raise ValueError(f"max_order must be an integer, got {max_order!r}")
-    if not _is_exact_int(dps) or dps < 10:
-        raise ValueError(f"dps must be an integer >= 10, got {dps!r}")
-    if not coeffs:
-        return {}
-
-    raw_orders = [int(k) for k in coeffs]
-    min_k = min(raw_orders)
-    max_available = max(raw_orders)
-    if max_order < min_k:
-        return {}
-    if max_order > max_available:
-        raise ValueError(
-            f"Cannot compute MS-bar series up to eps^{max_order}: input series only covers up to eps^{max_available}"
-        )
-
-    work_dps = dps + 20
-    with mpmath.workdps(work_dps):
-        parsed: dict[int, tuple[mpmath.mpf, mpmath.mpf]] = {}
-        for k_raw, v in coeffs.items():
-            k = int(k_raw)
-            re_v, im_v = _to_mpf_pair(v)
-            if not (mpmath.isfinite(re_v) and mpmath.isfinite(im_v)):
-                raise ValueError(f"Non-finite coefficient at eps^{k}: ({re_v!r}, {im_v!r})")
-            parsed[k] = (re_v, im_v)
-
-        span = max_order - min_k
-        if loop_order == 0:
-            exp_terms = [mpmath.mpf(1)] + [mpmath.mpf(0)] * span
-        else:
-            c = mpmath.mpf(loop_order) * mpmath.euler
-            exp_terms = []
-            term = mpmath.mpf(1)
-            for n in range(span + 1):
-                if n > 0:
-                    term = term * c / n
-                exp_terms.append(term)
-
-        out: dict[int, tuple[mpmath.mpf, mpmath.mpf]] = {}
-        for k in range(min_k, max_order + 1):
-            acc_re = mpmath.mpf(0)
-            acc_im = mpmath.mpf(0)
-            for n in range(0, k - min_k + 1):
-                src = parsed.get(k - n)
-                if src is not None:
-                    en = exp_terms[n]
-                    acc_re += src[0] * en
-                    acc_im += src[1] * en
-            with mpmath.workdps(dps):
-                out[k] = (+acc_re, +acc_im)
-        return out
-
-
-def convert_amflow_cpp_output(
-    raw_output: Mapping[str, Any],
-    *,
-    family_id: str,
-    integral_ids: Sequence[str] | None = None,
-    kin_point: Mapping[str, Any],
-    loop_order: int,
-    target_max_eps_order: int,
-    apply_msbar_factor: bool = True,
-    goal_digits: int = 30,
-    expected_indices: Sequence[Sequence[int]] | None = None,
-    d0: int = 4,
-    eps_order_used: int | None = None,
-    timing_sec: float | None = None,
-) -> dict[str, Any]:
-    """Validate ``amflow_cli`` JSON output and convert it to FeynALL's canonical numeric schema.
-
-    The returned dict matches ``05_numeric/master_integrals_numeric.json`` (including
-    ``MasterIntegralsNumericSpec``) and works directly with ``compare_numeric_files``,
-    ``compare_pysecdec_aux_files``, and ``export_calculation_report`` with zero Mathematica.
-    """
-    if not isinstance(raw_output, Mapping):
-        raise ValueError(f"raw_output must be a JSON object, got {type(raw_output).__name__}")
-    mode = raw_output.get("mode")
-    if mode != "solve_integrals":
-        raise ValueError(f"Unexpected amflow_cli output mode: expected 'solve_integrals', got {mode!r}")
-
-    raw_results = raw_output.get("result")
-    if not isinstance(raw_results, list) or not raw_results:
-        raise ValueError("amflow_cli output must contain a non-empty 'result' list")
-
-    if integral_ids is not None:
-        ids = [str(i).strip() for i in integral_ids]
-        if len(ids) != len(raw_results):
-            raise ValueError(
-                f"integral_ids length ({len(ids)}) does not match amflow_cli result count ({len(raw_results)})"
-            )
-    else:
-        ids = [f"M{i}" for i in range(1, len(raw_results) + 1)]
-    if any(not i for i in ids) or len(set(ids)) != len(ids):
-        raise ValueError(f"integral_ids must be non-empty and unique, got {ids!r}")
-
-    if expected_indices is not None and len(expected_indices) != len(raw_results):
-        raise ValueError(
-            f"expected_indices length ({len(expected_indices)}) does not match amflow_cli result count ({len(raw_results)})"
-        )
-
-    if not _is_exact_int(loop_order) or loop_order < 1:
-        raise ValueError(f"loop_order must be a positive integer, got {loop_order!r}")
-    if not _is_exact_int(target_max_eps_order):
-        raise ValueError(f"target_max_eps_order must be an integer, got {target_max_eps_order!r}")
-    if not _is_exact_int(goal_digits) or goal_digits < 1:
-        raise ValueError(f"goal_digits must be a positive integer, got {goal_digits!r}")
-
-    work_dps = max(goal_digits + 25, 60)
-    out_sig_digits = max(goal_digits + 5, 35)
-    clean_kin_point = {str(k): str(v) for k, v in (kin_point or {}).items()}
-    measure_str = f"exp({loop_order}*EulerGamma*eps)" if apply_msbar_factor else "1"
-
-    converted_integrals: list[dict[str, Any]] = []
-    for idx, (iid, entry) in enumerate(zip(ids, raw_results)):
-        if not isinstance(entry, Mapping):
-            raise ValueError(f"amflow_cli result[{idx}] must be an object, got {type(entry).__name__}")
-        integ_meta = entry.get("integral")
-        if not isinstance(integ_meta, Mapping):
-            raise ValueError(f"amflow_cli result[{idx}] is missing 'integral' metadata")
-        out_fam = integ_meta.get("family")
-        if out_fam and str(out_fam) != family_id:
-            raise ValueError(
-                f"amflow_cli result[{idx}] family mismatch: expected {family_id!r}, got {out_fam!r}"
-            )
-        raw_indices = integ_meta.get("indices")
-        if not isinstance(raw_indices, list) or not raw_indices or any(not _is_exact_int(a) for a in raw_indices):
-            raise ValueError(f"amflow_cli result[{idx}] has invalid integer 'indices': {raw_indices!r}")
-        if expected_indices is not None and raw_indices != list(expected_indices[idx]):
-            raise ValueError(
-                f"amflow_cli result[{idx}] indices mismatch: expected {list(expected_indices[idx])}, got {raw_indices}"
-            )
-
-        raw_coeffs_list = entry.get("coefficients")
-        if not isinstance(raw_coeffs_list, list) or not raw_coeffs_list:
-            raise ValueError(f"amflow_cli result[{idx}] ({iid}) has missing or empty 'coefficients'")
-
-        raw_series: dict[int, tuple[mpmath.mpf, mpmath.mpf]] = {}
-        with mpmath.workdps(work_dps):
-            for c_idx, c_obj in enumerate(raw_coeffs_list):
-                if not isinstance(c_obj, Mapping):
-                    raise ValueError(f"amflow_cli result[{idx}].coefficients[{c_idx}] must be an object")
-                order_raw = c_obj.get("order")
-                if not _is_exact_int(order_raw):
-                    raise ValueError(
-                        f"amflow_cli result[{idx}].coefficients[{c_idx}] has non-integer order: {order_raw!r}"
-                    )
-                if order_raw in raw_series:
-                    raise ValueError(f"Duplicate eps order {order_raw} in amflow_cli result[{idx}] ({iid})")
-                val_obj = c_obj.get("value")
-                if not isinstance(val_obj, Mapping) or "re" not in val_obj:
-                    raise ValueError(
-                        f"amflow_cli result[{idx}].coefficients[{c_idx}] must have value={{re, im}}, got {val_obj!r}"
-                    )
-                re_v = mpmath.mpf(str(val_obj["re"]))
-                im_v = mpmath.mpf(str(val_obj.get("im", "0")))
-                if not (mpmath.isfinite(re_v) and mpmath.isfinite(im_v)):
-                    raise ValueError(f"Non-finite value at eps^{order_raw} in amflow_cli result[{idx}] ({iid})")
-                raw_series[order_raw] = (re_v, im_v)
-
-        max_avail = max(raw_series)
-        if max_avail < target_max_eps_order:
-            raise ValueError(
-                f"Insufficient amflow_cli eps coverage for {iid}: got up to eps^{max_avail}, "
-                f"required target_max_eps_order={target_max_eps_order}"
-            )
-
-        min_avail = min(raw_series)
-        raw_lo = entry.get("leading_order")
-        if raw_lo is not None:
-            if not _is_exact_int(raw_lo):
-                raise ValueError(f"Non-integer leading_order in amflow_cli result[{idx}]: {raw_lo!r}")
-            min_order = min(min_avail, raw_lo)
-        else:
-            min_order = min_avail
-
-        if min_order > target_max_eps_order:
-            raise ValueError(
-                f"amflow_cli result[{idx}] ({iid}) leading_order={min_order} exceeds target_max_eps_order={target_max_eps_order}"
-            )
-
-        # Ensure contiguous integer orders in [min_order, max_avail] before series multiplication.
-        with mpmath.workdps(work_dps):
-            contiguous_raw: dict[int, tuple[mpmath.mpf, mpmath.mpf]] = {
-                k: raw_series.get(k, (mpmath.mpf(0), mpmath.mpf(0))) for k in range(min_order, max_avail + 1)
-            }
-
-        if apply_msbar_factor:
-            final_series = apply_msbar_factor_to_series(
-                contiguous_raw,
-                loop_order=loop_order,
-                max_order=target_max_eps_order,
-                dps=work_dps,
-            )
-        else:
-            final_series = {k: contiguous_raw[k] for k in range(min_order, target_max_eps_order + 1)}
-
-        with mpmath.workdps(work_dps):
-            eps_coeff_map = {
-                str(k): {
-                    "re": _format_mpf(final_series[k][0], out_sig_digits),
-                    "im": _format_mpf(final_series[k][1], out_sig_digits),
-                }
-                for k in range(min_order, target_max_eps_order + 1)
-            }
-
-        converted_integrals.append(
-            {
-                "id": iid,
-                "family_id": family_id,
-                "indices": list(raw_indices),
-                "kin_point": clean_kin_point,
-                "precision_digits": goal_digits,
-                "leading_order": min_order,
-                "max_eps_order": target_max_eps_order,
-                "requested_max_eps_order": target_max_eps_order,
-                "amflow_epsorder_used": eps_order_used if eps_order_used is not None else target_max_eps_order + 2 * loop_order,
-                "msbar_factor_applied": bool(apply_msbar_factor),
-                "measure_conversion_applied": measure_str,
-                "eps_coefficients": eps_coeff_map,
-            }
-        )
-
-    out_doc: dict[str, Any] = {
-        "schema_version": "1.0",
-        "stage": "amflow_numeric",
-        "backend": "amflow_cpp",
-        "tool": "amflow-cpp",
-        "wolfram_free": True,
-        "family_id": family_id,
-        "loop_order": loop_order,
-        "D0": d0,
-        "precision_digits": goal_digits,
-        "target_max_eps_order": target_max_eps_order,
-        "amflow_epsorder_used": eps_order_used if eps_order_used is not None else target_max_eps_order + 2 * loop_order,
-        "msbar_factor_applied": bool(apply_msbar_factor),
-        "kin_point": clean_kin_point,
-        "conventions": {
-            "dimension": f"{d0} - 2*eps",
-            "eps_symbol": "eps",
-            "propagator_sign": "q^2 - m^2 + I*0",
-            "loop_measure_target": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
-            if apply_msbar_factor
-            else "1/(I*Pi^(d/2))^L",
-        },
-        "integrals": converted_integrals,
-    }
-    if timing_sec is not None:
-        out_doc["timing_sec"] = round(float(timing_sec), 3)
-    return out_doc
-
-
-__all__: Sequence[str] = (
-    "AMFLOW_CPP_OUTPUT_NAME",
-    "AMFLOW_CPP_REQUEST_NAME",
-    "AMFLOW_CPP_TEMPLATE_CONTEXT_KEYS",
-    "AMFLOW_CPP_TEMPLATE_NAME",
-    "NoWolframUnsupportedError",
-    "apply_msbar_factor_to_series",
-    "build_amflow_cpp_request",
-    "build_amflow_cpp_spec",
-    "build_amflow_cpp_template_context",
-    "clean_amflow_cpp_expr",
-    "convert_amflow_cpp_output",
-    "resolve_amflow_cpp_cli",
-    "resolve_blade_cli",
-)

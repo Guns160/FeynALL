@@ -590,6 +590,7 @@ def compare_series_order_by_order(
     target_digits: int = 15,
     dps: int = 50,
     zero_tol_exp: int = -12,
+    absolute_uncertainty: Mapping[int, mpmath.mpf] | None = None,
 ) -> dict[str, Any]:
     """Compare two complex Laurent series order-by-order in eps."""
     error = _coverage_error(analytic_series, numeric_series)
@@ -609,7 +610,10 @@ def compare_series_order_by_order(
         for k in common_orders:
             a_val = mpmath.mpc(analytic_series[k])
             n_val = mpmath.mpc(numeric_series[k])
-            abs_err = abs(a_val - n_val)
+            bound = absolute_uncertainty[k] if absolute_uncertainty is not None else 0
+            if not (mpmath.isfinite(a_val) and mpmath.isfinite(n_val) and mpmath.isfinite(bound)) or bound < 0:
+                return _failed_comparison(f"Invalid value or uncertainty at eps^{k}")
+            abs_err = abs(a_val - n_val) + bound
             scale = max(abs(a_val), abs(n_val))
 
             if scale < zero_thresh:
@@ -634,6 +638,7 @@ def compare_series_order_by_order(
                     "analytic_im": mpmath.nstr(a_val.imag, min(dps - 5, 35)),
                     "numeric_re": mpmath.nstr(n_val.real, min(dps - 5, 35)),
                     "numeric_im": mpmath.nstr(n_val.imag, min(dps - 5, 35)),
+                    **({"numeric_uncertainty": mpmath.nstr(bound, 6)} if bound else {}),
                     "abs_err": mpmath.nstr(abs_err, 6),
                     "rel_err": mpmath.nstr(rel_err, 6),
                     "matching_digits": round(min(digits, float(dps)), 2),
@@ -1074,10 +1079,28 @@ def compare_numeric_files(
         if error:
             integral_reports.append({"integral_id": iid, **_failed_comparison(error)})
             continue
+        bounds = None
+        if "eps_absolute_uncertainty" in n_item:
+            raw_bounds = n_item["eps_absolute_uncertainty"]
+            try:
+                if not isinstance(raw_bounds, dict) or set(raw_bounds) != {str(k) for k in n_series}:
+                    raise ValueError("Incomplete uncertainty coverage")
+                with mpmath.workdps(dps):
+                    bounds = {int(k): mpmath.mpf(str(v)) for k, v in raw_bounds.items()}
+                    if any(not mpmath.isfinite(r) or r < 0 for r in bounds.values()):
+                        raise ValueError("Non-finite or negative uncertainty")
+            except (TypeError, ValueError, ZeroDivisionError) as exc:
+                integral_reports.append({"integral_id": iid, **_failed_comparison(str(exc))})
+                continue
         if parsed_ratio is not None:
             ratio_sign, ratio_loops = parsed_ratio
+            if bounds is not None:
+                propagated = apply_exp_euler_series_factor(bounds, abs(ratio_loops), dps=dps)
+                bounds = {k: v.real for k, v in propagated.items()}
             n_series = apply_exp_euler_series_factor(n_series, ratio_loops, sign=ratio_sign, dps=dps)
-        comp = compare_series_order_by_order(a_series, n_series, target_digits=target_digits, dps=dps)
+        comp = compare_series_order_by_order(
+            a_series, n_series, target_digits=target_digits, dps=dps, absolute_uncertainty=bounds,
+        )
         integral_reports.append({"integral_id": iid, **comp})
     overall_pass = bool(integral_reports) and all(r["passed"] for r in integral_reports)
 

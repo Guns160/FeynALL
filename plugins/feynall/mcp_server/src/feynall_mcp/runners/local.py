@@ -63,6 +63,11 @@ def auto_extras_env(
             path = shutil.which(binary, path=search_path)
             if path:
                 extra[variable] = path
+    if stage == "amflow_cpp":
+        if tools.get("amflow_cli"):
+            extra["FEYNALL_AMFLOW_CLI"] = str(tools["amflow_cli"])
+        if tools.get("kira"):
+            extra["FEYNALL_KIRA_EXECUTABLE"] = str(tools["kira"])
     if tools.get("form"):
         extra["FEYNALL_FORM_PATH"] = str(tools["form"])
     return extra
@@ -624,6 +629,8 @@ def _run_once(argv, out_f, err_f, timeout_sec):
                 memory_mb=round(overall_peak_kb / 1024.0, 2),
             )
 
+        if timeout_sec is not None:
+            delay = min(delay, max(0, timeout_sec - (time.monotonic() - t_start)))
         time.sleep(delay)
         delay = min(delay * 2, poll_interval)
 
@@ -678,7 +685,12 @@ with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
             err_offset = err_f.tell()
             fb_timeout = None
             if total_timeout_sec is not None:
-                fb_timeout = max(0.5, total_timeout_sec - (time.monotonic() - t_overall_start))
+                fb_timeout = total_timeout_sec - (time.monotonic() - t_overall_start)
+                if fb_timeout <= 0:
+                    failure_reason = "timeout"
+                    error_summary = f"Job exceeded timeout of {total_timeout_sec:.2f}s"
+                    rc = 124
+                    break
             proc, child_pgid, rc, failure_reason, error_summary = _run_once(
                 fallback_argv, out_f, err_f, fb_timeout
             )
@@ -823,6 +835,8 @@ def build_stage_command_argv(
         return [py, str(entry_path)]
 
     if suffix == ".py":
+        if stage == "amflow_cpp" and tools.get("python"):
+            return [str(tools["python"]), str(entry_path)]
         return [sys.executable, str(entry_path)]
 
     # Default: Wolfram Language script (.wl / .m)
@@ -926,11 +940,10 @@ class LocalRunner(ExecutionRunner):
 
         staged_entry = staged_inputs / entry_path.name if needs_ascii_stage else entry_path
         argv = build_stage_command_argv(stage, staged_entry, self.profile, resources)
-        if (
-            argv
-            and os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1"
-            and (os.path.isabs(argv[0]) or "/" in argv[0] or "\\" in argv[0])
-        ):
+        strict_paths = os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1"
+        if strict_paths and argv:
+            if not os.path.dirname(argv[0]):
+                argv[0] = shutil.which(argv[0], path=augmented_search_path()) or argv[0]
             validate_trusted_executable_path(argv[0], workspace_dir=workspace_dir)
         cmd_preview = " ".join(argv)
 
@@ -1043,6 +1056,8 @@ class LocalRunner(ExecutionRunner):
         env_extra: dict[str, str] = {"PATH": safe_env.get("PATH", "")}
         tools = self.profile.get("tools") or {}
         env_extra.update(auto_extras_env(tools, env_extra["PATH"], stage=stage))
+        if stage == "amflow_cpp":
+            env_extra["FEYNALL_JOB_WORKSPACE"] = str(workspace_dir.resolve())
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)
@@ -1058,6 +1073,8 @@ class LocalRunner(ExecutionRunner):
             merged_env.update(env_extra)
             kernel_bin = resolve_direct_wolfram_kernel(argv[0], env=merged_env)
             if kernel_bin:
+                if strict_paths:
+                    validate_trusted_executable_path(kernel_bin, workspace_dir=workspace_dir)
                 segfault_fallback_argv = [kernel_bin, "-noinit", "-noprompt", "-script", argv[2]]
 
         sup_cfg = {
