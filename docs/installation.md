@@ -209,7 +209,7 @@ The doctor also recognizes LiteRed2 entries such as
 Use Blade directly if Kira is missing Fermat, or set `FERMATPATH` to the full
 path of the `fer64` executable.
 
-### Upgrading external engines after installing v0.7.1
+### Upgrading external engines
 
 Check `accel_profile(action="status")` → `resolved_paths` for the active checkout.
 Registered paths have priority. Discovery also checks the plugin data directory,
