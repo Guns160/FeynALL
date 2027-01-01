@@ -25,10 +25,40 @@ PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "feynall"
 SCRIPTS = PLUGIN / "skills" / "feynall-run" / "scripts"
 
 
-def test_local_cli_does_not_load_stdio_transport():
+def test_workspace_check_resolves_only_needed_roots(tmp_path, monkeypatch):
+    from feynall_mcp import encoding
+
+    ws, data = tmp_path / "work", tmp_path / "data"
+    ws.mkdir()
+    lookup = Mock(return_value=data)
+    monkeypatch.setattr(encoding, "resolve_data_dir", lookup)
+    for write in (False, True):
+        assert encoding.validate_workspace_path("job.wl", ws, write=write) == ws / "job.wl"
+    lookup.assert_not_called()
+    target = data / "stored.json"
+    assert encoding.validate_workspace_path(target, ws, write=True) == target
+    lookup.assert_called_once_with()
+    with pytest.raises(encoding.PathSecurityError):
+        encoding.validate_workspace_path("../work-copy/job.wl", ws, write=True)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symlinks require privileges on Windows")
+def test_workspace_check_still_resolves_symlinks_on_each_call(tmp_path, monkeypatch):
+    from feynall_mcp import encoding
+
+    ws = tmp_path / "work"
+    ws.mkdir()
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
+    assert encoding.validate_workspace_path("out/file", ws, write=True) == ws / "out/file"
+    (ws / "out").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(encoding.PathSecurityError):
+        encoding.validate_workspace_path("out/file", ws, write=True)
+
+
+def test_local_cli_defers_stdio_and_numeric_comparison_imports():
     env = dict(os.environ, PYTHONPATH=str(PLUGIN / "mcp_server" / "src"))
     subprocess.run(
-        [sys.executable, "-c", "import sys; from feynall_mcp import server; assert 'mcp' not in sys.modules"],
+        [sys.executable, "-c", "import sys; from feynall_mcp import server; assert not {'mcp', 'mpmath'}.intersection(sys.modules)"],
         env=env, check=True,
     )
 

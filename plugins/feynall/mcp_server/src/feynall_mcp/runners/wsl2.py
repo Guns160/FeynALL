@@ -20,6 +20,7 @@ from feynall_mcp.runners.base import (
     LogChunkResult,
     parse_tool_progress,
 )
+from feynall_mcp.runners.ssh import build_remote_tool_command, prepare_stage_inputs
 
 
 def _wsl_argv(distro: str, bash_cmd: str) -> list[str]:
@@ -43,6 +44,8 @@ def _build_wsl_tool_cmd(stage: str, entry_name: str, profile: dict[str, Any], re
     if stage == "pysecdec_aux" and entry_name.endswith(".py"):
         py = shlex.quote(str(tools.get("pysecdec_python", "python3")))
         return f"{py} {q_entry}"
+    if stage == "amflow_cpp" and entry_name.endswith(".py"):
+        return build_remote_tool_command(stage, entry_name, profile, resources)
     ws = shlex.quote(str(tools.get("wolframscript", "wolframscript")))
     return f"{ws} -file {q_entry}"
 
@@ -94,17 +97,8 @@ class WSL2Runner(ExecutionRunner):
             raise RuntimeError("wsl.exe is not available on this host.")
 
         # Stream tar.gz of stage_input_dir into WSL2 native ext4 (handles Unicode Windows paths cleanly!)
-        buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-            if stage_input_dir.exists() and stage_input_dir.is_dir():
-                for item in stage_input_dir.rglob("*"):
-                    if item.is_file():
-                        tf.add(item, arcname=normalize_posix_path(item.relative_to(stage_input_dir)))
-            else:
-                tf.add(entry_path, arcname=entry_path.name)
-
-        prep_cmd = f"mkdir -p {run_dir}/work {run_dir}/logs && tar -xzf - -C {run_dir}/work"
-        subprocess.run(_wsl_argv(distro, prep_cmd), input=buf.getvalue(), check=True)
+        prep_cmd, archive = prepare_stage_inputs(run_dir, entry_path, stage_input_dir, self.profile.get("tools") or {})
+        subprocess.run(_wsl_argv(distro, prep_cmd), input=archive, check=True)
 
         wrapper = (
             "#!/usr/bin/env bash\n"

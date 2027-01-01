@@ -14,8 +14,8 @@ from typing import Any, Mapping, Sequence
 
 import mpmath
 
+from feynall_mcp.conventions import dimension_base
 from feynall_mcp.encoding import encode_wl_path, normalize_posix_path, validate_workspace_path
-from feynall_mcp.pysecdec_aux import load_current_aux_report
 
 
 class ExpressionSecurityError(ValueError):
@@ -498,70 +498,199 @@ def _parse_measure_ratio(measure_ratio: str | None) -> tuple[int, int] | None:
 
 def _extract_numeric_series(entry: dict[str, Any], dps: int) -> dict[int, mpmath.mpc]:
     """Extract {eps_power: mpc} from either MasterIntegralsNumericSpec or PaperBenchmarkSpec entry."""
-    raw = entry.get("eps_coefficients") or {}
-    out: dict[int, mpmath.mpc] = {}
+    raw = _normalize_int_keyed_map(entry.get("eps_coefficients") or {})
+    return {k: _coerce_mpc(val, dps) for k, val in raw.items()}
+
+
+def _absolute_uncertainty(
+    n_item: Mapping[str, Any], series: Mapping[int, Any], dps: int,
+) -> dict[int, mpmath.mpf] | None:
+    """An interval estimate, if supplied, must cover exactly the numeric series."""
+    if "eps_absolute_uncertainty" not in n_item:
+        return None
+    raw_bounds = _normalize_int_keyed_map(n_item["eps_absolute_uncertainty"])
+    if raw_bounds.keys() != series.keys():
+        raise ValueError("Incomplete uncertainty coverage")
     with mpmath.workdps(dps):
-        for k_str, val in raw.items():
-            k = int(k_str)
-            if isinstance(val, dict):
-                re_v = mpmath.mpf(str(val.get("re", "0")))
-                im_v = mpmath.mpf(str(val.get("im", "0")))
-                out[k] = mpmath.mpc(re_v, im_v)
-            else:
-                out[k] = eval_mpmath_expr(str(val), dps=dps, allow_wolfram_syntax=True)
-    return out
+        bounds = {k: mpmath.mpf(str(v)) for k, v in raw_bounds.items()}
+        if any(not mpmath.isfinite(r) or r < 0 for r in bounds.values()):
+            raise ValueError("Non-finite or negative uncertainty")
+    return bounds
+
+
+def _analytic_expressions(entry: Mapping[str, Any]) -> dict[int, Any]:
+    """Display exactly the expression map used for numerical evaluation."""
+    raw = entry.get("eps_coefficients_symbolic") or entry.get("eps_coefficients_mpmath_expr") or {}
+    return _normalize_int_keyed_map(raw)
 
 
 def _extract_analytic_series(
     entry: dict[str, Any],
     kin_point: Mapping[str, Any],
     dps: int,
+    target_digits: int,
 ) -> dict[int, mpmath.mpc]:
-    """Evaluate symbolic mpmath or Wolfram InputForm expressions per eps order at kin_point."""
-    if entry.get("eps_coefficients_mpmath_expr"):
-        expr_map = entry["eps_coefficients_mpmath_expr"]
-        allow_wl = True  # safely handles caret if someone writes 1 + pi^2/12
-    else:
-        expr_map = entry.get("eps_coefficients_symbolic") or {}
-        allow_wl = True
-    out: dict[int, mpmath.mpc] = {}
+    """Check the same symbolic series used by the Wolfram assembly step."""
+    def evaluate(expressions):
+        return {
+            k: eval_mpmath_expr(str(expr), dps=dps, symbols=kin_point, allow_wolfram_syntax=True)
+            for k, expr in expressions.items()
+        }
+
     with mpmath.workdps(dps):
-        for k_str, expr in expr_map.items():
-            k = int(k_str)
-            out[k] = eval_mpmath_expr(str(expr), dps=dps, symbols=kin_point, allow_wolfram_syntax=allow_wl)
+        expressions = _analytic_expressions(entry)
+        out = evaluate(expressions)
+        if entry.get("eps_coefficients_symbolic") and entry.get("eps_coefficients_mpmath_expr"):
+            alternate = _normalize_int_keyed_map(entry["eps_coefficients_mpmath_expr"])
+            if alternate != expressions and not compare_series_order_by_order(
+                out, evaluate(alternate), target_digits=target_digits, dps=dps,
+            )["passed"]:
+                raise ValueError("Conflicting symbolic and mpmath epsilon coefficients")
     return out
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject repeated literal keys before json.loads can discard evidence."""
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"Duplicate JSON key: {key!r}")
+        obj[key] = value
+    return obj
+
+
+class _DecimalToken(str):
+    """Keep a JSON decimal's original digits distinct from a string identifier."""
+
+
+def _read_evidence(raw: bytes) -> dict[str, Any]:
+    """Keep decimal literals at input precision until mpmath evaluates them."""
+    data = json.loads(raw, object_pairs_hook=_unique_json_object, parse_float=_DecimalToken)
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object")
+    return data
 
 
 def _binding(report: dict[str, Any], project: dict[str, Any]) -> str:
     params = {k: report.get(k) for k in ("kin_point", "measure_ratio_applied", "target_digits")}
+    # A pre-upgrade PASS did not check point conflicts or project order coverage.
+    params["comparison_policy"] = 2
+    # A summary boolean alone cannot prove agreement. Bind the decision and
+    # every order diagnostic as well as the inputs and calculation parameters.
+    for key in ("passed", "checks", "integrals"):
+        params[key] = report.get(key)
     params["conventions"] = project.get("conventions", {})
     params["project_kin_point"] = project.get("kin_point")
+    params["project_target_order"] = project.get("target_max_eps_order")
     provenance = report.get("provenance", {})
     for key in ("analytic_sha256", "numeric_sha256"):
         params[key] = provenance.get(key)
     return hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
 
 
+def _consistent_metadata(key: str, *sources: Mapping[str, Any]) -> Any:
+    """Collect explicit physical metadata, rejecting malformed or conflicting declarations."""
+    result = None
+    for source in sources:
+        value = source.get(key)
+        if value is None:
+            continue
+        if key == "family_id" and (type(value) is not str or not value.strip()):
+            raise ValueError("Invalid family_id")
+        if key == "msbar_factor_applied" and type(value) is not bool:
+            raise ValueError("Invalid msbar_factor_applied flag")
+        if key in ("loop_order", "D0"):
+            if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value):
+                value = int(value)
+            if type(value) is not int or (key == "loop_order" and value < 0):
+                raise ValueError(f"Invalid {key}")
+        if result is not None and result != value:
+            raise ValueError(f"Conflicting {key}")
+        result = value
+    return result
+
+
+def _evidence_dimension(*sources: Mapping[str, Any]) -> int | None:
+    """Reconcile the engine base dimension with the convention printed on export."""
+    declarations = []
+    for source in sources:
+        conventions = source.get("conventions", {})
+        if not isinstance(conventions, Mapping):
+            raise ValueError("Expected a conventions mapping")
+        declarations.append({"D0": source.get("d0")})
+        if "dimension" in conventions:
+            declarations.append({"D0": dimension_base(conventions["dimension"])})
+    value = _consistent_metadata("D0", *sources, *declarations)
+    if value is not None and value <= 0:
+        raise ValueError("Invalid D0")
+    return value
+
+
+def _check_conventions(
+    analytic_data: Mapping[str, Any], a_item: Mapping[str, Any],
+    numeric_data: Mapping[str, Any], n_item: Mapping[str, Any],
+    ratio: tuple[int, int] | None,
+) -> None:
+    sources = analytic_data, a_item, numeric_data, n_item
+    loops = _consistent_metadata("loop_order", *sources)
+    a_msbar = _consistent_metadata("msbar_factor_applied", analytic_data, a_item)
+    n_msbar = _consistent_metadata("msbar_factor_applied", numeric_data, n_item)
+    if a_msbar is None or n_msbar is None:
+        return
+    # The multiplier acts on the numeric series. Its sign is independent
+    # of the MS-bar exponent, which is +L for bare -> MS-bar and -L in reverse.
+    exponent = ratio[1] if ratio else 0
+    if loops is None:
+        # Without a declared loop count only the direction can be checked.
+        loops = abs(exponent) or 1
+    expected = (int(a_msbar) - int(n_msbar)) * loops
+    if exponent != expected:
+        raise ValueError("Conflicting msbar_factor_applied flags or incompatible measure_ratio")
+
+
 def _integral_index(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     entries = data.get("integrals", data.get("results"))
     if entries is None:  # 旧版的独立单积分对象，没有按位置匹配的歧义。
         entries = [{"id": "I1", **data}]
-    if not entries:
-        raise ValueError("Empty integral list")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Missing or empty integral list")
     indexed = {}
     for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid integral entry")
         iid = item.get("id")
-        if not iid or iid in indexed:
+        if type(iid) is not str or not iid.strip() or iid in indexed:
             raise ValueError(f"Missing or duplicate integral ID: {iid!r}")
-        family = item.get("family_id") or data.get("family_id")
-        if data.get("family_id") and family != data["family_id"]:
-            raise ValueError(f"Conflicting family for {iid}")
+        indices = item.get("indices")
+        if "indices" in item and (
+            not isinstance(indices, list) or not indices or any(type(x) is not int for x in indices)
+        ):
+            raise ValueError(f"Invalid integral indices for {iid}")
+        family = _consistent_metadata("family_id", data, item)
         indexed[iid] = {**item, "family_id": family}
     return indexed
 
 
 def _failed_comparison(reason: str) -> dict[str, Any]:
     return {"passed": False, "min_matching_digits": 0.0, "max_rel_err": "inf", "orders": [], "error": reason}
+
+
+def _check_order_limits(series, *metadata: Mapping[str, Any], zero_tol=0) -> None:
+    """Validate each source before adding any zeros to match the other series."""
+    if not series:
+        return
+    for info in metadata:
+        lead, cap = info.get("leading_order"), info.get("max_eps_order")
+        if lead is not None:
+            first = _exact_eps_order(lead)
+            if first > max(series):
+                raise ValueError("Declared leading_order exceeds available epsilon orders")
+            if any(k < first and abs(v) > zero_tol for k, v in series.items()):
+                raise ValueError("Nonzero coefficient below the declared leading_order")
+        # A requested truncation can be lower than the data supplied. An explicit
+        # maximum describing the actual result must bound all the returned orders.
+        if cap is not None and max(series) > _exact_eps_order(cap):
+            raise ValueError("Coefficient above the declared max_eps_order")
 
 
 def _coverage_error(analytic, numeric, *metadata: Mapping[str, Any]) -> str | None:
@@ -573,11 +702,11 @@ def _coverage_error(analytic, numeric, *metadata: Mapping[str, Any]) -> str | No
     for info in metadata:
         lead = info.get("leading_order")
         if lead is not None:
-            lo = min(lo, int(lead))
+            lo = min(lo, _exact_eps_order(lead))
         for key in ("order", "max_eps_order", "requested_max_eps_order", "target_max_eps_order"):
             val = info.get(key)
             if val is not None:
-                hi = max(hi, int(val))
+                hi = max(hi, _exact_eps_order(val))
     if len(analytic) != hi - lo + 1:
         return f"Incomplete epsilon series in [{lo}, {hi}]; provide explicit zeros"
     return None
@@ -590,11 +719,18 @@ def compare_series_order_by_order(
     target_digits: int = 15,
     dps: int = 50,
     zero_tol_exp: int = -12,
+    absolute_uncertainty: Mapping[int, mpmath.mpf] | None = None,
 ) -> dict[str, Any]:
     """Compare two complex Laurent series order-by-order in eps."""
+    if type(target_digits) is not int or target_digits < 1 or type(dps) is not int or dps < target_digits:
+        raise ValueError("Precision must satisfy 1 <= target_digits <= dps")
+    if any(type(k) is not int for series in (analytic_series, numeric_series, absolute_uncertainty or {}) for k in series):
+        return _failed_comparison("Expected integer epsilon orders")
     error = _coverage_error(analytic_series, numeric_series)
     if error:
         return _failed_comparison(error)
+    if absolute_uncertainty is not None and absolute_uncertainty.keys() != numeric_series.keys():
+        return _failed_comparison("Incomplete uncertainty coverage")
     common_orders = sorted(analytic_series)
 
     orders_out: list[dict[str, Any]] = []
@@ -609,7 +745,10 @@ def compare_series_order_by_order(
         for k in common_orders:
             a_val = mpmath.mpc(analytic_series[k])
             n_val = mpmath.mpc(numeric_series[k])
-            abs_err = abs(a_val - n_val)
+            bound = absolute_uncertainty[k] if absolute_uncertainty is not None else 0
+            if not (mpmath.isfinite(a_val) and mpmath.isfinite(n_val) and mpmath.isfinite(bound)) or bound < 0:
+                return _failed_comparison(f"Invalid value or uncertainty at eps^{k}")
+            abs_err = abs(a_val - n_val) + bound
             scale = max(abs(a_val), abs(n_val))
 
             if scale < zero_thresh:
@@ -634,6 +773,7 @@ def compare_series_order_by_order(
                     "analytic_im": mpmath.nstr(a_val.imag, min(dps - 5, 35)),
                     "numeric_re": mpmath.nstr(n_val.real, min(dps - 5, 35)),
                     "numeric_im": mpmath.nstr(n_val.imag, min(dps - 5, 35)),
+                    **({"numeric_uncertainty": mpmath.nstr(bound, 6)} if bound else {}),
                     "abs_err": mpmath.nstr(abs_err, 6),
                     "rel_err": mpmath.nstr(rel_err, 6),
                     "matching_digits": round(min(digits, float(dps)), 2),
@@ -649,6 +789,408 @@ def compare_series_order_by_order(
     }
 
 
+def _validate_deepening_params(
+    low_dps: int,
+    high_dps: int,
+    min_gain_digits: float,
+    zero_tol_exp: int,
+) -> None:
+    if isinstance(low_dps, bool) or not isinstance(low_dps, int) or low_dps <= 0:
+        raise ValueError(f"low_dps must be a positive integer, got {low_dps!r}")
+    if isinstance(high_dps, bool) or not isinstance(high_dps, int) or high_dps <= low_dps:
+        raise ValueError(f"high_dps ({high_dps!r}) must be an integer strictly greater than low_dps ({low_dps!r})")
+    if (
+        isinstance(min_gain_digits, bool)
+        or not isinstance(min_gain_digits, (int, float))
+        or not math.isfinite(min_gain_digits)
+        or min_gain_digits <= 0
+    ):
+        raise ValueError(f"min_gain_digits must be a positive finite number, got {min_gain_digits!r}")
+    if isinstance(zero_tol_exp, bool) or not isinstance(zero_tol_exp, int):
+        raise ValueError(f"zero_tol_exp must be an integer, got {zero_tol_exp!r}")
+
+
+def _coerce_mpc(val: Any, dps: int) -> mpmath.mpc:
+    """Convert a numeric scalar, JSON {re, im} dict, or safe math expression into mpmath.mpc at `dps`."""
+    if isinstance(val, bool):
+        raise ValueError("Boolean values are not valid series coefficients")
+    with mpmath.workdps(dps):
+        if isinstance(val, mpmath.mpc):
+            return val
+        if isinstance(val, mpmath.mpf):
+            return mpmath.mpc(val, 0)
+        if isinstance(val, int):
+            return mpmath.mpc(mpmath.mpf(val), 0)
+        if isinstance(val, float):
+            return mpmath.mpc(mpmath.mpf(repr(val)), 0)
+        if isinstance(val, complex):
+            return mpmath.mpc(mpmath.mpf(repr(val.real)), mpmath.mpf(repr(val.imag)))
+        if isinstance(val, Mapping):
+            if "re" not in val:
+                raise ValueError("Missing numeric real component")
+            re_raw = val["re"]
+            im_raw = val.get("im", "0")
+            if isinstance(re_raw, bool) or isinstance(im_raw, bool):
+                raise ValueError("Boolean values are not valid complex components")
+            return mpmath.mpc(mpmath.mpf(str(re_raw)), mpmath.mpf(str(im_raw)))
+        if isinstance(val, str):
+            s = val.strip()
+            if not s:
+                raise ValueError("Empty string coefficient")
+            try:
+                return mpmath.mpc(mpmath.mpf(s), 0)
+            except ValueError:
+                return eval_mpmath_expr(s, dps=dps, allow_wolfram_syntax=True)
+        raise ValueError(f"Unsupported series coefficient type: {type(val).__name__}")
+
+
+def _exact_eps_order(raw: Any) -> int:
+    if type(raw) is int or (isinstance(raw, str) and re.fullmatch(r"[+-]?[0-9]+", raw)):
+        return int(raw)
+    raise ValueError(f"Invalid epsilon order key: {raw!r}")
+
+
+def _normalize_int_keyed_map(mapping: Mapping[Any, Any]) -> dict[int, Any]:
+    if not isinstance(mapping, Mapping):
+        raise ValueError("Expected a mapping keyed by epsilon order")
+    out: dict[int, Any] = {}
+    for raw_k, v in mapping.items():
+        k = _exact_eps_order(raw_k)
+        if k in out:
+            raise ValueError(f"Duplicate epsilon order key: {k}")
+        out[k] = v
+    return out
+
+
+def _matching_digits_pair(
+    a_val: mpmath.mpc,
+    n_val: mpmath.mpc,
+    *,
+    cap_dps: int,
+    zero_tol_exp: int,
+) -> float | None:
+    if not all(mpmath.isfinite(x) for x in (a_val.real, a_val.imag, n_val.real, n_val.imag)):
+        return None
+    abs_err = abs(a_val - n_val)
+    scale = max(abs(a_val), abs(n_val))
+    zero_thresh = mpmath.mpf(10) ** zero_tol_exp
+    err = abs_err if scale < zero_thresh else abs_err / scale
+    if err == 0:
+        return float(cap_dps)
+    return min(float(cap_dps), max(0.0, float(-mpmath.log10(err))))
+
+
+def _is_pair_entry(val: Any) -> bool:
+    if isinstance(val, (tuple, list)) and len(val) == 2:
+        return True
+    return isinstance(val, Mapping) and "analytic" in val and "numeric" in val
+
+
+def _unpack_deepening_input(series: Any, eval_dps: int) -> tuple[str, Any, str | None]:
+    """Classify deepening input as 'comparison', 'paired', or 'plain' and normalize values."""
+    if isinstance(series, Mapping) and "orders" in series:
+        if series.get("error"):
+            return "comparison", {}, str(series["error"])
+        raw_orders = series.get("orders")
+        if not isinstance(raw_orders, Sequence) or not raw_orders:
+            return "comparison", {}, "Missing per-order comparison entries"
+        digits_map: dict[int, float] = {}
+        for row in raw_orders:
+            if not isinstance(row, Mapping) or "eps_power" not in row or "matching_digits" not in row:
+                return "comparison", {}, "Malformed order entry in comparison report"
+            k = _exact_eps_order(row["eps_power"])
+            if isinstance(row["matching_digits"], bool):
+                return "comparison", {}, f"Invalid matching digits at eps^{k}"
+            d = float(row["matching_digits"])
+            if k in digits_map or not math.isfinite(d) or d < 0:
+                return "comparison", {}, f"Invalid or duplicate order diagnostics at eps^{k}"
+            digits_map[k] = d
+        return "comparison", digits_map, None
+
+    if isinstance(series, tuple) and len(series) == 2 and isinstance(series[0], Mapping) and isinstance(series[1], Mapping):
+        a_norm = _normalize_int_keyed_map(series[0])
+        n_norm = _normalize_int_keyed_map(series[1])
+        a_vals = {k: _coerce_mpc(v, eval_dps) for k, v in a_norm.items()}
+        n_vals = {k: _coerce_mpc(v, eval_dps) for k, v in n_norm.items()}
+        return "paired", (a_vals, n_vals), None
+
+    if isinstance(series, Mapping):
+        norm = _normalize_int_keyed_map(series)
+        if not norm:
+            return "plain", {}, "Missing epsilon coefficients"
+        pair_flags = [_is_pair_entry(v) for v in norm.values()]
+        if all(pair_flags):
+            a_vals: dict[int, mpmath.mpc] = {}
+            n_vals: dict[int, mpmath.mpc] = {}
+            for k, v in norm.items():
+                if isinstance(v, Mapping):
+                    a_raw, n_raw = v["analytic"], v["numeric"]
+                else:
+                    a_raw, n_raw = v[0], v[1]
+                a_vals[k] = _coerce_mpc(a_raw, eval_dps)
+                n_vals[k] = _coerce_mpc(n_raw, eval_dps)
+            return "paired", (a_vals, n_vals), None
+        if any(pair_flags):
+            raise ValueError("Mixed paired and scalar entries in precision deepening series")
+        vals = {k: _coerce_mpc(v, eval_dps) for k, v in norm.items()}
+        return "plain", vals, None
+
+    raise ValueError(f"Unsupported series input for check_precision_deepening: {type(series).__name__}")
+
+
+def check_precision_deepening(
+    low_series: Any,
+    high_series: Any,
+    *,
+    low_dps: int,
+    high_dps: int,
+    min_gain_digits: float = 5.0,
+    zero_tol_exp: int = -12,
+) -> dict[str, Any]:
+    """Verify whether agreement deepens across two well-separated working precisions.
+
+    Accepts paired inputs at ``low_dps`` and ``high_dps`` in any of three shapes:
+    1. ``(analytic_series, numeric_series)`` 2-tuples of ``{eps_power: value}`` maps,
+    2. ``{eps_power: (analytic_val, numeric_val)}`` (or ``{"analytic": ..., "numeric": ...}``) maps, or
+    3. ``compare_series_order_by_order(...)`` report dicts containing ``orders``.
+
+    For single-backend AMFlow-only checks without a candidate expression, two plain
+    ``{eps_power: value}`` series are also accepted in ``two_run_consistency`` mode, which
+    checks that ``low_series`` agrees with ``high_series`` to ``low_dps`` without claiming
+    an unverified ``high_digits`` or ``digit_gain``.
+    """
+    _validate_deepening_params(low_dps, high_dps, min_gain_digits, zero_tol_exp)
+    eval_dps = max(high_dps + 20, 60)
+
+    low_kind, low_data, low_err = _unpack_deepening_input(low_series, eval_dps)
+    high_kind, high_data, high_err = _unpack_deepening_input(high_series, eval_dps)
+    if low_kind != high_kind:
+        raise ValueError(f"Mismatched low_series ({low_kind}) and high_series ({high_kind}) input shapes")
+
+    def _fail(reason: str, mode: str) -> dict[str, Any]:
+        return {
+            "passed": False,
+            "stalled": True,
+            "mode": mode,
+            "low_dps": low_dps,
+            "high_dps": high_dps,
+            "min_gain_digits": float(min_gain_digits),
+            "min_low_digits": 0.0,
+            "min_high_digits": 0.0 if mode == "paired_deepening" else None,
+            "min_digit_gain": 0.0 if mode == "paired_deepening" else None,
+            "orders": [],
+            "error": reason,
+        }
+
+    mode = "two_run_consistency" if low_kind == "plain" else "paired_deepening"
+    if low_err:
+        return _fail(low_err, mode)
+    if high_err:
+        return _fail(high_err, mode)
+
+    if low_kind == "plain":
+        err = _coverage_error(low_data, high_data)
+        if err:
+            return _fail(err, mode)
+        orders_out: list[dict[str, Any]] = []
+        min_agree = max(0.5, float(low_dps) - 1.0)
+        with mpmath.workdps(eval_dps):
+            for k in sorted(low_data):
+                agree_d = _matching_digits_pair(
+                    low_data[k],
+                    high_data[k],
+                    cap_dps=high_dps,
+                    zero_tol_exp=zero_tol_exp,
+                )
+                if agree_d is None:
+                    orders_out.append(
+                        {
+                            "eps_power": k,
+                            "low_digits": 0.0,
+                            "high_digits": None,
+                            "digit_gain": None,
+                            "agreement_digits": 0.0,
+                            "stalled": True,
+                            "passed": False,
+                            "error": "Non-finite coefficient",
+                        }
+                    )
+                    continue
+                stalled = agree_d < min_agree
+                orders_out.append(
+                    {
+                        "eps_power": k,
+                        "low_digits": round(agree_d, 2),
+                        "high_digits": None,
+                        "digit_gain": None,
+                        "agreement_digits": round(agree_d, 2),
+                        "stalled": bool(stalled),
+                        "passed": bool(not stalled),
+                    }
+                )
+        all_passed = bool(orders_out) and all(o["passed"] for o in orders_out)
+        any_stalled = any(o["stalled"] for o in orders_out)
+        return {
+            "passed": all_passed,
+            "stalled": any_stalled,
+            "mode": mode,
+            "low_dps": low_dps,
+            "high_dps": high_dps,
+            "min_gain_digits": float(min_gain_digits),
+            "min_low_digits": min(o["low_digits"] for o in orders_out),
+            "min_high_digits": None,
+            "min_digit_gain": None,
+            "orders": orders_out,
+            "note": "Two-run consistency verifies low_series against high_series only; supply paired analytic/numeric inputs to measure digit_gain.",
+        }
+
+    # Paired deepening mode ('paired' or 'comparison')
+    if low_kind == "paired":
+        a_low, n_low = low_data
+        a_high, n_high = high_data
+        for pair_err in (
+            _coverage_error(a_low, n_low),
+            _coverage_error(a_high, n_high),
+            _coverage_error(a_low, a_high),
+        ):
+            if pair_err:
+                return _fail(pair_err, mode)
+        common_orders = sorted(a_low)
+        with mpmath.workdps(eval_dps):
+            low_digits_map: dict[int, float | None] = {
+                k: _matching_digits_pair(a_low[k], n_low[k], cap_dps=high_dps, zero_tol_exp=zero_tol_exp)
+                for k in common_orders
+            }
+            high_digits_map: dict[int, float | None] = {
+                k: _matching_digits_pair(a_high[k], n_high[k], cap_dps=high_dps, zero_tol_exp=zero_tol_exp)
+                for k in common_orders
+            }
+    else:
+        cov_err = _coverage_error(low_data, high_data)
+        if cov_err:
+            return _fail(cov_err, mode)
+        common_orders = sorted(low_data)
+        low_digits_map = {k: min(float(high_dps), max(0.0, low_data[k])) for k in common_orders}
+        high_digits_map = {k: min(float(high_dps), max(0.0, high_data[k])) for k in common_orders}
+
+    orders_out = []
+    non_exact_gains: list[float] = []
+    for k in common_orders:
+        low_d = low_digits_map[k]
+        high_d = high_digits_map[k]
+        if low_d is None or high_d is None:
+            orders_out.append(
+                {
+                    "eps_power": k,
+                    "low_digits": 0.0,
+                    "high_digits": 0.0,
+                    "digit_gain": 0.0,
+                    "full_high_precision": False,
+                    "stalled": True,
+                    "passed": False,
+                    "error": "Non-finite coefficient",
+                }
+            )
+            non_exact_gains.append(0.0)
+            continue
+        gain = high_d - low_d
+        both_full_high = (low_d >= high_dps - 0.5) and (high_d >= high_dps - 0.5)
+        reached_targets = (low_d >= low_dps - 0.5) and (high_d >= high_dps - 0.5)
+        deepened = gain >= min_gain_digits
+        stalled = not (deepened or both_full_high or reached_targets)
+        passed = not stalled
+        gain_rounded = round(gain, 2)
+        if not both_full_high:
+            non_exact_gains.append(gain_rounded)
+        orders_out.append(
+            {
+                "eps_power": k,
+                "low_digits": round(low_d, 2),
+                "high_digits": round(high_d, 2),
+                "digit_gain": gain_rounded,
+                "full_high_precision": bool(both_full_high),
+                "stalled": bool(stalled),
+                "passed": bool(passed),
+            }
+        )
+
+    all_passed = bool(orders_out) and all(o["passed"] for o in orders_out)
+    any_stalled = any(o["stalled"] for o in orders_out)
+    min_gain = min(non_exact_gains) if non_exact_gains else min(o["digit_gain"] for o in orders_out)
+    return {
+        "passed": all_passed,
+        "stalled": any_stalled,
+        "mode": mode,
+        "low_dps": low_dps,
+        "high_dps": high_dps,
+        "min_gain_digits": float(min_gain_digits),
+        "min_low_digits": min(o["low_digits"] for o in orders_out),
+        "min_high_digits": min(o["high_digits"] for o in orders_out),
+        "min_digit_gain": min_gain,
+        "orders": orders_out,
+    }
+
+
+def check_candidate_precision_deepening(
+    analytic_expr_map: Mapping[int | str, str],
+    low_numeric_series: Mapping[int | str, Any],
+    high_numeric_series: Mapping[int | str, Any],
+    *,
+    kin_point: Mapping[str, Any] | None = None,
+    low_dps: int = 20,
+    high_dps: int = 40,
+    min_gain_digits: float = 5.0,
+    zero_tol_exp: int = -12,
+) -> dict[str, Any]:
+    """Evaluate a symbolic candidate series against low- and high-precision numeric series.
+
+    True identities deepen in matching digits from ``low_dps`` to ``high_dps`` (or match
+    exactly to full ``high_dps``); truncated or overfitted PSLQ candidates stall at a fixed
+    digit floor and fail with ``stalled=True`` and ``passed=False``.
+    """
+    _validate_deepening_params(low_dps, high_dps, min_gain_digits, zero_tol_exp)
+    eval_dps = max(high_dps + 20, 60)
+    expr_norm = _normalize_int_keyed_map(analytic_expr_map)
+    analytic_vals: dict[int, mpmath.mpc] = {}
+    with mpmath.workdps(eval_dps):
+        for k, expr in expr_norm.items():
+            analytic_vals[k] = eval_mpmath_expr(
+                str(expr),
+                dps=eval_dps,
+                symbols=kin_point,
+                allow_wolfram_syntax=True,
+            )
+    return check_precision_deepening(
+        (analytic_vals, low_numeric_series),
+        (analytic_vals, high_numeric_series),
+        low_dps=low_dps,
+        high_dps=high_dps,
+        min_gain_digits=min_gain_digits,
+        zero_tol_exp=zero_tol_exp,
+    )
+
+
+def _merge_kin_points(*points: Mapping[str, Any] | None, dps: int = 50) -> dict[str, Any]:
+    """Fill missing parameters without allowing one source to relabel another's point."""
+    merged: dict[str, Any] = {}
+    values: dict[str, mpmath.mpc] = {}
+    with mpmath.workdps(dps):
+        for point in points:
+            if point is None:
+                continue
+            if not isinstance(point, Mapping):
+                raise ValueError("kin_point must be a parameter mapping")
+            for name, raw in point.items():
+                value = _coerce_mpc(raw, dps)
+                if not mpmath.isfinite(value):
+                    raise ValueError(f"Non-finite kin_point parameter {name!r}")
+                if name in values and value != values[name]:
+                    raise ValueError(f"Conflicting kin_point parameter {name!r}")
+                values[name] = value
+                merged.setdefault(name, raw)
+    return merged
+
+
 def compare_numeric_files(
     analytic_path: str | Path,
     numeric_path: str | Path,
@@ -660,6 +1202,8 @@ def compare_numeric_files(
     output_report_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Compare analytic and numeric JSON files and emit verification_report.json."""
+    if type(target_digits) is not int or target_digits < 1:
+        raise ValueError("target_digits must be a positive integer")
     a_path = Path(analytic_path)
     n_path = Path(numeric_path)
     if workspace_dir is not None:
@@ -668,15 +1212,37 @@ def compare_numeric_files(
 
     # 摘要必须与实际参与比较的字节一致，避免文件在计算中被替换。
     a_bytes, n_bytes = a_path.read_bytes(), n_path.read_bytes()
-    analytic_data, numeric_data = json.loads(a_bytes), json.loads(n_bytes)
+    if workspace_dir:
+        proj_path = Path(workspace_dir).expanduser() / "project.json"
+    elif a_path.resolve().parent.name == "05_analytic":
+        proj_path = a_path.resolve().parent.parent / "project.json"
+    elif output_report_path is not None and Path(output_report_path).expanduser().resolve().parent.name == "06_report":
+        proj_path = Path(output_report_path).expanduser().resolve().parent.parent / "project.json"
+    else:
+        proj_path = None
+    proj: dict[str, Any] = {}
     dps = max(target_digits + 25, 50)
     kp = dict(kin_point or {})
     parsed_ratio = _parse_measure_ratio(measure_ratio)
     integral_reports: list[dict[str, Any]] = []
+    checked_d0 = None
     try:
+        if proj_path and proj_path.is_file():
+            proj = _read_evidence(proj_path.read_bytes())
+        analytic_data = _read_evidence(a_bytes)
+        numeric_data = _read_evidence(n_bytes)
+        if analytic_data == numeric_data:
+            raise ValueError("Analytic and numeric evidence must be distinct")
         analytic = _integral_index(analytic_data)
         numeric = _integral_index(numeric_data)
-    except ValueError as exc:
+        checked_d0 = _evidence_dimension(
+            {"conventions": proj.get("conventions", {})}, analytic_data, numeric_data,
+            *analytic.values(), *numeric.values(),
+        )
+        kp = _merge_kin_points(
+            numeric_data.get("kin_point"), analytic_data.get("kin_point"), kp, proj.get("kin_point"), dps=dps,
+        )
+    except (TypeError, ValueError, ArithmeticError) as exc:
         integral_reports.append({"integral_id": "batch", **_failed_comparison(str(exc))})
         analytic = numeric = {}
 
@@ -685,9 +1251,19 @@ def compare_numeric_files(
         if not a_item or not n_item or any(a_item.get(k) != n_item.get(k) for k in ("family_id", "indices")):
             integral_reports.append({"integral_id": iid, **_failed_comparison("Missing or conflicting integral identity")})
             continue
-        eff_kp = {**numeric_data.get("kin_point", {}), **n_item.get("kin_point", {}), **kp}
-        a_series = _extract_analytic_series(a_item, eff_kp, dps)
-        n_series = _extract_numeric_series(n_item, dps)
+        try:
+            _check_conventions(analytic_data, a_item, numeric_data, n_item, parsed_ratio)
+            eff_kp = _merge_kin_points(n_item.get("kin_point"), a_item.get("kin_point"), kp, dps=dps)
+            a_series = _extract_analytic_series(a_item, eff_kp, dps, target_digits)
+            n_series = _extract_numeric_series(n_item, dps)
+            bounds = _absolute_uncertainty(n_item, n_series, dps)
+            with mpmath.workdps(dps):
+                zero_tol = mpmath.mpf(10) ** (-target_digits)
+                _check_order_limits(a_series, analytic_data, a_item)
+                _check_order_limits(n_series, numeric_data, n_item, zero_tol=zero_tol)
+        except (TypeError, ValueError, ArithmeticError) as exc:
+            integral_reports.append({"integral_id": iid, **_failed_comparison(str(exc))})
+            continue
         # AMFlow routinely emits spurious leading poles down to -2*L with ~0 (~1e-35) noise,
         # while SubTropica starts at the exact leading pole. Pad analytic with exact 0 strictly
         # below min(a_series) ONLY when every extra leading numeric order is zero within tol.
@@ -696,17 +1272,27 @@ def compare_numeric_files(
             min_a = min(a_series)
             if extra_num and all(k < min_a for k in extra_num):
                 with mpmath.workdps(dps):
-                    zero_tol = mpmath.mpf(10) ** (-target_digits)
                     if all(abs(mpmath.mpc(n_series[k])) <= zero_tol for k in extra_num):
                         a_series = {**{k: mpmath.mpc(0) for k in extra_num}, **a_series}
-        error = _coverage_error(a_series, n_series, analytic_data, numeric_data, a_item, n_item)
+        try:
+            error = _coverage_error(
+                a_series, n_series, analytic_data, numeric_data, a_item, n_item,
+                {"target_max_eps_order": proj.get("target_max_eps_order")},
+            )
+        except ValueError as exc:
+            error = str(exc)
         if error:
             integral_reports.append({"integral_id": iid, **_failed_comparison(error)})
             continue
         if parsed_ratio is not None:
             ratio_sign, ratio_loops = parsed_ratio
+            if bounds is not None:
+                propagated = apply_exp_euler_series_factor(bounds, abs(ratio_loops), dps=dps)
+                bounds = {k: v.real for k, v in propagated.items()}
             n_series = apply_exp_euler_series_factor(n_series, ratio_loops, sign=ratio_sign, dps=dps)
-        comp = compare_series_order_by_order(a_series, n_series, target_digits=target_digits, dps=dps)
+        comp = compare_series_order_by_order(
+            a_series, n_series, target_digits=target_digits, dps=dps, absolute_uncertainty=bounds,
+        )
         integral_reports.append({"integral_id": iid, **comp})
     overall_pass = bool(integral_reports) and all(r["passed"] for r in integral_reports)
 
@@ -719,6 +1305,7 @@ def compare_numeric_files(
         "integrals": integral_reports,
         "checks": {
             "analytic_vs_numeric_match": overall_pass,
+            **({"D0": checked_d0} if checked_d0 is not None else {}),
             "evaluated_dps": dps,
         },
         "provenance": {
@@ -729,17 +1316,6 @@ def compare_numeric_files(
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         },
     }
-    if workspace_dir:
-        proj_path = Path(workspace_dir).expanduser() / "project.json"
-    elif a_path.resolve().parent.name == "05_analytic":
-        cand_proj = a_path.resolve().parent.parent / "project.json"
-        proj_path = cand_proj if cand_proj.is_file() else None
-    elif output_report_path is not None and Path(output_report_path).expanduser().resolve().parent.name == "06_report":
-        cand_proj = Path(output_report_path).expanduser().resolve().parent.parent / "project.json"
-        proj_path = cand_proj if cand_proj.is_file() else None
-    else:
-        proj_path = None
-    proj = json.loads(proj_path.read_bytes()) if proj_path and proj_path.is_file() else {}
     report["provenance"]["binding"] = _binding(report, proj)
 
     if output_report_path is not None:
@@ -768,28 +1344,45 @@ def export_calculation_report(
     report_dir = validate_workspace_path(ws / "06_report", ws, write=True)
     report_dir.mkdir(parents=True, exist_ok=True)
 
+    invalidation_reasons: list[str] = []
     proj: dict[str, Any] = {}
     proj_file = ws / "project.json"
     if proj_file.exists():
-        proj = json.loads(proj_file.read_text(encoding="utf-8"))
+        try:
+            proj = _read_evidence(proj_file.read_bytes())
+        except ValueError as exc:
+            invalidation_reasons.append(f"Invalid project.json: {exc}")
 
     verif: dict[str, Any] = {}
     verif_file = report_dir / "verification_report.json"
     if verif_file.exists():
-        verif = json.loads(verif_file.read_text(encoding="utf-8"))
+        try:
+            candidate = json.loads(verif_file.read_bytes(), object_pairs_hook=_unique_json_object)
+            if (not isinstance(candidate, dict) or type(candidate.get("passed")) is not bool
+                    or not isinstance(candidate.get("provenance"), dict)
+                    or not isinstance(candidate.get("integrals"), list) or not candidate["integrals"]):
+                raise ValueError("Missing or invalid comparison diagnostics")
+            verif = candidate
+        except (ValueError, OSError) as exc:
+            invalidation_reasons.append(f"verification_report.json is incomplete: {exc}")
 
-    analytic: dict[str, Any] = {}
+    analytic_terms: dict[str, dict[int, Any]] = {}
     digests = {}
+    input_digests = {}
     for kind in ("analytic", "numeric"):
         folder = ws / f"05_{kind}"
         for cand in (folder / f"master_integrals_{kind}.json", folder / "summary.json"):
             if cand.is_file():
                 raw = cand.read_bytes()
                 digests[kind + "_sha256"] = hashlib.sha256(raw).hexdigest()
+                input_digests[cand.relative_to(ws).as_posix()] = digests[kind + "_sha256"]
                 if kind == "analytic":
-                    analytic = json.loads(raw)
+                    try:
+                        entries = _integral_index(_read_evidence(raw))
+                        analytic_terms = {iid: _analytic_expressions(item) for iid, item in entries.items()}
+                    except ValueError as exc:
+                        invalidation_reasons.append(f"Invalid {cand.name}: {exc}")
                 break
-    invalidation_reasons: list[str] = []
     provenance = verif.get("provenance", {})
     if verif:
         if len(digests) != 2 or any(provenance.get(k) != v for k, v in digests.items()):
@@ -798,7 +1391,12 @@ def export_calculation_report(
         elif provenance.get("binding") != _binding(verif, proj):
             invalidation_reasons.append("verification_report.json provenance binding does not match current project.json/report parameters")
             verif = {}
-    status = "PASS" if verif.get("passed") else "PENDING/CHECK"
+    comparison_disagrees = any(
+        item.get("passed") is False and not item.get("error") for item in verif.get("integrals", [])
+    )
+    if verif and any(item.get("error") for item in verif["integrals"]):
+        invalidation_reasons.append("verification_report.json has incomplete or invalid comparison inputs")
+    status = "PASS" if verif.get("passed") is True and not invalidation_reasons else "PENDING/CHECK"
 
     ibp: dict[str, Any] = {}
     ibp_file = ws / "04_ibp" / "ibp_reduction.json"
@@ -806,6 +1404,7 @@ def export_calculation_report(
         raw = ibp_file.read_bytes()
         ibp = json.loads(raw)
         digests["ibp_sha256"] = hashlib.sha256(raw).hexdigest()
+        input_digests[ibp_file.relative_to(ws).as_posix()] = digests["ibp_sha256"]
     assembly = {}
     assembly_file = report_dir / "assembled_summary.json"
     if assembly_file.is_file():
@@ -819,6 +1418,8 @@ def export_calculation_report(
             verif = {}
 
     # Optional pySecDec cross-check of AMFlow-only masters: auxiliary, never upgrades the status.
+    from feynall_mcp.pysecdec_aux import load_current_aux_report
+
     aux_report, aux_invalid = load_current_aux_report(ws, digests.get("numeric_sha256"))
     if aux_invalid:
         invalidation_reasons.append(aux_invalid)
@@ -836,8 +1437,47 @@ def export_calculation_report(
         invalidation_reasons.append("pySecDec auxiliary report is stale; re-run compare_pysecdec_aux before PASS")
         status = "PENDING/CHECK"
 
+    # Optional physical invariant checks (Ward identity / GaugeXi cancellation): blocks PASS if failed or stale.
+    try:
+        from feynall_mcp.physics_checks import load_current_invariants_report
+    except ImportError as exc:
+        inv_report, inv_invalid = {}, None
+        if (report_dir / "physics_invariants.json").exists():
+            inv_invalid = f"Cannot validate physics_invariants.json: {exc}"
+    else:
+        inv_report, inv_invalid = load_current_invariants_report(ws, expected_digests=input_digests)
+
+    invariants_status = "stale" if inv_invalid else str(inv_report.get("verdict", "not_run"))
+    if inv_invalid:
+        invalidation_reasons.append(inv_invalid)
+        status = "PENDING/CHECK"
+    elif invariants_status == "failed" or inv_report.get("blocks_pass"):
+        invalidation_reasons.append(
+            inv_report.get("error")
+            or "physics_invariants.json reported a failed physical invariant check; status cannot be PASS"
+        )
+        status = "PENDING/CHECK"
+
+    if status == "PASS":
+        verification_tier = "DUAL_BACKEND_VERIFIED"
+    elif (
+        comparison_disagrees
+        or auxiliary_status == "inconsistent"
+        or invariants_status == "failed"
+    ):
+        verification_tier = "BLOCKED_DISAGREEMENT"
+    elif invalidation_reasons:
+        verification_tier = "STALE_OR_INCOMPLETE"
+    elif "numeric_sha256" in digests and auxiliary_status == "consistent":
+        verification_tier = "AMFLOW_AUX_CONSISTENT"
+    else:
+        verification_tier = "SINGLE_BACKEND_UNVERIFIED"
+
     project_name = proj.get("project_name", ws.name)
-    conventions = proj.get("conventions", {})
+    raw_conventions = proj.get("conventions")
+    conventions = dict(raw_conventions) if isinstance(raw_conventions, dict) else {}
+    if (d0 := verif.get("checks", {}).get("D0")) is not None:
+        conventions.setdefault("dimension", f"{d0} - 2*eps")
     output_files: list[str] = []
     latex_snippet = ""
     reproduce_script_path = ""
@@ -853,19 +1493,18 @@ def export_calculation_report(
     if "latex" in formats:
         lines = [
             f"% FeynALL Loop Calculation Report: {project_name} (master integrals: {status})",
+            f"% Verification tier: {verification_tier}",
             f"% Generated: {datetime.now(timezone.utc).isoformat()}",
             f"% Conventions: metric={conventions.get('metric', '+---')}, d={conventions.get('dimension', '4 - 2*eps')}, measure={conventions.get('loop_measure_target', 'MSbar')}",
             "\\begin{align}",
         ]
+        header_len = len(lines)
         if assembly:
             lines.append(r"  \mathcal{A} &= " + assembly["assembled_amplitude_tex"] + r" \\")
-        for entry in analytic.get("integrals", []):
-            iid = entry.get("id", "M")
-            coeffs = entry.get("eps_coefficients_symbolic") or {}
+        for iid, coeffs in analytic_terms.items():
             if coeffs:
                 terms = []
-                for pwr in sorted((int(k) for k in coeffs)):
-                    expr = coeffs[str(pwr)]
+                for pwr, expr in sorted(coeffs.items()):
                     if pwr == 0:
                         terms.append(f"{expr}")
                     elif pwr == -1:
@@ -875,7 +1514,7 @@ def export_calculation_report(
                     else:
                         terms.append(f"({expr})\\,\\epsilon^{{{pwr}}}")
                 lines.append(f"  {iid} &= " + " + ".join(terms) + " + \\mathcal{O}(\\epsilon) \\\\")
-        if len(lines) == 4:
+        if len(lines) == header_len:
             lines.append("  % No master integral entries found yet in 05_analytic/master_integrals_analytic.json")
         lines.append("\\end{align}")
         latex_snippet = "\n".join(lines) + "\n"
@@ -890,6 +1529,7 @@ def export_calculation_report(
             f"- **Workspace**: `{normalize_posix_path(ws)}`",
             f"- **Conventions**: metric `{conventions.get('metric', '+---')}`, dimension `{conventions.get('dimension', '4 - 2*eps')}`, measure `{conventions.get('loop_measure_target', 'MSbar')}`",
             f"- **Verification Status**: `{status}`",
+            f"- **Verification Tier**: `{verification_tier}`",
             "",
         ]
         if invalidation_reasons:
@@ -936,6 +1576,56 @@ def export_calculation_report(
                         f"`{o['pysecdec_sigma']}` | `{o['pull_sigma']}` | `{o['verdict']}` |"
                     )
             md_lines.append("")
+        inv_checks = inv_report.get("checks")
+        if inv_checks:
+            gamma5_count = inv_report.get("gamma5_4d_trace_count")
+            summary_parts = [f"Overall: `{invariants_status}`."]
+            if gamma5_count is not None:
+                summary_parts.append(f"4D `gamma5` trace count: `{gamma5_count}`.")
+            md_lines += [
+                "## Physical Invariant Checks",
+                "",
+                " ".join(summary_parts),
+                "",
+                "| Check | Status | Details |",
+                "|---|:---:|---|",
+            ]
+            if isinstance(inv_checks, Mapping):
+                inv_items = [(str(k), v) for k, v in inv_checks.items()]
+            elif isinstance(inv_checks, Sequence) and not isinstance(inv_checks, (str, bytes)):
+                inv_items = [
+                    (
+                        str(item.get("name", f"check_{idx}") if isinstance(item, Mapping) else f"check_{idx}"),
+                        item,
+                    )
+                    for idx, item in enumerate(inv_checks)
+                ]
+            else:
+                inv_items = []
+            for check_name, check_val in inv_items:
+                if isinstance(check_val, Mapping):
+                    c_status = str(check_val.get("status", check_val.get("verdict", "unknown")))
+                    detail = (
+                        check_val.get("reason")
+                        or check_val.get("detail")
+                        or check_val.get("summary")
+                        or check_val.get("error")
+                        or ""
+                    )
+                    if not detail:
+                        extras = [
+                            f"{ek}={ev}"
+                            for ek, ev in check_val.items()
+                            if ek not in ("status", "verdict", "name")
+                            and isinstance(ev, (str, int, float, bool))
+                        ]
+                        detail = ", ".join(extras[:4]) if extras else "-"
+                else:
+                    c_status = str(check_val)
+                    detail = "-"
+                safe_detail = str(detail).replace("\n", " ").replace("|", "\\|")
+                md_lines.append(f"| `{check_name}` | `{c_status}` | {safe_detail} |")
+            md_lines.append("")
         if diagrams:
             md_lines += ["## Diagrams", ""] + [f"- `{d}`" for d in diagrams] + [""]
         if stage_scripts:
@@ -971,7 +1661,9 @@ def export_calculation_report(
     return {
         "project_name": project_name,
         "verification_status": status,
+        "verification_tier": verification_tier,
         "auxiliary_status": auxiliary_status,
+        "invariants_status": invariants_status,
         "invalidation_reasons": invalidation_reasons,
         "output_files": output_files,
         "latex_snippet": latex_snippet,

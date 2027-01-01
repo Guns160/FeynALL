@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+# FEYNALL_AMFLOW_CPP_TOOLS={{ staged_tools_json | default("{}") }}
+# ============================================================================
+#  FeynALL Stage 5b (Wolfram-free): amflow-cpp (amflow_cli) Numerical Driver
+#  {{ header_comment }}
+#  External MIT Engine: chang18/amflow-cpp (v1.1+, JSON mode="solve_integrals")
+#  Original Method: Liu & Ma, AMFlow (CPC 283 (2023) 108565, arXiv:2201.11669)
+#
+#  Standalone driver: requires only Python stdlib + mpmath + amflow_cli binary
+#  (zero Mathematica, zero feynall_mcp runtime import; safe on SSH/Slurm/WSL2).
+#
+#  Conventions:
+#    - propagators q^2 - m^2 + i0 (quadratic only, uncut, prescription=[1,...,1])
+#    - bare amflow_cli measure: prod_l d^d k_l / (i pi^(d/2))
+#    - MS-bar conversion: multiplies bare Laurent series by exp(L*EulerGamma*eps)
+#      in arbitrary-precision mpmath BEFORE truncating to target_max_eps_order
+#      whenever SPEC["msbar_factor_applied"] is True.
+#
+#  Usage:
+#    python3 <this_script>           # write request.json, run amflow_cli, write output JSON
+#    python3 <this_script> --check   # validate request JSON & amflow_cli binary without solving
+# ============================================================================
+import argparse
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+SPEC = json.loads({{ spec_json_literal }})
+OUTPUT_JSON = {{ output_json_literal }}
+REQUEST_JSON = {{ request_json_literal }}
+STAGED_ARTIFACTS = {{ staged_artifacts_literal | default("{}") }}
+CONFIGURED_AMFLOW_CLI = {{ amflow_cli_literal }}
+CONFIGURED_KIRA_EXECUTABLE = {{ kira_executable_literal }}
+CONFIGURED_FERMAT_EXECUTABLE = {{ fermat_executable_literal }}
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def log(msg):
+    print(f"[FeynALL][amflow-cpp] {msg}", flush=True)
+
+
+def fail(msg):
+    print(f"[FeynALL][ERROR] {msg}", file=sys.stderr, flush=True)
+    sys.exit(1)
+
+
+{{ series_adapter_source }}
+
+{{ trusted_paths_source }}
+
+
+def is_executable_file(path):
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def checked_executable(path):
+    if os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1":
+        root = os.environ.get("FEYNALL_JOB_WORKSPACE") or os.path.dirname(SCRIPT_DIR)
+        try:
+            validate_trusted_executable_path(path, workspace_dir=root)
+        except WLSecurityError as exc:
+            fail(str(exc))
+    return os.path.abspath(path)
+
+
+def resolve_amflow_cli(cli_override=None):
+    """Resolve amflow_cli executable in deterministic priority order."""
+    data_dir = (
+        os.environ.get("FEYNALL_DATA_DIR", "").strip()
+        or os.environ.get("PLUGIN_DATA", "").strip()
+        or os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
+        or os.path.join(os.path.expanduser("~"), ".feynall")
+    )
+    engines_dir = (
+        os.environ.get("FEYNALL_ENGINES_DIR", "").strip()
+        or os.environ.get("FEYNALL_ENGINES_ROOT", "").strip()
+        or os.path.join(data_dir, "engines")
+    )
+
+    explicit_candidates = [
+        ("CLI --amflow-cli", cli_override),
+        ("FEYNALL_AMFLOW_CLI", os.environ.get("FEYNALL_AMFLOW_CLI", "").strip()),
+        ("configured amflow_cli", CONFIGURED_AMFLOW_CLI),
+    ]
+    for source, raw in explicit_candidates:
+        if not raw:
+            continue
+        expanded = os.path.expanduser(raw)
+        if is_executable_file(expanded):
+            return checked_executable(expanded)
+        found_on_path = shutil.which(expanded)
+        if found_on_path and is_executable_file(found_on_path):
+            return checked_executable(found_on_path)
+        fail(f"{source} points to a missing or non-executable amflow_cli binary: {raw!r}")
+
+    search_candidates = [
+        os.path.join(engines_dir, "amflow-cpp", "bin", "amflow_cli"),
+        os.path.join(data_dir, "engines", "amflow-cpp", "bin", "amflow_cli"),
+        os.path.join(os.path.expanduser("~"), ".feynall", "engines", "amflow-cpp", "bin", "amflow_cli"),
+        os.path.join(data_dir, "bin", "amflow_cli"),
+        os.path.join(os.path.expanduser("~"), ".feynall", "bin", "amflow_cli"),
+        os.path.join(os.path.expanduser("~"), ".local", "bin", "amflow_cli"),
+        shutil.which("amflow_cli") or "",
+    ]
+    seen = set()
+    for cand in search_candidates:
+        cand = os.path.expanduser(cand)
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        if is_executable_file(cand):
+            return checked_executable(cand)
+
+    fail(
+        "amflow_cli executable not found. Install the optional MIT amflow-cpp backend with "
+        "'bash scripts/setup_deps.sh --profile minimal --with-nowolfram', or set FEYNALL_AMFLOW_CLI."
+    )
+
+
+def resolve_optional_executable(env_var, configured_val, binary_name, extra_paths=()):
+    for raw in (os.environ.get(env_var, "").strip(), configured_val):
+        if raw:
+            expanded = os.path.expanduser(raw)
+            if is_executable_file(expanded):
+                return checked_executable(expanded)
+            found = shutil.which(expanded)
+            if found and is_executable_file(found):
+                return checked_executable(found)
+            fail(f"Configured {binary_name} is missing or non-executable: {raw!r}")
+    for path in extra_paths:
+        expanded = os.path.expanduser(path)
+        if is_executable_file(expanded):
+            return checked_executable(expanded)
+    found = shutil.which(binary_name)
+    return checked_executable(found) if found and is_executable_file(found) else None
+
+
+def resolve_path(path_value, base_dir):
+    expanded = os.path.expanduser(path_value)
+    if os.path.isabs(expanded):
+        return expanded
+    return os.path.normpath(os.path.join(base_dir, expanded))
+
+
+def artifact_paths(key, override, configured):
+    """Run against job-local files and retain intentionally configured workspace copies."""
+    if override:
+        return [resolve_path(override, SCRIPT_DIR)]
+    staging = os.environ.get("FEYNALL_AMFLOW_CPP_STAGING")
+    if staging not in ("local", "remote"):
+        return [resolve_path(configured, SCRIPT_DIR)]
+    name = STAGED_ARTIFACTS.get(key, os.path.basename(configured))
+    staged = os.path.normpath(os.path.join(SCRIPT_DIR, name))
+    # A generator-side absolute path is meaningless on an unrelated worker.
+    if staging == "remote" and not STAGED_ARTIFACTS.get("target_workspace"):
+        return [staged]
+    return list(dict.fromkeys((staged, resolve_path(configured, SCRIPT_DIR))))
+
+
+def write_artifact(paths, data):
+    for path in paths:
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as fh:
+            json.dump(data, fh, indent=2)
+            fh.write("\n")
+        os.replace(fh.name, path)
+
+
+def validate_request_payload(req):
+    """Sanity-check the amflow_cli request JSON before writing or executing."""
+    if not isinstance(req, dict):
+        fail("SPEC['request'] must be a JSON object")
+    if req.get("mode") != "solve_integrals":
+        fail(f"Unsupported amflow_cli mode: {req.get('mode')!r} (expected 'solve_integrals')")
+    fam = req.get("family")
+    if not isinstance(fam, dict):
+        fail("Request is missing 'family' object")
+    loops = fam.get("loops") or []
+    props = fam.get("propagators") or []
+    cuts = fam.get("cut") or []
+    presc = fam.get("prescription") or []
+    if not loops or not props:
+        fail("Request family must define non-empty 'loops' and 'propagators'")
+    if len(cuts) != len(props) or any(type(c) is not int or c != 0 for c in cuts):
+        fail(f"amflow_cli request must have all-zero 'cut' of length {len(props)}, got {cuts!r}")
+    if len(presc) != len(loops) or any(type(p) is not int or p != 1 for p in presc):
+        fail(f"amflow_cli request must have all-+1 'prescription' of length {len(loops)}, got {presc!r}")
+    integrals = req.get("integrals") or []
+    if not integrals:
+        fail("Request must specify at least one target integral")
+    for idx, item in enumerate(integrals):
+        inds = item.get("indices") if isinstance(item, dict) else None
+        if not isinstance(inds, list) or len(inds) != len(props):
+            fail(f"Target integral #{idx + 1} indices length must equal {len(props)}, got {inds!r}")
+    target_ord = int(SPEC["target_max_eps_order"])
+    min_eps_order = target_ord + 2 * len(loops)
+    if int(req.get("eps_order", -1)) < min_eps_order:
+        fail(f"Request eps_order ({req.get('eps_order')}) < target_max_eps_order + 2*L ({min_eps_order})")
+
+
+def parse_amflow_cli_json(stdout_text):
+    """Parse amflow_cli JSON response from stdout (tolerating leading diagnostic lines if present)."""
+    stripped = stdout_text.strip()
+    if not stripped:
+        fail("amflow_cli produced empty stdout (expected JSON response)")
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict) and parsed.get("mode") == "solve_integrals":
+            return parsed
+    except json.JSONDecodeError:
+        pass
+
+    decoder = json.JSONDecoder()
+    candidates = []
+    pos = 0
+    while True:
+        brace = stripped.find("{", pos)
+        if brace == -1:
+            break
+        try:
+            obj, end_idx = decoder.raw_decode(stripped, brace)
+            if isinstance(obj, dict) and obj.get("mode") == "solve_integrals" and "result" in obj:
+                candidates.append(obj)
+            pos = end_idx
+        except json.JSONDecodeError:
+            pos = brace + 1
+    if candidates:
+        return candidates[-1]
+    fail("Could not parse valid amflow_cli solve_integrals JSON from stdout:\n" + stripped[-2000:])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="FeynALL Wolfram-free amflow-cpp Stage 5 runner")
+    parser.add_argument("--check", action="store_true", help="Validate request JSON and amflow_cli binary without solving")
+    parser.add_argument("--amflow-cli", dest="amflow_cli", default=None, help="Explicit path to amflow_cli executable")
+    parser.add_argument("--request-out", dest="request_out", default=None, help="Override path for generated request JSON")
+    parser.add_argument("--output", dest="output_json", default=None, help="Override path for canonical numeric output JSON")
+    args = parser.parse_args()
+
+    t_start = time.time()
+
+    request = copy.deepcopy(SPEC["request"])
+    validate_request_payload(request)
+
+    request_paths = artifact_paths("request", args.request_out, REQUEST_JSON)
+    output_paths = artifact_paths("output", args.output_json, OUTPUT_JSON)
+    request_path = request_paths[0]
+    output_path = output_paths[0]
+    work_root = request.get("work_dir", "./amflow_cpp_work")
+    if work_root.startswith("~"):
+        fail("Use an explicit or stage-relative work_dir, without home expansion")
+    staging = os.environ.get("FEYNALL_AMFLOW_CPP_STAGING")
+    if staging == "remote" or (staging == "local" and not os.path.isabs(work_root)):
+        work_root = STAGED_ARTIFACTS.get("work_root", work_root)
+    work_root = resolve_path(work_root, SCRIPT_DIR)
+
+    blackbox = request.setdefault("amf_options", {}).setdefault("blackbox", {})
+    amflow_cli = resolve_amflow_cli(args.amflow_cli)
+    for key, variable, configured, name, paths in (
+        ("kira_executable", "FEYNALL_KIRA_EXECUTABLE", CONFIGURED_KIRA_EXECUTABLE,
+         "kira", ("~/.feynall/bin/kira", "/usr/local/bin/kira")),
+        ("fermat_executable", "FERMATPATH", CONFIGURED_FERMAT_EXECUTABLE,
+         "fer64", ("~/.feynall/bin/fer64", "/usr/share/Ferl7/fer64")),
+    ):
+        found = resolve_optional_executable(variable, blackbox.get(key) or configured, name, paths)
+        if found:
+            blackbox[key] = found
+        elif not args.check and os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1":
+            fail(f"Strict path checking requires an explicit or discoverable {name} executable")
+        elif key == "fermat_executable":
+            # The C++ default is a hardcoded host-specific path. Allow the
+            # selected Kira installation to perform its own native lookup.
+            blackbox[key] = ""
+    request_files = {os.path.realpath(p) for p in request_paths}
+    output_files = {os.path.realpath(p) for p in output_paths}
+    if output_files & request_files:
+        fail("Request and output paths must differ")
+    protected = {os.path.realpath(__file__), os.path.realpath(amflow_cli)}
+    for key in ("source", "generator_source", "driver"):
+        if STAGED_ARTIFACTS.get(key):
+            protected.add(os.path.realpath(STAGED_ARTIFACTS[key]))
+    if STAGED_ARTIFACTS.get("staged_source"):
+        protected.add(os.path.realpath(os.path.join(SCRIPT_DIR, STAGED_ARTIFACTS["staged_source"])))
+    if protected & (request_files | output_files):
+        fail("Request and output paths must differ from the driver and input")
+
+    # Native cleanup may remove scratch subtrees. Give every invocation its
+    # own directory and immutable request, even for overlapping family runs.
+    os.makedirs(work_root, exist_ok=True)
+    request["work_dir"] = tempfile.mkdtemp(prefix="run-", dir=work_root)
+    write_artifact(request_paths, request)
+
+    log(
+        f"family={SPEC['family_id']} L={SPEC['loop_order']} targets={len(request['integrals'])} "
+        f"goal_digits={request['goal_digits']} eps_order={request['eps_order']} "
+        f"target_max_eps_order={SPEC['target_max_eps_order']} msbar={SPEC['msbar_factor_applied']}"
+    )
+    log(f"amflow_cli={amflow_cli}")
+    log(f"request_json={request_path}")
+    if blackbox.get("kira_executable"):
+        log(f"kira_executable={blackbox['kira_executable']}")
+    else:
+        log("[INFO] kira_executable not explicitly set; amflow_cli may require /usr/local/bin/kira")
+    if blackbox.get("fermat_executable"):
+        log(f"fermat_executable={blackbox['fermat_executable']}")
+
+    else:
+        log("[INFO] No fer64 detected. Kira 3.1 requires Fermat. Set FERMATPATH if needed.")
+    if args.check:
+        log("--check OK (request JSON written and amflow_cli binary verified; solver not invoked)")
+        return
+
+    run_request = os.path.join(request["work_dir"], "request.json")
+    write_artifact([run_request], request)
+    proc = subprocess.run(
+        [amflow_cli, run_request], cwd=SCRIPT_DIR,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err_tail = (proc.stderr or "").strip()[-2000:]
+        out_tail = (proc.stdout or "").strip()[-1000:]
+        fail(
+            f"amflow_cli exited with code {proc.returncode}.\n"
+            + (f"STDERR:\n{err_tail}\n" if err_tail else "")
+            + (f"STDOUT:\n{out_tail}" if out_tail else "")
+        )
+
+    raw_output = parse_amflow_cli_json(proc.stdout)
+    try:
+        summary = convert_amflow_cpp_output(
+            raw_output, family_id=SPEC["family_id"], integral_ids=SPEC["integral_ids"],
+            expected_indices=[item["indices"] for item in request["integrals"]],
+            kin_point=SPEC["kin_point"], loop_order=SPEC["loop_order"], d0=SPEC["d0"],
+            goal_digits=SPEC["goal_digits"], target_max_eps_order=SPEC["target_max_eps_order"],
+            eps_order_used=SPEC["eps_order"], apply_msbar_factor=SPEC["msbar_factor_applied"],
+            timing_sec=time.time() - t_start,
+        )
+    except ValueError as exc:
+        fail(str(exc))
+    if summary["precision_digits"] < SPEC["goal_digits"]:
+        log(f"Arb uncertainty limits the reported precision to {summary['precision_digits']} digits")
+
+    write_artifact(output_paths, summary)
+    log(f"Done in {summary['timing_sec']:.3f} s -> {output_path}")
+
+
+if __name__ == "__main__":
+    main()

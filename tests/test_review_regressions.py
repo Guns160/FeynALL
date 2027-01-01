@@ -41,7 +41,7 @@ def isolate(tmp_path, monkeypatch):
 
 
 def test_no_simulation_or_shared_cache(tmp_path, monkeypatch):
-    monkeypatch.setattr(shutil, "which", lambda _: None)
+    monkeypatch.setattr("feynall_mcp.accel.polymake_daemon.which_augmented", lambda name: None)
     with pytest.raises(FileNotFoundError):
         PolymakeWorkerPool()
     db = tmp_path / "cache.sqlite"

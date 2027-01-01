@@ -1,4 +1,4 @@
-"""End-to-end offline tests for all 5 published-paper benchmarks and all 15 Jinja2 templates."""
+"""End-to-end offline tests for all 5 published-paper benchmarks and all Jinja2 entry templates."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ EXPECTED_PAPERS = [
 ]
 
 EXPECTED_TEMPLATES = [
+    "amflow_cpp_run.py.j2",
     "amflow_solve.wl.j2",
     "assemble_report.wl.j2",
     "blade_run.wl.j2",
@@ -44,6 +45,7 @@ EXPECTED_TEMPLATES = [
     "kira_integralfamilies.yaml.j2",
     "kira_jobs.yaml.j2",
     "kira_kinematics.yaml.j2",
+    "physics_invariants.wl.j2",
     "pysecdec_aux.py.j2",
     "reproduce_master.wl.j2",
     "run_wrapper.sh.j2",
@@ -51,7 +53,9 @@ EXPECTED_TEMPLATES = [
 ]
 
 
-def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
+def test_all_templates_exist_and_render_under_strict_undefined() -> None:
+    from feynall_mcp.nowolfram import build_amflow_cpp_template_context
+
     actual = sorted(p.name for p in TEMPLATES_DIR.glob("*.j2"))
     assert actual == EXPECTED_TEMPLATES
 
@@ -209,6 +213,44 @@ def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
             "stripped_prefactor_wl": '"gs^4*CF*pn"',
             "output_json_wl": '"06_report/assembled.json"',
         },
+        "amflow_cpp_run.py.j2": build_amflow_cpp_template_context(
+            {"request": {"mode": "solve_integrals"}},
+            header_comment="test",
+            output_json_path="05_numeric/master_integrals_numeric.json",
+            request_json_path="05_numeric/amflow_cpp_request.json",
+        ),
+        "physics_invariants.wl.j2": {
+            "header_comment": "test",
+            "output_json_wl": '"06_report/physics_invariants.json"',
+            "workspace_root_wl": '"/tmp/ws"',
+            "eps_symbol": "eps",
+            "dimension_wl": '"4 - 2*eps"',
+            "target_max_eps_order": 0,
+            "use_feyncalc": False,
+            "provenance_files": [],
+            "enable_gauge_xi": True,
+            "gauge_xi": {
+                "source_kind": "inline",
+                "expression_str_wl": '"1/eps + (GaugeXi - GaugeXi)"',
+                "file_path_wl": '""',
+                "json_key_wl": '"assembled_amplitude_wl"',
+                "symbols_wl": ['"GaugeXi"'],
+                "kinematics_wl": [],
+                "test_points_wl": ['"1"', '"7/3"'],
+            },
+            "enable_ward": False,
+            "ward": {
+                "source_kind": "none",
+                "expression_str_wl": '""',
+                "file_path_wl": '""',
+                "json_key_wl": '"assembled_amplitude_wl"',
+                "momentum_wl": '""',
+                "index_wl": '""',
+                "momentum_replacements_wl": [],
+                "kinematics_wl": [],
+                "transverse_drops_wl": [],
+            },
+        },
         "pysecdec_aux.py.j2": {
             "header_comment": "test",
             "spec_json_literal": repr(json.dumps({"integrals": []})),
@@ -243,6 +285,7 @@ def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
         },
     }
 
+    assert sorted(contexts) == EXPECTED_TEMPLATES
     for name, ctx in contexts.items():
         rendered = env.get_template(name).render(**ctx)
         assert rendered.strip()

@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
+from functools import lru_cache
 import tempfile
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -45,6 +47,24 @@ def resolve_data_dir() -> Path:
     default_dir = Path.home() / ".feynall"
     default_dir.mkdir(parents=True, exist_ok=True)
     return default_dir.resolve()
+
+
+@lru_cache(maxsize=16)
+def _search_prefixes(search_path: str) -> tuple[str, ...]:
+    # Cache only string manipulation. An install, permission change or removal
+    # must be visible on the next call even if the PATH did not change.
+    return tuple(os.path.join(directory, "") for directory in dict.fromkeys(search_path.split(os.pathsep)))
+
+
+def find_on_path(name: str, search_path: str | None = None) -> str | None:
+    """Check a bare POSIX command against a shared PATH, preserving Windows PATHEXT."""
+    if os.name != "posix" or "/" in name or not search_path:
+        return shutil.which(name, path=search_path)
+    for prefix in _search_prefixes(search_path):
+        candidate = prefix + name
+        if os.access(candidate, os.X_OK) and os.path.isfile(candidate):
+            return candidate
+    return None
 
 
 def normalize_posix_path(path: str | Path) -> str:
@@ -118,11 +138,35 @@ def validate_identifier(value: str, field_name: str = "identifier") -> str:
         raise IdentifierValidationError(
             f"{field_name} contains forbidden path or null characters: {value!r}"
         )
-    if not _SAFE_ID_RE.match(value):
+    if not _SAFE_ID_RE.fullmatch(value):
         raise IdentifierValidationError(
             f"{field_name} must match {_SAFE_ID_RE.pattern}: got {value!r}"
         )
     return value
+
+
+def wl_family_symbol(family_id: str) -> str:
+    """Keep public IDs intact while using a single unambiguous engine symbol.
+
+    Underscores are Wolfram patterns, punctuation is arithmetic, and capitalized
+    names can resolve to built-ins. Reserve the prefix to avoid aliasing a user
+    ID with an encoded one. A bounded name also fits engine cache directories.
+    """
+    validate_identifier(family_id, "family_id")
+    prefix = "feynallFamily"
+    # Local or assigned names in the templates can capture a family inside j[...] or BL[...].
+    if (
+        re.fullmatch(r"[a-z][A-Za-z0-9]*", family_id)
+        and not family_id.startswith(prefix)
+        and family_id not in {
+            "d", "eps", "j", "targets", "reduced", "masters", "rules", "outDir", "outJson",
+            "tStart", "tSetup", "tReduce", "tSolve", "tPost", "summaryAssoc", "nLoops",
+            "targetMaxOrd", "safeEpsOrder", "precisionDigits", "sol", "applyMsbar", "resultsList",
+            "bladeDir", "feynallMsgLog", "feynallCollectMessages", "feynallCleanStr",
+        }
+    ):
+        return family_id
+    return prefix + hashlib.sha256(family_id.encode("ascii")).hexdigest()[:32]
 
 
 def validate_workspace_path(
@@ -144,20 +188,14 @@ def validate_workspace_path(
     else:
         candidate = candidate_raw.resolve()
 
-    allowed_roots: list[Path] = [ws_resolved]
-    data_dir = resolve_data_dir()
-    allowed_roots.append(data_dir)
+    # Resolve symlinks first. Ordinary workspace I/O needs no plugin-data
+    # directory creation, nor filesystem lookups for the optional roots.
+    if candidate.is_relative_to(ws_resolved) or candidate.is_relative_to(resolve_data_dir()):
+        return candidate
     if not write:
         for extra in allow_readonly_roots:
-            if extra:
-                allowed_roots.append(Path(extra).expanduser().resolve())
-
-    for root in allowed_roots:
-        try:
-            candidate.relative_to(root)
-            return candidate
-        except ValueError:
-            continue
+            if extra and candidate.is_relative_to(Path(extra).expanduser().resolve()):
+                return candidate
 
     action = "write" if write else "read"
     raise PathSecurityError(

@@ -192,7 +192,11 @@ def _render_benchmark_scripts(bench: dict[str, Any]) -> dict[str, Any]:
         f"{k} -> {v}" for k, v in target0["expected_numeric"]["kin_point"].items()
     )
     j_indices = ", ".join(str(x) for x in target0["indices"])
+    from feynall_mcp.encoding import wl_family_symbol
+
+    family_wl = wl_family_symbol(phys["family_id"])
     amf_ctx = {
+        "family_wl": family_wl,
         "header_comment": f"Benchmark {bench['id']} ({bench['paper']['arxiv']})",
         "amflow_dir_wl": '"/opt/hep/amflow"',
         "family_id": phys["family_id"],
@@ -204,7 +208,7 @@ def _render_benchmark_scripts(bench: dict[str, Any]) -> dict[str, Any]:
         "prescriptions_wl": "{" + ", ".join(str(x) for x in phys["prescriptions"][:n_loops]) + "}",
         "cut_wl": "{" + ", ".join(str(x) for x in phys["cut_vector"]) + "}",
         "numeric_wl": "{" + num_rules + "}",
-        "targets_wl": "{j[" + phys["family_id"] + ", " + j_indices + "]}",
+        "targets_wl": "{j[" + family_wl + ", " + j_indices + "]}",
         "precision_digits": max(20, int(target0["expected_numeric"]["precision_digits"])),
         "target_max_eps_order": max_ord,
         "amflow_epsorder": amflow_epsorder,

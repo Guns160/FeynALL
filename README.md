@@ -133,6 +133,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full -D
 powershell -ExecutionPolicy Bypass -File scripts\setup_deps.ps1 -Profile full
 ```
 
+For a prepared quadratic integral family, the optional [Wolfram-free numerical workflow](docs/nowolfram-backend.md) uses `amflow_cli`, Kira and Fermat. Add `--with-nowolfram` to the shell installer to build the C++ driver. For an existing Wolfram installation, [check Blade, LiteRed and external engines](docs/installation.md#blade-and-litered-discovery) after upgrading.
+
 Available profiles: `minimal` (`uv` + `feynall-mcp`), `analytic` (+ `polymake` + optional `HyperFLINT`), `numeric` (+ `mpsolve` + optional AMFlow C++ `desolver`), and `full` (all stages). `--with-extras` / `--no-extras` (PowerShell: `-WithExtras` / `-NoExtras`) control the optional extras: **FORM 5.0.2** (SubTropica `Integrator->"HyperFORM"`), **Fermat** (`fer64`, auto-exported as `FERMATPATH` for Kira), **GiNaC `ginsh`** (SubTropica `STVerify`), **LoopTools 2.16** and **Package-X** (FeynHelpers `PaXEvaluate`/`LToolsEvaluate`). They are installed to `~/.feynall/opt` (symlinks in `~/.feynall/bin`) and are never loaded by default, so pipeline speed is unchanged; FeynCalc stages load FeynHelpers only with `load_feynhelpers=true`. On macOS 26/27 (Apple Clang 21), use `bash scripts/build_polymake_macos.sh --yes` for `polymake 4.15` and `bash scripts/build_amflow_blade_macos.sh` for Apple Silicon `Blade`.
 
 ### 3. Verify Environment & Run Offline Tests
@@ -279,13 +281,14 @@ Pre-registered 10-task stratified ablation (`5 strata × 2 tasks` spanning 1/2/3
 | Document | Contents |
 |---|---|
 | [docs/installation.md](docs/installation.md) | Detailed setup for Claude Code, Cowork, Codex, Antigravity, Agent Plugins hosts, and OS-specific dependency notes |
+| [docs/nowolfram-backend.md](docs/nowolfram-backend.md) | Run the optional `amflow_cpp` stage with Kira and Fermat, including a worked bubble example |
 | [docs/wolfram-setup/wolfram-cloud-mcp.md](docs/wolfram-setup/wolfram-cloud-mcp.md) | Connecting Wolfram Official Cloud MCP (Tier B) across supported hosts |
 | [docs/wolfram-setup/wolfram-local-mcp.md](docs/wolfram-setup/wolfram-local-mcp.md) | Connecting Wolfram Official Local MCP (`Wolfram/AgentTools`, Mathematica 15+, Tier C) |
 | [docs/wolfram-setup/private-team-mcp.md](docs/wolfram-setup/private-team-mcp.md) | Team/cluster Wolfram MCP and SSH/Slurm deployment guidance |
 | [benchmarks/README.md](benchmarks/README.md) | Running offline and live published-paper benchmarks and HQET `J9` verification |
 | [evals/README.md](evals/README.md) | Zero-history blind agent evaluation harness (12 objective checks) |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Verbatim MIT copyright/license texts for bundled engines and full external dependency license table |
-| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.7.0` and `[Unreleased]` |
+| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.8.0` and `[Unreleased]` |
 | [CITATION.cff](CITATION.cff) & [CITATIONS.bib](CITATIONS.bib) | GitHub software citation metadata (CFF v1.2.0) and complete BibTeX entries for upstream packages |
 
 ---
@@ -304,7 +307,7 @@ FeynALL maintains two dedicated **MIT-licensed** upstream forks — preserving c
 | [**AMFlow**](https://gitlab.com/multiloop-pku/amflow) (`arXiv:2201.11669`, `arXiv:2201.11636`, `arXiv:2607.08477`) | [`Guns160/AMFlow`](https://github.com/Guns160/AMFlow/tree/feynall) (`feynall`, `feynall-v2.0-r3`) | **AMFlow 2.0**: `AMFlow.m` (defaulting to pure Wolfram Language `"DESolver" -> "MMA"` when no local C++ binary is installed, with `DirectCPPBatch` congruence-class/summation fixes when `desolver` is built locally), `diffeq_solver/DESolver.m`, and path-neutral `ibp_interface/{Blade,FIRE+LiteRed,FiniteFlow+LiteRed,Kira}/*` adapters (+ `LICENSE.md`, `PATCH_VERSION.json`, `README.md`, `README-upstream.md`). | **MIT** (across AMFlow 1.0, Linear, and 2.0) |
 
 **Strictly NOT distributed by FeynALL** (installed or built separately by the user, and enforced by `scripts/export_plugin.py --verify`):
-- **Compiled native binaries**: AMFlow `diffeq_solver/desolver`, `diffeq_solver/link`, and `HyperFLINT` executables / LibraryLink shared libraries (`.so`, `.dylib`, `.dll`, `.exe`).
+- **Compiled native binaries**: AMFlow `diffeq_solver/desolver`, `diffeq_solver/link`, `HyperFLINT`, and optional Wolfram-free C++ executables (`amflow_cli`, `fflowcli`) or shared libraries (`.so`, `.dylib`, `.dll`, `.exe`).
 - **External IBP reducers & CAS engines**: **Blade**, **FiniteFlow** / `LiteIBP`, **LiteRed**, **Kira**, **FIRE**, **Fermat**, and **Ratracer** (`ibp_interface/*` contains path-neutral Wolfram adapter glue only; `scripts/build_amflow_blade_macos.sh` is an optional local build helper script only).
 - **SubTropica integral library data (`library-bundled/`, `ui/library.json`)**: licensed upstream under **CC BY-NC-SA 4.0 (with No Machine Learning restriction)**; never distributed in FeynALL or any exported bundle (when separately installed by the user, FeynALL's optional SQLite cache and pure-Python `CNickelIndex` reader in `accel/cnickel.py` index it locally in read-only mode with untrusted-data boundaries: symlink refusal, 4 MB/64 MB file caps, ANSI/control/bidi stripping, and `UNTRUSTED_DATA_NOTICE`).
 - **External runtimes & libraries**: **Wolfram Mathematica / Wolfram Engine**, **FeynCalc**, **FeynHelpers**, **FeynArts**, **FeynRules**, **polymake**, **MPSolve**, **FLINT**, and **GiNaC**.
@@ -319,6 +322,7 @@ When publishing results computed with FeynALL, **always cite the upstream physic
 | [**FeynArts 3**](https://feynarts.de) | Topology & diagram generation | Hahn, *CPC* 140 (2001) 418 [`hep-ph/0012260`] | **GNU LGPL** (LGPL-3.0) |
 | [**FeynCalc 10**](https://github.com/FeynCalc/feyncalc) & [**FeynHelpers**](https://github.com/FeynCalc/feynhelpers) | Dirac/color algebra & loop topologies | Shtabovenko, Mertig, Orellana, *CPC* 306 (2025) 109357 [`arXiv:2312.14089`]; Shtabovenko, *CPC* 218 (2017) 48 [`arXiv:1611.06793`] | **GPL-3.0** |
 | [**Blade**](https://gitee.com/multiloop-pku/blade) | Block-triangular IBP reduction | Guan, Liu, Ma, Wu, *CPC* 310 (2025) 109538 [`arXiv:2405.14621`] | **MIT** |
+| [**AMFlow.cpp**](https://github.com/chang18/amflow-cpp) & [**Blade CLI**](https://github.com/BootLoops-ai/blade) | Optional numerical backend (`amflow_cli`) and FiniteFlow CLI probe (`fflowcli`) | AMFlow (`arXiv:2201.11669`) and Blade (`arXiv:2405.14621`) | **MIT** |
 | [**FiniteFlow**](https://github.com/peraro/finiteflow) | Finite-field rational reconstruction | Peraro, *JHEP* 07 (2019) 031 [`arXiv:1905.08019`] | **MIT** |
 | [**Kira 2 / 3**](https://gitlab.com/kira-pyred/kira) | IBP reduction (Laporta + FireFly) | Klappert et al., *CPC* 266 (2021) 108024 [`arXiv:2008.06494`]; Lange, Usovitsch, Wu, *CPC* 322 (2026) 109999 [`arXiv:2505.20197`] | **GPL-3.0** |
 | [**Fermat**](http://home.bway.net/lewis/) | Optional CAS for Kira / FIRE | R. H. Lewis, *Computer Algebra System Fermat* | Freeware with organizational restrictions |

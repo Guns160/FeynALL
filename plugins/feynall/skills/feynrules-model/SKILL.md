@@ -14,11 +14,18 @@ Manage `.fr` Lagrangian files, composite-operator external source insertions, He
    - For local/non-local EFT or QCD composite operators (e.g., $\bar{b}\frac{\not{n}_+}{2}b$), consult `references/operator-insertion-trick.md` to add an auxiliary unphysical neutral external scalar source field `Op` (`S[1]`) coupled directly to the operator current, setting its external momentum $q \to 0$ in the forward limit.
 3. **Generate & Run Export Script (Tier A)**:
    - Call `generate_script(stage="feynrules", workspace_dir=..., spec_path="01_model/model_spec.json", options={"run_hermiticity_check": true})`.
+   - Note: Wolfram 14.1+ marks ``System`Commutator`` and ``System`MatrixSymbol`` `Protected`, which breaks FeynRules 2.3.49 on load; `feynrules_export.wl.j2` unprotects both automatically before ``Needs["FeynRules`"]``.
    - Execute via `wolfram_eval_quick` (typically <20s) or `submit_job` if the Lagrangian has large BSM/EFT interaction lists.
 4. **Verify & Record Contract**:
    - Confirm `CheckHermiticity[L]` returns `0` (or exact total derivative). If non-zero, **halt before Stage 2** and report the offending term verbatim!
    - Write/update `01_model/model_spec.json` with exact `fa_symbol` mappings (`F[1]`, `V[1]`, `S[1]`, etc.), masses, color reps, and `hermiticity_checked: true`.
    - Validate via `spec_validate(schema_type="model_spec", path="01_model/model_spec.json")`.
+
+## Optional Blind Reverse-Lagrangian Audit
+For custom BSM/EFT `.fr` models where sign, factor-of-2, or chirality mistakes are costly:
+- Run `sanitize_fr_for_blind_audit` on the `.fr` source to strip nested `(* ... *)` comments and identifying metadata (`M$ModelName`, `M$Information`, `M$Description`) while keeping all physics blocks intact.
+- Hand `sanitized_fr` and `blind_audit_prompt` to a fresh zero-context subagent to reconstruct $\mathcal{L}$ in LaTeX (couplings, signs, $1/2$ factors, chirality projectors, color/flavor structures) solely from code.
+- Diff the reconstructed Lagrangian against the target paper/spec before exporting to Stage 2.
 
 ## Wolfram Official MCP Cooperation
 - **Tier A (`feynall`)**: Required for all FeynRules loading, `CheckHermiticity`, and `WriteFeynArtsOutput`.

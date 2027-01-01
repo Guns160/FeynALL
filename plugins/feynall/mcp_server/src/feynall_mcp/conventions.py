@@ -7,8 +7,17 @@ from fractions import Fraction
 from typing import Any, Literal, Sequence
 
 from feynall_mcp.accel.pak_canon import parse_scalar_expr
+from feynall_mcp.encoding import wl_family_symbol
 
 TargetTool = Literal["kira", "fire", "blade", "subtropica", "amflow"]
+
+
+def dimension_base(dimension: Any) -> int:
+    """Return D0 from the canonical D0 - 2*eps convention."""
+    match = re.fullmatch(r"\s*([1-9][0-9]*)\s*-\s*2\s*\*?\s*eps\s*", str(dimension))
+    if not match:
+        raise ValueError("dimension must be D0 - 2*eps with positive integer D0")
+    return int(match[1])
 
 
 def qft_to_msbar_factor(n_loops: int, dim_symbol: str = "d", eps_symbol: str = "eps") -> str:
@@ -384,15 +393,17 @@ def translate_family_to_blade(
 ) -> dict[str, Any]:
     """Translate an integral family into Blade (BLFamilyDefine / BLReduce) inputs."""
     family_id = family["family_id"]
+    family_wl = wl_family_symbol(family_id)
     return {
         "target_tool": "blade",
         "target_expressions": {
             "family_id": family_id,
+            "family_wl": family_wl,
             "loops": list(family["loops"]),
             "external_momenta": list(family.get("external_momenta", [])),
             "kinematics_wl": list(family.get("kinematics_wl", [])),
             "propagators_wl": list(family["propagators_wl"]),
-            "targets_wl": [f"BL[{family_id}, {{{', '.join(str(a) for a in vec)}}}]" for vec in integrals],
+            "targets_wl": [f"BL[{family_wl}, {{{', '.join(str(a) for a in vec)}}}]" for vec in integrals],
         },
         "prefactor_ratio_wl": "1",
         "sign_factor": 1,
@@ -516,7 +527,8 @@ def translate_family_to_amflow(
         )
 
     family_id = family["family_id"]
-    targets_wl = [f"j[{family_id}, {', '.join(str(a) for a in vec)}]" for vec in integrals]
+    family_wl = wl_family_symbol(family_id)
+    targets_wl = [f"j[{family_wl}, {', '.join(str(a) for a in vec)}]" for vec in integrals]
     msbar_factor = f"Exp[{n_loops}*EulerGamma*eps]" if apply_msbar_factor else "1"
 
     warnings: list[str] = []
@@ -534,6 +546,7 @@ def translate_family_to_amflow(
         "target_tool": "amflow",
         "target_expressions": {
             "family_id": family_id,
+            "family_wl": family_wl,
             "loops_wl": "{" + ", ".join(loops) + "}",
             "legs_wl": "{" + ", ".join(family.get("external_momenta", [])) + "}",
             "conservation_wl": "{" + ", ".join(family.get("conservation", [])) + "}",

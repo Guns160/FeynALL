@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Sequence
 
-JobState = Literal["QUEUED", "STAGING", "RUNNING", "PULLING", "SUCCEEDED", "FAILED", "CANCELLED", "DRY_RUN"]
+JobState = Literal["QUEUED", "STAGING", "RUNNING", "WAITING_LICENSE", "PULLING", "SUCCEEDED", "FAILED", "CANCELLED", "DRY_RUN"]
 
 
 @dataclass

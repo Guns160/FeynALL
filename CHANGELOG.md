@@ -6,13 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Fixed
-- [#22](https://github.com/Guns160/FeynALL/issues/22) — The doctor and generated jobs share the Apple Silicon and Linux Blade search paths. Verify mode recognizes year-stamped LiteRed2 sources and identifies Blade's private FiniteFlow files. When Kira lacks Fermat, the report explains how to set `FERMATPATH` or select Blade.
-- Bundled AMFlow 2.0 (`feynall-v2.0-r3`) and its IBP adapters launch nested Wolfram workers with `-noinit`. Failed workers expose their stderr tail and log path. The doctor flags older external workers that still load user initialization code.
-- `accel_profile(action="status")` and the doctor agree on external installations even when plugin data lives outside `~/.feynall`. Verify mode checks the active SubTropica checkout's HyperFLINT library version. The installer refreshes stale CMake version stamps and supports `--rebuild-hyperflint` for a clean LibraryLink rebuild.
+## [0.8.0] - 2027-01-01
+
+This release combines [#23](https://github.com/Guns160/FeynALL/pull/23) and [#24](https://github.com/Guns160/FeynALL/pull/24).
 
 ### Added
-- `env_doctor(mode="verify", verify_blade=True)` runs a trusted Blade build on two exact one-loop bubble identities and checks its master integral. This calculation is opt-in.
+
+- `generate_script(stage="physics_invariants")` checks Ward contractions and gauge-parameter cancellation symbolically and at two rational gauge values. The report includes a four-dimensional gamma-five trace count. The `sanitize_fr_for_blind_audit` helper removes comments and identifying metadata from a copy of a FeynRules model.
+- `export_report` distinguishes verified agreement, disagreement, stale or incomplete evidence, auxiliary consistency, and single-backend results. `check_precision_deepening` and `check_candidate_precision_deepening` compare coefficients at two working precisions.
+- [Optional native AMFlow.cpp support](docs/nowolfram-backend.md) for quadratic, uncut integrals with real parameters. Install the driver with `--with-nowolfram`. The generated standalone Python script parses Arb intervals, propagates their uncertainties through the measure conversion, and writes the canonical numeric file.
+- `env_doctor(mode="verify", verify_blade=True)` runs a trusted Blade build on two exact one-loop bubble identities and checks the master basis. Verify mode also checks detected `amflow_cli` and `fflowcli` binaries. Quick mode checks paths and permissions without launching them.
+- Local jobs can wait for an available Wolfram license seat. Set `license_retry_max` or `FEYNALL_LICENSE_RETRY_MAX` from 0 to 10. Retries default to zero and share the original job timeout.
+
+### Changed
+
+- Run `compare_numeric` again for reports created with earlier versions. If the workspace includes a pySecDec report, also run `compare_pysecdec_aux`. Both comparisons now bind the decision and order diagnostics to the inputs. Changes to the invariant script, specification or source expressions invalidate its report.
+- Verification checks the physical dimension, evaluation point, integral identity, measure and declared expansion range. It rejects duplicate orders, missing components, conflicting analytic expressions and comparisons of a file with itself. The optional pySecDec check includes the AMFlow uncertainty interval for each order.
+- Algebraic Ward checks preserve independent scalar products and expand momentum substitutions bilinearly. Use `sp[p,q]` for a mixed product and rational linear combinations for replacements.
+- All 19 MCP tools declare their side effects and ability to communicate with remote systems. Script generation validates mathematical input, integral vectors, diagram selections and comments. `FEYNALL_STRICT_TRUSTED_PATHS=1` adds checks for local and native driver executables in workspace and temporary folders.
+
+### Fixed
+
+- [#22](https://github.com/Guns160/FeynALL/issues/22) — The doctor and generated jobs share the Apple Silicon and Linux Blade search paths. Verify mode recognizes year-stamped LiteRed2 sources and identifies Blade's private FiniteFlow files. When Kira lacks Fermat, the report explains how to set `FERMATPATH` or select Blade.
+- AMFlow and Blade use the same internal Wolfram symbol for family names such as `bub1l_m0`. Filenames and JSON retain the supplied identifier.
+- The native driver resolves executables on the worker and gives each solve its own scratch directory. Staged jobs return their own output without importing previous runs. The driver rejects fixed `eps` assignments and preserves scalar product grouping in powers and denominators.
+- Bundled AMFlow 2.0 (`feynall-v2.0-r3`) and its IBP adapters launch nested Wolfram workers with `-noinit`. Failed workers expose their stderr tail and log path. The doctor flags older external workers that still load user initialization code.
+- `accel_profile(action="status")` and the doctor agree on external installations even when plugin data lives outside `~/.feynall`. Verify mode checks the active SubTropica checkout's HyperFLINT library version. The installer refreshes stale CMake version stamps and supports `--rebuild-hyperflint` for a clean LibraryLink rebuild.
 
 ## [0.7.0] - 2026-12-31
 
@@ -199,7 +218,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
 - Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
 
-[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Guns160/FeynALL/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Guns160/FeynALL/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Guns160/FeynALL/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Guns160/FeynALL/compare/v0.4.0...v0.5.0
