@@ -540,8 +540,8 @@ IBPTemplate[preferred, dir];
 DetermineMastersTemplate[dir];
 PutFile[AMFlow`Private`SampleIntegrals[top, rank, dot], FileNameJoin[{dir, "target"}]];
 CreateDir[FileNameJoin[{dir, "results"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "ibp.wl"}]}, "log" -> FileNameJoin[{dir, "ibp.log"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "masters.wl"}]}, "log" -> FileNameJoin[{dir, "masters.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "ibp.wl"}]}, "log" -> FileNameJoin[{dir, "ibp.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "masters.wl"}]}, "log" -> FileNameJoin[{dir, "masters.log"}]];
 GetFile[FileNameJoin[{dir, "results", "masters_mma"}]]
 ];
 
@@ -553,7 +553,7 @@ If[Length[masters] === 0, Return[{{}, {}}]];
 
 AnalyticReductionTemplate[dir];
 Put[DeleteDuplicates[Join[target, masters]], FileNameJoin[{dir, "target"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "reductionAna.wl"}]}, "log" -> FileNameJoin[{dir, "reductionAna.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "reductionAna.wl"}]}, "log" -> FileNameJoin[{dir, "reductionAna.log"}]];
 res = GetFile[FileNameJoin[{$ReductionDirectory, "results/table"}]];
 If[!ContainsAll[masters, res[[1]]], Print["AnalyticReduction: unreduced integrals" -> Complement[res[[1]], masters]]; Abort[]];
 {res[[1]], Thread[Keys[res[[2]]] -> (Values[res[[2]]]/.CompensateRule)]}
@@ -563,7 +563,7 @@ If[!ContainsAll[masters, res[[1]]], Print["AnalyticReduction: unreduced integral
 DifferentialEquation[inv_]:=Module[{dir, res},
 dir = $ReductionDirectory;
 DifferentialEquationTemplate[inv, dir];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "reductionDe.wl"}]}, "log" -> FileNameJoin[{dir, "reductionDe.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "reductionDe.wl"}]}, "log" -> FileNameJoin[{dir, "reductionDe.log"}]];
 res = GetFile[FileNameJoin[{$ReductionDirectory, "results/diffeq"}]];
 {res[[1]], res[[2]], res[[3]]/.CompensateRule}
 ];

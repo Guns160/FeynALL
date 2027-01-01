@@ -318,7 +318,7 @@ PrintOptions[func_, ctx_]:=Print[func -> Thread[Keys[Options[func]] -> ToExpress
 
 (*2023-05-13: add "Sequence" to match multi-parameters*)
 Options[RunCommand] = {"log" -> False, Sequence@@Options[RunProcess]};
-RunCommand[command_, OptionsPattern[]]/;MemberQ[{String, List, "Sequence"}, Head@command]:=Module[{opt,log,wasted,cn,time,prop},
+RunCommand[command_, OptionsPattern[]]/;MemberQ[{String, List, "Sequence"}, Head@command]:=Module[{opt,log,wasted,cn,time,prop,err},
 opt = #[[1]]->OptionValue@#[[1]]&/@Options[RunProcess];
 log = OptionValue@"log";
 
@@ -333,7 +333,12 @@ Print["RunProcess failed for "<>ToString@cn<>" time"<>If[cn>1, "s", ""]<>": " ->
 Print["Time wasted: "->wasted];
 ];
 
-If[prop["ExitCode"]=!=0, Print["RunCommand: process failed" -> command]; Print[prop["StandardError"]]; Abort[]];
+If[prop["ExitCode"]=!=0,
+  Print["RunCommand: process failed" -> command];
+  err = If[AssociationQ[prop], Lookup[prop, "StandardError", ""], ""];
+  If[StringQ[err] && err =!= "", Print[StringTake[err, -Min[4096, StringLength[err]]]]];
+  If[StringQ[log], Print["Standard error log: ", log <> ".err"]];
+  Abort[]];
 time
 ];
 
@@ -341,7 +346,13 @@ time
 (*Possible issue: if the kernel is killed, the process started by this function will keep running.*)
 (*Phase-2 M1: adaptive backoff polling 0.02s -> 0.2s eliminates 0.5s latency floor per external call.*)
 Options[RunProcessWithLog] = Options[StartProcess];
-RunProcessWithLog[command_, log_, OptionsPattern[]] := Block[{opt, process, procout, procerr, out, err, pauseDt = 0.02},
+RunProcessWithLog[command_, log_, OptionsPattern[]] := Module[
+  {opt, process, procout, procerr, out, err, pauseDt = 0.02, writeError, tail = ""},
+(* ProcessInformation has no StandardError entry. Keep the final diagnostic
+   while streaming the full log, without re-reading a potentially large file. *)
+writeError[chunk_] := If[StringQ[chunk] && chunk =!= "",
+  WriteString[err, chunk];
+  tail = StringTake[tail <> chunk, -Min[4096, StringLength[tail] + StringLength[chunk]]]];
 WithCleanup[
 opt = #[[1]] -> OptionValue[#[[1]]]& /@ Options[StartProcess];
 process = StartProcess[command, Sequence@@opt];
@@ -351,12 +362,12 @@ procerr = ProcessConnection[process, "StandardError"];
 
 While[ProcessStatus[process] === "Running",
 WriteString[out, ReadString[procout, EndOfBuffer]];
-WriteString[err, ReadString[procerr, EndOfBuffer]];
+writeError[ReadString[procerr, EndOfBuffer]];
 Pause[pauseDt];
 pauseDt = Min[0.2, pauseDt * 1.5]];
 WriteString[out, ReadString[procout]];
-WriteString[err, ReadString[procerr]];
-ProcessInformation[process],
+writeError[ReadString[procerr]];
+Append[ProcessInformation[process], "StandardError" -> tail],
 
 Close[out];
 Close[err];
@@ -1232,7 +1243,7 @@ AMFSystemWrite[sysid, "BPattern", {regions, powers, pattern}]];
 
 name = AMFSystemPathTo[sysid, "BOrder"];
 FileTemplateApply[template, rule, name<>".wl"];
-RunCommand[{$WolframPath, "-noprompt", "-script", name<>".wl"}, "log" -> name<>".log"]];
+RunCommand[{$WolframPath, "-noinit", "-noprompt", "-script", name<>".wl"}, "log" -> name<>".log"]];
 time2 = AbsoluteTime[];
 Print[StringTemplate["AMFSystemBoundaryOrder: boundary orders for system `1` determined in `2`s."][ToStringInput[sysid], ToStringInput[Ceiling[time2-time1]]]];
 ];
@@ -1622,7 +1633,7 @@ Put[Thread[Keys[basischange[[2]]] -> Transpose[results]], `solution`];",
 
   name = AMFSystemPathTo[sysid, "Solution"];
   FileTemplateApply[template, rule, name<>".wl"];
-  RunCommand[{$WolframPath, "-noprompt", "-script", name<>".wl"}, "log"->name<>".log"]]];
+  RunCommand[{$WolframPath, "-noinit", "-noprompt", "-script", name<>".wl"}, "log"->name<>".log"]]];
 
 time2 = AbsoluteTime[];
 Print[StringTemplate["AMFSystemSolution: system `1` solved in `2`s."][ToStringInput[sysid], ToStringInput[Ceiling[time2-time1]]]];
@@ -1696,7 +1707,7 @@ rule = <|
 |>;
 
 FileTemplateApply[template, rule, name <> ".wl"];
-RunCommand[{$WolframPath, "-noprompt", "-script", name <> ".wl"}, "log" -> name <> ".log"];
+RunCommand[{$WolframPath, "-noinit", "-noprompt", "-script", name <> ".wl"}, "log" -> name <> ".log"];
 GetFile[FileNameJoin[{dir, "solution"}]]
 ];
 
@@ -1959,7 +1970,7 @@ rule = <|
 
 name = FileNameJoin[{wkdir, "solution"}];
 FileTemplateApply[template, rule, name <> ".wl"];
-time = RunCommand[{$WolframPath, "-noprompt", "-script", name <> ".wl"}, "log" -> name <> ".log"];
+time = RunCommand[{$WolframPath, "-noinit", "-noprompt", "-script", name <> ".wl"}, "log" -> name <> ".log"];
 Print[StringTemplate["FTSystemsSolution: system `1` solved in `2`s."][ToStringInput[sysid], ToStringInput[Ceiling[time]]]];
 GetFile[FileNameJoin[{wkdir, "solution_origin"}]]
 ];
