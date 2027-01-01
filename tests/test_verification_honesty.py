@@ -692,4 +692,176 @@ def test_invalid_precision_targets_and_fractional_orders_never_pass(tmp_path: Pa
             compare_numeric_files(a, n, target_digits=target)
     with pytest.raises(ValueError, match="epsilon order"):
         check_precision_deepening({0.5: 1}, {0: 1}, low_dps=15, high_dps=30)
+    with pytest.raises(ValueError, match="real component"):
+        check_precision_deepening({0: {"im": "0"}}, {0: 0}, low_dps=15, high_dps=30)
+    for key in (True, 0.5):
+        assert not compare_series_order_by_order({key: 1}, {key: 1})["passed"]
     assert not compare_series_order_by_order({0: mpmath.inf}, {0: mpmath.inf})["passed"]
+
+
+@pytest.mark.parametrize(("section", "patch", "reason"), [
+    ("numeric_item", {"eps_coefficients": {"0": {}}}, "real component"),
+    ("numeric_item", {"eps_coefficients": {"0": {"im": "0"}}}, "real component"),
+    ("numeric_item", {"eps_coefficients": {"0": "99", "+0": "0"}}, "Duplicate epsilon"),
+    ("analytic_item", {"eps_coefficients_symbolic": {"0": "99", "-0": "0"}}, "Duplicate epsilon"),
+    ("analytic_item", {"eps_coefficients_mpmath_expr": {"00": "99", "0": "0"}}, "Duplicate epsilon"),
+    ("numeric_item", {"eps_absolute_uncertainty": {"0": "1", "00": "0"}}, "Duplicate epsilon"),
+    ("numeric_item", {"id": ["M1"]}, "integral ID"),
+    ("numeric_item", {"id": 1}, "integral ID"),
+    ("numeric_item", {"id": 1.0}, "integral ID"),
+    ("numeric_item", {"indices": [True, 1]}, "indices"),
+    ("numeric_item", {"indices": [1, 1.0]}, "indices"),
+    ("analytic_item", {"family_id": "other"}, "family_id"),
+    ("numeric_item", {"kin_point": {"s": 0}}, "kin_point"),
+    ("analytic_item", {"kin_point": {"s": 0}}, "kin_point"),
+    ("analytic", {"kin_point": {"s": 0}}, "kin_point"),
+    ("project", {"kin_point": {"s": 0}}, "kin_point"),
+    ("project", {"target_max_eps_order": 3}, "Incomplete epsilon"),
+    ("project", {"target_max_eps_order": 0.5}, "epsilon order"),
+    ("numeric_item", {"requested_max_eps_order": True}, "epsilon order"),
+    ("numeric_item", {"max_eps_order": -1}, "max_eps_order"),
+    ("analytic_item", {"leading_order": 1}, "leading_order"),
+    ("numeric_item", {"leading_order": 2}, "leading_order"),
+])
+def test_incomplete_or_ambiguous_evidence_blocks_export(
+    tmp_path: Path, section: str, patch: dict[str, Any], reason: str,
+) -> None:
+    a, n, report = _write_dual_workspace(
+        tmp_path, analytic_coeffs={"0": "0"}, numeric_coeffs={"0": {"re": "0"}}, run_compare=False,
+    )
+    path = {"analytic": a, "numeric": n, "project": tmp_path / "project.json"}[section.removesuffix("_item")]
+    doc = json.loads(path.read_text())
+    (doc["integrals"][0] if section.endswith("_item") else doc).update(patch)
+    path.write_text(json.dumps(doc))
+    # Infer project.json from the input layout even without an explicit workspace.
+    result = compare_numeric_files(a, n, output_report_path=report)
+    assert not result["passed"]
+    assert reason in result["integrals"][0]["error"]
+    out = export_calculation_report(tmp_path, formats=["markdown", "latex"])
+    assert out["verification_status"] == "PENDING/CHECK"
+    assert out["verification_tier"] == "STALE_OR_INCOMPLETE"
+
+
+def test_same_document_and_repeated_json_key_cannot_verify(tmp_path: Path) -> None:
+    a, n, _ = _write_dual_workspace(tmp_path, run_compare=False)
+    doc = json.loads(a.read_text())
+    numeric = json.loads(n.read_text())
+    doc["integrals"][0].update(numeric["integrals"][0])
+    a.write_text(json.dumps(doc))
+    n.write_text(json.dumps(doc, indent=2))
+    for source in (a, n):
+        result = compare_numeric_files(a, source, workspace_dir=tmp_path)
+        assert not result["passed"] and "distinct" in result["integrals"][0]["error"]
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] != "PASS"
+
+    n.write_text(json.dumps(numeric).replace('"-1": {', '"-1": {"re": "99"}, "-1": {'))
+    result = compare_numeric_files(a, n, workspace_dir=tmp_path)
+    assert not result["passed"] and "Duplicate JSON key" in result["integrals"][0]["error"]
+
+
+def test_points_can_be_completed_but_not_overridden(tmp_path: Path) -> None:
+    a, n, _ = _write_dual_workspace(
+        tmp_path, analytic_coeffs={"0": "s + x + y"}, numeric_coeffs={"+0": {"re": "1.5"}}, run_compare=False,
+    )
+    doc = json.loads(n.read_text())
+    doc["integrals"][0].update(kin_point={"x": "1/2"}, eps_absolute_uncertainty={"0": "1e-32"})
+    n.write_text(json.dumps(doc))
+    point = {"x": 0.5, "s": "-1.0", "y": 2}
+    assert compare_numeric_files(a, n, kin_point=point, target_digits=30, workspace_dir=tmp_path)["passed"]
+    # A double-precision equality check would hide this change to the actual numerical input.
+    doc["kin_point"]["s"] = "-1.00000000000000000001"
+    n.write_text(json.dumps(doc))
+    result = compare_numeric_files(a, n, kin_point=point, target_digits=30, workspace_dir=tmp_path)
+    assert not result["passed"] and "kin_point" in result["integrals"][0]["error"]
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] != "PASS"
+
+
+def test_decimal_json_and_equivalent_order_spelling_survive_export(tmp_path: Path) -> None:
+    a, n, _ = _write_dual_workspace(
+        tmp_path, analytic_coeffs={"+0": "1"}, numeric_coeffs={"00": {"re": "1"}}, run_compare=False,
+    )
+    assert compare_numeric_files(a, n, workspace_dir=tmp_path)["passed"]
+    out = export_calculation_report(tmp_path, formats=["latex"])
+    assert out["verification_status"] == "PASS" and "M1 &= 1 " in out["latex_snippet"]
+
+    # Preserve the token of an unquoted decimal, including digits beyond binary64.
+    n.write_text(n.read_text().replace('"re": "1"', '"re": 1.00000000000000000001'))
+    assert not compare_numeric_files(a, n, target_digits=25, workspace_dir=tmp_path)["passed"]
+    assert export_calculation_report(tmp_path, formats=["latex"])["verification_tier"] == "BLOCKED_DISAGREEMENT"
+    a.write_text('{"integrals": [')
+    assert not compare_numeric_files(a, n, workspace_dir=tmp_path)["passed"]
+    assert export_calculation_report(tmp_path, formats=["latex"])["verification_tier"] == "STALE_OR_INCOMPLETE"
+
+
+def test_conventions_must_agree_after_explicit_conversion(tmp_path: Path) -> None:
+    # A finite series truncated at eps^0 alone cannot reveal any missing exponential.
+    a, n, _ = _write_dual_workspace(
+        tmp_path, analytic_coeffs={"0": "2"}, numeric_coeffs={"0": {"re": "2"}}, run_compare=False,
+    )
+    analytic = dict(json.loads(a.read_text()), D0=4, loop_order=2, msbar_factor_applied=True)
+    numeric = dict(json.loads(n.read_text()), D0="4", loop_order=2, msbar_factor_applied=False)
+    a.write_text(json.dumps(analytic))
+    n.write_text(json.dumps(numeric))
+    for ratio in (None, "-1", "exp(EulerGamma*eps)", "exp(-2*EulerGamma*eps)"):
+        assert not compare_numeric_files(a, n, measure_ratio=ratio)["passed"]
+    ratio = "exp(2*EulerGamma*eps)"
+    assert compare_numeric_files(a, n, measure_ratio=ratio)["passed"]
+    item = numeric["integrals"][0]
+    for key, value in (("D0", 6), ("loop_order", 1), ("msbar_factor_applied", True), ("msbar_factor_applied", 0)):
+        item[key] = value
+        n.write_text(json.dumps(numeric))
+        result = compare_numeric_files(a, n, measure_ratio=ratio)
+        assert not result["passed"] and key in result["integrals"][0]["error"]
+        del item[key]
+
+
+def test_reverse_msbar_conversion_propagates_positive_uncertainty(tmp_path: Path) -> None:
+    with mpmath.workdps(60):
+        twice_euler = mpmath.nstr(2 * mpmath.euler, 50)
+    a, n, _ = _write_dual_workspace(
+        tmp_path, analytic_coeffs={"-1": "1", "0": "0"},
+        numeric_coeffs={"-1": {"re": "1"}, "0": {"re": twice_euler}}, run_compare=False,
+    )
+    a.write_text(json.dumps(dict(json.loads(a.read_text()), msbar_factor_applied=False)))
+    numeric = dict(json.loads(n.read_text()), msbar_factor_applied=True, loop_order=2)
+    # The pole is within tolerance in both cases. Its contribution to eps^0
+    # is 2 * EulerGamma * radius and crosses the tolerance between the cases.
+    for radius, passed in (("8e-21", True), ("9e-21", False)):
+        numeric["integrals"][0]["eps_absolute_uncertainty"] = {"-1": radius, "0": "0"}
+        n.write_text(json.dumps(numeric))
+        result = compare_numeric_files(a, n, measure_ratio="exp(-2*EulerGamma*eps)", target_digits=20)
+        assert result["passed"] is passed
+        assert [o["passed"] for o in result["integrals"][0]["orders"]] == [True, passed]
+
+
+def test_report_checks_project_dimension_against_results(tmp_path: Path) -> None:
+    a, n, report = _write_dual_workspace(tmp_path, run_compare=False)
+    project = tmp_path / "project.json"
+    for path, base in ((a, {"D0": 6}), (n, {"d0": "6"})):
+        path.write_text(json.dumps({**json.loads(path.read_text()), **base}))
+    assert compare_numeric_files(a, n, output_report_path=report)["passed"]
+    out = export_calculation_report(tmp_path, formats=["markdown"])
+    assert out["verification_status"] == "PASS"
+    assert "6 - 2*eps" in Path(out["output_files"][0]).read_text()
+    project.write_text(json.dumps({**json.loads(project.read_text()), "conventions": {"dimension": "4 - 2*eps"}}))
+    result = compare_numeric_files(a, n, output_report_path=report)
+    assert not result["passed"] and "Conflicting D0" in result["integrals"][0]["error"]
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == "PENDING/CHECK"
+
+
+@pytest.mark.parametrize("secondary", [{"0": "7"}, {"-1": "1", "0": "1"}, {"0": "1/2 + 1/2"}])
+def test_checked_analytic_series_must_match_the_assembly_input(tmp_path: Path, secondary: dict) -> None:
+    a, n, report = _write_dual_workspace(
+        tmp_path, analytic_coeffs={"0": "1"}, numeric_coeffs={"0": {"re": "1"}}, run_compare=False,
+    )
+    doc = json.loads(a.read_text())
+    doc["integrals"][0]["eps_coefficients_mpmath_expr"] = secondary
+    a.write_text(json.dumps(doc))
+    result = compare_numeric_files(a, n, output_report_path=report)
+    expected = secondary == {"0": "1/2 + 1/2"}
+    assert result["passed"] == expected
+    if not expected:
+        assert "Conflicting symbolic" in result["integrals"][0]["error"]
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == (
+        "PASS" if expected else "PENDING/CHECK"
+    )

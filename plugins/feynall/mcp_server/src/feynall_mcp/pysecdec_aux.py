@@ -45,7 +45,7 @@ PYSECDEC_SUBDIR = "pysecdec_aux"
 PYSECDEC_REPORT_NAME = "pysecdec_aux_report.json"
 
 # Bump when verdict semantics change. File digests alone cannot invalidate old decisions.
-_COMPARISON_VERSION = "2"
+_COMPARISON_VERSION = "3"
 SIGMA_TOLERANCE_MIN = 1.0
 SIGMA_TOLERANCE_MAX = 10.0
 
@@ -408,14 +408,19 @@ def build_pysecdec_spec(
 # ---------------------------------------------------------------------------
 
 
-def _as_entry_map(data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
-    for item in _entries(data):
-        iid = item.get("id")
-        if not iid or iid in out:
-            raise ValueError(f"Missing or duplicate integral ID: {iid!r}")
-        out[str(iid)] = item
-    return out
+def _read_aux_json(raw: bytes) -> dict[str, Any]:
+    from feynall_mcp.verifier import _unique_json_object
+
+    data = json.loads(raw, object_pairs_hook=_unique_json_object)
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object")
+    return data
+
+
+def _aux_binding(report: Mapping[str, Any]) -> str:
+    """Bind the decision, diagnostics and settings to the same inputs as the cached report."""
+    fields = {k: v for k, v in report.items() if k not in ("binding", "report_path")}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _validate_sigma_tolerance(value: Any) -> None:
@@ -437,35 +442,57 @@ def compare_amflow_pysecdec(
 ) -> dict[str, Any]:
     """Order-by-order AMFlow vs pySecDec comparison using pySecDec's own error estimate.
 
-    Per order (up to pySecDec's computed truncation order): ``consistent`` if both real and
-    imaginary parts satisfy ``|AMFlow_c - pySecDec_c| <= sigma_tolerance * sigma_c + floor_c``;
-    ``inconsistent`` otherwise; ``inconclusive`` when pySecDec's uncertainty exceeds
-    ``inconclusive_rel_error`` of the order's magnitude (or master scale on a vanishing order).
+    Each component of the AMFlow interval must fit inside the corresponding pySecDec
+    tolerance band. Disjoint components imply disagreement. Partial overlap or excessive
+    pySecDec uncertainty is inconclusive. Compare each order independently so a large
+    higher coefficient cannot hide a discrepancy in a lower order.
     AMFlow orders strictly above pySecDec's truncation order are skipped.
     """
     # The server imports this module for schema bounds even for unrelated CLI
     # commands. Load arbitrary-precision arithmetic only for a comparison.
     import mpmath
 
+    from feynall_mcp.verifier import (
+        _absolute_uncertainty, _check_order_limits, _consistent_metadata,
+        _evidence_dimension, _integral_index, _merge_kin_points, _normalize_int_keyed_map,
+    )
+
     def _mpc(val: Mapping[str, Any]) -> mpmath.mpc:
-        return mpmath.mpc(mpmath.mpf(str(val.get("re", "0"))), mpmath.mpf(str(val.get("im", "0"))))
+        if not isinstance(val, Mapping) or "re" not in val:
+            raise ValueError("Missing real component of epsilon coefficient")
+        return mpmath.mpc(mpmath.mpf(str(val["re"])), mpmath.mpf(str(val.get("im", 0))))
+
+    def _error(val: Mapping[str, Any], part: str) -> mpmath.mpf:
+        key = part + "_err"
+        if part in val and key not in val:
+            raise ValueError(f"Missing pySecDec {key}")
+        err = mpmath.mpf(str(val.get(key, 0)))
+        if err < 0:
+            raise ValueError(f"Negative pySecDec {key}")
+        return err
 
     _validate_sigma_tolerance(sigma_tolerance)
     dps = 40
-    numeric = _as_entry_map(numeric_data)
+    numeric = _integral_index(dict(numeric_data))
+    auxiliary = _integral_index(dict(pysecdec_data))
     reports: list[dict[str, Any]] = []
-    for item in _entries(pysecdec_data):
-        iid = str(item.get("id"))
+    for iid, item in auxiliary.items():
         base = {"integral_id": iid, "indices": item.get("indices"), "reason": item.get("reason")}
         n_item = numeric.get(iid)
-        if n_item is None or list(n_item.get("indices") or []) != list(item.get("indices") or []):
+        if n_item is None or not item.get("indices") or n_item.get("indices") != item["indices"]:
             reports.append({**base, "verdict": "failed", "error": "No AMFlow entry with matching id and indices", "orders": []})
             continue
         if item.get("status") != "ok":
             reports.append({**base, "verdict": "failed", "error": item.get("error") or "pySecDec evaluation failed", "orders": []})
             continue
-        p_coeffs = {int(k): v for k, v in (item.get("eps_coefficients") or {}).items()}
-        a_coeffs = {int(k): v for k, v in (n_item.get("eps_coefficients") or {}).items()}
+        sources = (n_item, numeric_data, item, pysecdec_data)
+        _merge_kin_points(*(source.get("kin_point") for source in sources))
+        for field in ("family_id", "loop_order", "msbar_factor_applied"):
+            _consistent_metadata(field, *sources)
+        _evidence_dimension(*sources)
+        p_coeffs = _normalize_int_keyed_map(item.get("eps_coefficients", {}))
+        a_coeffs = _normalize_int_keyed_map(n_item.get("eps_coefficients", {}))
+        bounds = _absolute_uncertainty(n_item, a_coeffs, dps)
         if not p_coeffs or not a_coeffs:
             reports.append({**base, "verdict": "failed", "error": "Missing eps coefficients", "orders": []})
             continue
@@ -475,9 +502,11 @@ def compare_amflow_pysecdec(
         orders: list[dict[str, Any]] = []
         skipped_higher: list[int] = []
         with mpmath.workdps(dps):
-            finite_a = [abs(v) for v in (_mpc(c) for c in a_coeffs.values()) if mpmath.isfinite(v.real) and mpmath.isfinite(v.imag)]
-            scale = max(finite_a, default=mpmath.mpf(1))
-            amflow_noise = mpmath.mpf(10) ** -12 * max(scale, mpmath.mpf(1))
+            amflow_noise = mpmath.mpf("1e-12")
+            a_values = {k: _mpc(c) for k, c in a_coeffs.items()}
+            p_values = {k: _mpc(c) for k, c in p_coeffs.items()}
+            _check_order_limits(a_values, numeric_data, n_item, zero_tol=amflow_noise)
+            _check_order_limits(p_values, pysecdec_data, item)
             for k in sorted(set(a_coeffs) | set(p_coeffs)):
                 if k > a_top:
                     continue  # beyond AMFlow's truncation order: nothing to compare
@@ -486,12 +515,11 @@ def compare_amflow_pysecdec(
                     continue  # beyond pySecDec's computed truncation order: do not treat as 0 +/- 0
                 # AMFlow writes orders from its leading non-zero order on, so an order below a_top that
                 # is absent from the AMFlow file is an AMFlow zero (e.g. a pole pySecDec finds but AMFlow lacks).
-                a_val = _mpc(a_coeffs[k]) if k in a_coeffs else mpmath.mpc(0)
+                a_val = a_values[k] if k in a_values else mpmath.mpc(0)
                 if k in p_coeffs:
                     pv = p_coeffs[k]
-                    p_val = _mpc(pv)
-                    re_err = abs(mpmath.mpf(str(pv.get("re_err", "0"))))
-                    im_err = abs(mpmath.mpf(str(pv.get("im_err", "0"))))
+                    p_val = p_values[k]
+                    re_err, im_err = _error(pv, "re"), _error(pv, "im")
                 else:
                     # Below pySecDec's leading pole (or omitted exact-zero order <= p_cap).
                     p_val = mpmath.mpc(0)
@@ -517,16 +545,18 @@ def compare_amflow_pysecdec(
                 diff = abs(a_val - p_val)
                 re_floor = amflow_noise + mpmath.mpf(10) ** -10 * abs(a_val.real)
                 im_floor = amflow_noise + mpmath.mpf(10) ** -10 * abs(a_val.imag)
-                re_ok = re_diff <= sigma_tolerance * re_err + re_floor
-                im_ok = im_diff <= sigma_tolerance * im_err + im_floor
+                radius = bounds.get(k, 0) if bounds is not None else 0
+                re_limit = sigma_tolerance * re_err + re_floor
+                im_limit = sigma_tolerance * im_err + im_floor
                 mag = max(abs(a_val), abs(p_val))
-                if re_ok and im_ok:
-                    verdict = "consistent"
-                    ref_mag = mag if mag > amflow_noise else max(scale, mpmath.mpf(1))
-                    if sigma > inconclusive_rel_error * ref_mag:
-                        verdict = "inconclusive"
-                else:
+                ref_mag = mag if mag > amflow_noise else mpmath.mpf(1)
+                if re_diff > re_limit + radius or im_diff > im_limit + radius:
                     verdict = "inconsistent"
+                elif (re_diff + radius > re_limit or im_diff + radius > im_limit
+                      or sigma > inconclusive_rel_error * ref_mag):
+                    verdict = "inconclusive"
+                else:
+                    verdict = "consistent"
                 pull_re = mpmath.mpf(0) if re_diff <= re_floor else (re_diff / re_err if re_err > 0 else mpmath.inf)
                 pull_im = mpmath.mpf(0) if im_diff <= im_floor else (im_diff / im_err if im_err > 0 else mpmath.inf)
                 pull = max(pull_re, pull_im)
@@ -534,6 +564,7 @@ def compare_amflow_pysecdec(
                     "eps_power": k,
                     "amflow_re": mpmath.nstr(a_val.real, 20),
                     "amflow_im": mpmath.nstr(a_val.imag, 20),
+                    **({"amflow_abs_uncertainty": mpmath.nstr(radius, 6)} if bounds is not None else {}),
                     "pysecdec_re": mpmath.nstr(p_val.real, 12),
                     "pysecdec_im": mpmath.nstr(p_val.imag, 12),
                     "pysecdec_re_err": mpmath.nstr(re_err, 4),
@@ -588,7 +619,9 @@ def compare_pysecdec_aux_files(
     # Stale inputs skip the in-memory comparison but still produce a report.
     _validate_sigma_tolerance(sigma_tolerance)
     n_bytes, p_bytes = n_path.read_bytes(), p_path.read_bytes()
-    numeric_data, psd_data = json.loads(n_bytes), json.loads(p_bytes)
+    from feynall_mcp.verifier import _read_evidence
+
+    numeric_data, psd_data = _read_evidence(n_bytes), _read_evidence(p_bytes)
     if psd_data.get("stage") != "pysecdec_aux":
         raise ValueError(f"{p_path} is not a pySecDec auxiliary result (stage != 'pysecdec_aux')")
 
@@ -623,6 +656,7 @@ def compare_pysecdec_aux_files(
     }
     if "error" in result:
         report["error"] = result["error"]
+    report["binding"] = _aux_binding(report)
     out_p = validate_workspace_path(output_report_path or ws / "06_report" / PYSECDEC_REPORT_NAME, ws, write=True)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -633,16 +667,23 @@ def compare_pysecdec_aux_files(
 def load_current_aux_report(ws: Path, numeric_sha256: str | None) -> tuple[dict[str, Any], str | None]:
     """Return (report, invalidation_reason) for 06_report/pysecdec_aux_report.json if present."""
     path = ws / "06_report" / PYSECDEC_REPORT_NAME
-    if not path.is_file():
+    if not path.exists() and not path.is_symlink():
         return {}, None
-    report = json.loads(path.read_text(encoding="utf-8"))
-    prov = report.get("provenance") if isinstance(report, dict) else None
+    if not path.is_file() or not path.resolve().is_relative_to(ws.resolve()):
+        return {}, "pysecdec_aux_report.json is not a file inside the workspace"
+    try:
+        report = _read_aux_json(path.read_bytes())
+    except (OSError, ValueError) as exc:
+        return {}, f"Cannot read pysecdec_aux_report.json: {exc}"
+    prov = report.get("provenance")
     if not isinstance(prov, dict) or prov.get("comparison_version") != _COMPARISON_VERSION:
         return {}, "pysecdec_aux_report.json has a missing or incompatible comparison version"
     try:
         _validate_sigma_tolerance(report.get("sigma_tolerance"))
     except ValueError as exc:
         return {}, f"pysecdec_aux_report.json: {exc}"
+    if report.get("binding") != _aux_binding(report):
+        return {}, "pysecdec_aux_report.json binding does not match the decision, diagnostics or inputs"
     if numeric_sha256 is None or prov.get("numeric_sha256") != numeric_sha256:
         return {}, "pysecdec_aux_report.json does not match the current AMFlow numeric file"
     raw_src = prov.get("pysecdec_source")

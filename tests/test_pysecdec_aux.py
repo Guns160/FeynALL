@@ -320,6 +320,141 @@ def test_report_blocks_pass_and_detects_staleness(tmp_path):
     assert compare_pysecdec_aux_files(workspace_dir=tmp_path)["verdict"] == "stale"
 
 
+def _one_order_pair(radius="1e-7"):
+    coeffs = {"0": {"re": "2", "im": "0"}}
+    amflow = {"family_id": "bub", "D0": 4, "msbar_factor_applied": True, "kin_point": {"s": "-1/2"},
+              "integrals": [{"id": "M1", "indices": [1, 1], "eps_coefficients": coeffs,
+                             "eps_absolute_uncertainty": {"0": radius}}]}
+    psd = psd_result(coeffs)
+    psd.update(family_id="bub", d0=4, msbar_factor_applied=True, kin_point={"s": -0.5})
+    return amflow, psd
+
+
+@pytest.mark.parametrize(("offset", "radius", "expected"), [
+    ("0", "1e-7", "consistent"),
+    ("0", "1e-4", "inconclusive"),
+    ("5e-6", "1e-6", "inconclusive"),
+    ("8e-6", "1e-6", "inconsistent"),
+])
+def test_aux_component_bands_include_amflow_interval(offset, radius, expected):
+    numeric, psd = _one_order_pair(radius)
+    psd["integrals"][0]["eps_coefficients"]["0"]["im"] = offset
+    result = compare_amflow_pysecdec(numeric, psd)
+    assert result["verdict"] == expected
+    order = result["integrals"][0]["orders"][0]
+    assert float(order["amflow_abs_uncertainty"]) == float(radius)
+
+
+@pytest.mark.parametrize("bad", [{}, {"0": "-1"}, {"0": "inf"}, {"0": "nan"}, {"0": "1", "+0": "0"}])
+def test_aux_rejects_bad_interval_bounds(bad):
+    numeric, psd = _one_order_pair()
+    numeric["integrals"][0]["eps_absolute_uncertainty"] = bad
+    with pytest.raises(ValueError, match="uncertainty|Duplicate"):
+        compare_amflow_pysecdec(numeric, psd)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("d0", 6), ("family_id", "other"), ("msbar_factor_applied", False), ("kin_point", {"s": 1}),
+])
+def test_aux_rejects_conflicting_physical_data(field, value):
+    numeric, psd = _one_order_pair()
+    psd[field] = value
+    with pytest.raises(ValueError, match="Conflicting"):
+        compare_amflow_pysecdec(numeric, psd)
+
+
+@pytest.mark.parametrize("source", ["amflow", "pysecdec"])
+def test_aux_no_implicit_zeros_or_duplicate_orders_and_ids(source):
+    numeric, psd = _one_order_pair()
+    entries = (numeric if source == "amflow" else psd)["integrals"]
+    coeffs = entries[0]["eps_coefficients"]
+    original = coeffs["0"]
+    coeffs["0"] = {}
+    with pytest.raises(ValueError, match="real component"):
+        compare_amflow_pysecdec(numeric, psd)
+    coeffs["0"] = original
+    coeffs["+0"] = original
+    with pytest.raises(ValueError, match="Duplicate epsilon"):
+        compare_amflow_pysecdec(numeric, psd)
+    del coeffs["+0"]
+    entries.append(entries[0])
+    with pytest.raises(ValueError, match="duplicate integral"):
+        compare_amflow_pysecdec(numeric, psd)
+
+
+def test_aux_validates_declared_limits_but_allows_requested_truncation():
+    numeric, psd = _one_order_pair()
+    numeric["requested_max_eps_order"] = -1
+    assert compare_amflow_pysecdec(numeric, psd)["verdict"] == "consistent"
+    numeric["max_eps_order"] = -1
+    with pytest.raises(ValueError, match="max_eps_order"):
+        compare_amflow_pysecdec(numeric, psd)
+    del numeric["max_eps_order"]
+    psd["integrals"][0]["leading_order"] = 1
+    with pytest.raises(ValueError, match="leading_order"):
+        compare_amflow_pysecdec(numeric, psd)
+
+
+def test_aux_large_uncompared_order_cannot_hide_a_discrepancy():
+    numeric, psd = _one_order_pair()
+    item = numeric["integrals"][0]
+    item["eps_coefficients"]["1"] = {"re": "1e30"}
+    item["eps_absolute_uncertainty"]["1"] = "1e-6"
+    psd["integrals"][0]["eps_coefficients"]["0"]["re"] = "3"
+    assert compare_amflow_pysecdec(numeric, psd)["verdict"] == "inconsistent"
+
+
+def test_aux_rejects_invalid_component_errors():
+    numeric, psd = _one_order_pair()
+    pv = psd["integrals"][0]["eps_coefficients"]["0"]
+    pv["im_err"] = "-20"
+    with pytest.raises(ValueError, match="Negative pySecDec"):
+        compare_amflow_pysecdec(numeric, psd)
+    del pv["im_err"]
+    with pytest.raises(ValueError, match="Missing pySecDec"):
+        compare_amflow_pysecdec(numeric, psd)
+
+
+def test_aux_duplicate_json_key_is_detected_before_decoding(tmp_path):
+    write_ws(tmp_path)
+    _write_psd(tmp_path, bubble_coeffs(-1))
+    path = tmp_path / "05_numeric/pysecdec_aux/master_integrals_pysecdec.json"
+    path.write_text(path.read_text().replace('"re":', '"re":"1000", "re":', 1))
+    with pytest.raises(ValueError, match="Duplicate JSON key"):
+        compare_pysecdec_aux_files(workspace_dir=tmp_path)
+
+
+def test_editing_aux_verdict_cannot_restore_pass(tmp_path):
+    from feynall_mcp.verifier import compare_numeric_files
+
+    n = tmp_path / "05_numeric/master_integrals_numeric.json"
+    a = tmp_path / "05_analytic/master_integrals_analytic.json"
+    n.parent.mkdir()
+    a.parent.mkdir()
+    master = {"id": "M1", "indices": [1, 1]}
+    a.write_text(json.dumps({"integrals": [{**master, "eps_coefficients_symbolic": {"0": "2"}}]}))
+    n.write_text(json.dumps({"integrals": [{**master, "eps_coefficients": {"0": {"re": "2"}}}]}))
+    (tmp_path / "project.json").write_text(json.dumps({"target_max_eps_order": 0}))
+    verify = tmp_path / "06_report/verification_report.json"
+    assert compare_numeric_files(a, n, output_report_path=verify)["passed"]
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == "PASS"
+    _write_psd(tmp_path, {"0": {"re": "3", "im": "0"}})
+    aux = compare_pysecdec_aux_files(workspace_dir=tmp_path)
+    assert aux["blocks_pass"]
+    path = Path(aux.pop("report_path"))
+    for change in (
+        {"verdict": "consistent", "blocks_pass": False}, {"integrals": []}, {"sigma_tolerance": 7},
+    ):
+        path.write_text(json.dumps({**aux, **change}))
+        out = export_calculation_report(tmp_path, formats=["markdown"])
+        assert (out["auxiliary_status"], out["verification_status"]) == ("stale", "PENDING/CHECK")
+    path.write_text("{")
+    assert export_calculation_report(tmp_path, formats=["markdown"])["auxiliary_status"] == "stale"
+    _write_psd(tmp_path, {"0": {"re": "2", "im": "0"}})
+    compare_pysecdec_aux_files(workspace_dir=tmp_path)
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] == "PASS"
+
+
 # --------------------------------------------------------------------------- runners / doctor
 
 
