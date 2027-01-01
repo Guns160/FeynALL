@@ -306,7 +306,7 @@ Module[{tStart = AbsoluteTime[], outJson, wsRoot, epsSym, dimExpr, explicitMaxOr
   (* -------------------- Check B: Ward Longitudinal Contraction & gamma5 Audit -------------------- *)
   Module[{heldW, exprW, g5W, momStr, idxStr, momSym, idxSym, mrepPairs, kinRulesW,
           dropPairs, wExpr, contracted, ordersW, ordResultsW, wardOk, residualFull,
-          vecExpand, dropRules},
+          vecExpand, dropRules, vecTerms, algDot, dotRules, repNames, repRules},
     heldW = loadSourceHeld[
       {{ wl_str(ward.source_kind) }},
       {{ wl_str(ward.expression_str_wl) }},
@@ -378,18 +378,40 @@ Module[{tStart = AbsoluteTime[], outJson, wsRoot, epsSym, dimExpr, explicitMaxOr
         contracted = ExpandScalarProduct[contracted] /. kinRulesW;
       ];
       contracted = contracted /. Global`d -> dimExpr,
-      (* Pure algebraic Lorentz contraction without loading FeynCalc *)
+      (* Mixed scalar products are independent of the squared norms. Treating
+         p.q as ordinary multiplication would force every Gram determinant to zero. *)
+      vecTerms[v_] := Module[{z = Expand[v]},
+        If[z === 0, Return[{}]];
+        Replace[If[Head[z] === Plus, List @@ z, {z}], {
+          a_Symbol :> {1, a},
+          (c : (_Integer | _Rational)) * a_Symbol :> {c, a},
+          _ :> fail["Algebraic Ward momenta must be rational linear combinations of symbols"]
+        }, {1}]
+      ];
+      algDot[a_Symbol, b_Symbol] := If[a === b, a^2, Apply[Global`sp, Sort[{a, b}]]];
+      algDot[a_, b_] := Module[{u, v, left = vecTerms[a], right = vecTerms[b]},
+        Total[Flatten[Table[
+          u[[1]] * v[[1]] * algDot[u[[2]], v[[2]]],
+          {u, left}, {v, right}
+        ]]]
+      ];
+      dotRules = {
+        (Global`sp | Global`SP | Global`SPD)[a_, b_] :> algDot[a, b]
+      };
+      kinRulesW = kinRulesW /. dotRules;
+      (* Accept the conventional p*q -> s and 2*p*q -> s kinematic shorthand. *)
+      kinRulesW = Join[kinRulesW,
+        Cases[kinRulesW,
+          HoldPattern[(a_Symbol * b_Symbol) -> rhs_] :> (algDot[a, b] -> rhs)],
+        Cases[kinRulesW,
+          HoldPattern[(c_?NumberQ * a_Symbol * b_Symbol) -> rhs_] :> (algDot[a, b] -> rhs/c)]
+      ];
       vecExpand = {
         (a_ + b_)[i_] :> a[i] + b[i],
         (-a_)[i_] :> -a[i],
         (c_?NumberQ * a_)[i_] :> c * a[i]
       };
-      wExpr = exprW;
-      If[Length[mrepPairs] > 0,
-        wExpr = wExpr /. ((#[[1]] -> #[[2]]) & /@ mrepPairs);
-        wExpr = wExpr //. vecExpand;
-      ];
-      contracted = Expand[wExpr * momSym[idxSym]] //. vecExpand;
+      contracted = Expand[(exprW /. dotRules) * momSym[idxSym]] //. vecExpand;
       contracted = Expand[contracted] //. {
         momSym[idxSym] * Global`g[idxSym, other_] :> momSym[other],
         momSym[idxSym] * Global`g[other_, idxSym] :> momSym[other],
@@ -398,8 +420,24 @@ Module[{tStart = AbsoluteTime[], outJson, wsRoot, epsSym, dimExpr, explicitMaxOr
         momSym[idxSym] * Global`eta[idxSym, other_] :> momSym[other],
         momSym[idxSym] * Global`eta[other_, idxSym] :> momSym[other],
         momSym[idxSym]^2 :> momSym^2,
-        momSym[idxSym] * vec_Symbol[idxSym] :> vec * momSym
+        momSym[idxSym] * vec_Symbol[idxSym] :> algDot[vec, momSym]
       };
+      If[Length[mrepPairs] > 0,
+        (* Substitute on the contracted tensor so that the longitudinal momentum
+           also transforms. Expand p^2 as sp[p,p], never as a scalar binomial. *)
+        Scan[vecTerms, Last /@ mrepPairs];
+        repNames = First /@ mrepPairs;
+        repRules = Rule @@@ mrepPairs;
+        contracted = contracted /. {
+          Global`sp[a_Symbol, b_Symbol] :> algDot[a /. repRules, b /. repRules],
+          (Power[a_Symbol, n_Integer?EvenQ] /; MemberQ[repNames, a]) :>
+            algDot[a /. repRules, a /. repRules]^(n/2),
+          (a_Symbol[i_] /; MemberQ[repNames, a]) :>
+            Total[(#[[1]] * #[[2]][i] &) /@ vecTerms[a /. repRules]],
+          (a_Symbol /; MemberQ[repNames, a]) :>
+            fail["Ambiguous bare momentum in algebraic Ward replacement. Use sp[p,q] for scalar products."]
+        };
+      ];
       If[Length[dropPairs] > 0,
         dropRules = Flatten[
           ({

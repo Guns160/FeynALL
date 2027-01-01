@@ -31,7 +31,7 @@ Verify every assembled amplitude and master integral to target precision, diagno
 
 ## Layer 6 (Optional): Physical Invariant Checks
 For gauge theories and tensor amplitudes, run `physics_invariants.wl.j2` to emit provenance-tracked `06_report/physics_invariants.json`:
-- **Ward longitudinal contraction (`ward`)**: contracts the tensor amplitude with $q_\mu$ (`FVD[momentum, index]` via FeynCalc or algebraic contraction), applies optional `momentum_replacements`, `kinematics_wl`, and `transverse_drops`, and checks order-by-order vanishing in $\epsilon$.
+- **Ward longitudinal contraction (`ward`)**: contracts the tensor amplitude with $q_\mu$ (`FVD[momentum, index]` via FeynCalc or algebraic contraction), applies optional `momentum_replacements`, `kinematics_wl`, and `transverse_drops`, and checks order-by-order vanishing in $\epsilon$. In algebraic mode, write `q[mu]` for a vector component, `q^2` for its norm squared and `sp[p,q]` for the independent mixed scalar product. The shorthand `2*p*q -> s` is accepted in `kinematics_wl`.
 - **Symbolic $R_\xi$ cancellation (`gauge_xi`)**: checks `Simplify[D[expr, xi]] === 0` plus rational spot-checks (`xi -> 1`, `xi -> 7/3`) per $\epsilon$ order; if $\xi$ is absent (e.g., fixed Feynman gauge), reports honest `not_applicable` rather than faking `ok`.
 - **4D $\gamma_5$ trace audit (`gamma5_4d_trace_count`)**: counts 4D `DiracGamma[5]` traces before simplification so NDR/BMHV scheme ambiguities are never silent.
 - A `failed` verdict sets `blocks_pass: true` (blocking `PASS` in `export_report`), and `provenance.input_sha256` binds the verdict to current workspace input digests.

@@ -355,6 +355,7 @@ def _generate_physics_invariants(
     ws: Path,
     spec_file: Path,
     spec: dict[str, Any],
+    spec_sha256: str,
     opts: dict[str, Any],
     templates_dir: str | Path | None,
 ) -> dict[str, Any]:
@@ -390,14 +391,16 @@ def _generate_physics_invariants(
     for path in (spec_file, entry_script):
         rel = normalize_posix_path(path.relative_to(ws))
         key = encode_wl_string(rel, quote=True)
-        if any(pf["key_wl"] == key for pf in ctx["provenance_files"]):
-            if path == entry_script:
-                raise ValueError("Invariant script would overwrite its expression input")
-            continue
-        record = {"key_wl": key, "path_wl": encode_wl_path(path, quote=True)}
+        record = next((pf for pf in ctx["provenance_files"] if pf["key_wl"] == key), None)
+        if record is None:
+            record = {"key_wl": key, "path_wl": encode_wl_path(path, quote=True)}
+            ctx["provenance_files"].append(record)
+        elif path == entry_script:
+            raise ValueError("Invariant script would overwrite its expression input")
         if path == spec_file:
-            record["expected_sha256"] = hashlib.sha256(spec_file.read_bytes()).hexdigest()
-        ctx["provenance_files"].append(record)
+            # The spec can also supply the expression. Bind its generation-time
+            # conventions even when it already has an expression record.
+            record["expected_sha256"] = spec_sha256
     rendered = render_template(INVARIANTS_TEMPLATE_NAME, ctx, templates_dir=templates_dir)
     entry_script.write_text(rendered, encoding="utf-8")
 
@@ -601,12 +604,15 @@ def generate_stage_scripts(
     opts = dict(options or {})
     ws = Path(workspace_dir).expanduser().resolve()
     spec_file = validate_workspace_path(spec_path, ws, write=False)
-    spec = json.loads(spec_file.read_text(encoding="utf-8"))
+    spec_bytes = spec_file.read_bytes()
+    spec = json.loads(spec_bytes.decode("utf-8"))
 
     if stage == "pysecdec_aux":
         return _generate_pysecdec_aux(ws, spec_file, spec, opts, templates_dir)
     if stage == "physics_invariants":
-        return _generate_physics_invariants(ws, spec_file, spec, opts, templates_dir)
+        return _generate_physics_invariants(
+            ws, spec_file, spec, hashlib.sha256(spec_bytes).hexdigest(), opts, templates_dir,
+        )
     if stage == "amflow_cpp":
         return _generate_amflow_cpp(ws, spec_file, spec, opts, templates_dir)
 

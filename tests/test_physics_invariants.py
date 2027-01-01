@@ -720,3 +720,71 @@ def test_inline_check_is_bound_to_generated_script_and_specification(tmp_path: P
     source.write_text('{"conventions":{"dimension":"6 - 2*eps"}}')
     assert "stale" in load_current_invariants_report(tmp_path)[1]
     assert subprocess.run(command, timeout=60, cwd=tmp_path).returncode != 0
+
+
+def test_spec_used_as_expression_keeps_generation_time_conventions(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    source = tmp_path / "spec.json"
+    source.write_text(json.dumps({
+        "conventions": {"dimension": "4 - 2*eps"},
+        "assembled_amplitude_wl": "GaugeXi*(d-4+2*eps)",
+    }))
+    gen = generate_stage_scripts(
+        stage="physics_invariants", workspace_dir=tmp_path, spec_path=source,
+        options={"gauge_xi": {"expression_file": "spec.json"}},
+    )
+    script = Path(gen["entry_script_path"]).read_text()
+    assert script.count(sha256_file(source)) == 1
+
+
+@pytest.mark.skipif(WOLFRAM_SCRIPT is None, reason="wolframscript not installed")
+@pytest.mark.parametrize(("expr", "rules", "expected"), [
+    ("q[mu]*p^2 - p[mu]*(p*q)", [], "failed"),
+    ("q[mu]*p^2 - p[mu]*sp[p,q]", ["p^2 -> 1", "q^2 -> 1", "q*p -> 0"], "failed"),
+    ("q[mu]*sp[q,p] - p[mu]*q^2", [], "ok"),
+    ("q[mu]*SP[p,q] - p[mu]*q^2", [], "ok"),
+    ("p[mu]*q^2 - q[mu]*s/2", ["2*q*p -> s"], "ok"),
+])
+def test_live_ward_distinct_momenta(tmp_path: Path, expr: str, rules: list[str], expected: str) -> None:
+    proc, report = _run_invariants_live(tmp_path, {"ward": {
+        "expression_wl": expr, "momentum": "q", "index": "mu",
+        "kinematics_wl": rules, "use_feyncalc": False,
+    }})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert report["verdict"] == expected, report["checks"]["ward"]
+    assert report["blocks_pass"] == (expected == "failed")
+
+
+@pytest.mark.skipif(WOLFRAM_SCRIPT is None, reason="wolframscript not installed")
+@pytest.mark.parametrize(("expr", "replacement", "rules", "expected"), [
+    # The Gram determinant of two independent momenta need not vanish.
+    ("q[mu]*((p^2-r^2-s^2)^2-4*r^2*s^2)", "r+s", [], "failed"),
+    ("q[mu]*sp[p,q]-p[mu]*q^2", "r+s", [], "ok"),
+    # Exercise the norm, mixed product and a free Lorentz component independently.
+    ("q[mu]*(4*p^2-r^2-s^2+t)", "(r-s)/2", ["2*r*s -> t"], "ok"),
+    ("x*(2*p[mu]-r[mu]+s[mu])", "(r-s)/2", [], "ok"),
+    ("q[mu]*(p[nu]+r[nu]-s[nu])", "-r+s", [], "ok"),
+])
+def test_live_ward_momentum_substitution_is_bilinear(
+    tmp_path: Path, expr: str, replacement: str, rules: list[str], expected: str,
+) -> None:
+    proc, report = _run_invariants_live(tmp_path, {"ward": {
+        "expression_wl": expr, "momentum": "q", "index": "mu", "use_feyncalc": False,
+        "momentum_replacements": {"p": replacement}, "kinematics_wl": rules,
+    }})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert report["verdict"] == expected, report["checks"]["ward"]
+    assert report["blocks_pass"] == (expected == "failed")
+    if expected == "failed":
+        assert "sp[" in report["checks"]["ward"]["residual_wl"]
+
+
+@pytest.mark.skipif(WOLFRAM_SCRIPT is None, reason="wolframscript not installed")
+def test_live_ward_rejects_nonlinear_momentum_substitution(tmp_path: Path) -> None:
+    proc, report = _run_invariants_live(tmp_path, {"ward": {
+        "expression_wl": "q[mu]*(p^2-r^2*s^2)", "momentum": "q", "index": "mu",
+        "momentum_replacements": {"p": "r*s"}, "use_feyncalc": False,
+    }})
+    assert proc.returncode != 0 and not report
+    assert "rational linear combinations" in proc.stdout + proc.stderr
