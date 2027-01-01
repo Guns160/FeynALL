@@ -20,12 +20,16 @@ This release combines [#23](https://github.com/Guns160/FeynALL/pull/23) and [#24
 
 ### Changed
 
-- Verification now binds the comparison outcome and order diagnostics to the workspace inputs. Run `compare_numeric` again for reports created with earlier versions. Changes to the invariant script, its specification or its source expressions also invalidate stale evidence.
+- Run `compare_numeric` again for reports created with earlier versions. If the workspace includes a pySecDec report, also run `compare_pysecdec_aux`. Both comparisons now bind the decision and order diagnostics to the inputs. Changes to the invariant script, specification or source expressions invalidate its report.
+- Verification checks the physical dimension, evaluation point, integral identity, measure and declared expansion range. It rejects duplicate orders, missing components, conflicting analytic expressions and comparisons of a file with itself. The optional pySecDec check includes the AMFlow uncertainty interval for each order.
+- Algebraic Ward checks preserve independent scalar products and expand momentum substitutions bilinearly. Use `sp[p,q]` for a mixed product and rational linear combinations for replacements.
 - All 19 MCP tools declare their side effects and ability to communicate with remote systems. Script generation validates mathematical input, integral vectors, diagram selections and comments. `FEYNALL_STRICT_TRUSTED_PATHS=1` adds checks for local and native driver executables in workspace and temporary folders.
 
 ### Fixed
 
 - [#22](https://github.com/Guns160/FeynALL/issues/22) — The doctor and generated jobs share the Apple Silicon and Linux Blade search paths. Verify mode recognizes year-stamped LiteRed2 sources and identifies Blade's private FiniteFlow files. When Kira lacks Fermat, the report explains how to set `FERMATPATH` or select Blade.
+- AMFlow and Blade use the same internal Wolfram symbol for family names such as `bub1l_m0`. Filenames and JSON retain the supplied identifier.
+- The native driver resolves executables on the worker and gives each solve its own scratch directory. Staged jobs return their own output without importing previous runs. The driver rejects fixed `eps` assignments and preserves scalar product grouping in powers and denominators.
 - Bundled AMFlow 2.0 (`feynall-v2.0-r3`) and its IBP adapters launch nested Wolfram workers with `-noinit`. Failed workers expose their stderr tail and log path. The doctor flags older external workers that still load user initialization code.
 - `accel_profile(action="status")` and the doctor agree on external installations even when plugin data lives outside `~/.feynall`. Verify mode checks the active SubTropica checkout's HyperFLINT library version. The installer refreshes stale CMake version stamps and supports `--rebuild-hyperflint` for a clean LibraryLink rebuild.
 
