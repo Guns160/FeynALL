@@ -285,12 +285,27 @@ def poll_job_status(
     capped_wait = max(0, min(int(wait_seconds), 25))
 
     if rec["state"] in _TERMINAL_STATES:
+        usage = {"profile": rec["profile"], "target_type": rec["target_type"]}
+        exit_code = None
+        # The database persists state, while the local supervisor also records
+        # an exit code and seat retries. Keep those visible on later polls.
+        if rec["target_type"] == "local" and rec.get("status_file"):
+            try:
+                final = json.loads(Path(rec["status_file"]).read_bytes())
+            except (OSError, ValueError):
+                final = {}
+            if isinstance(final, dict) and final.get("state") == rec["state"]:
+                exit_code = final.get("exit_code")
+                for key in ("license_retries_attempted", "license_retry_max"):
+                    if type(final.get(key)) is int:
+                        usage[key] = final[key]
         return {
             "job_id": job_id,
             "state": rec["state"],
             "elapsed_sec": None,
             "progress": {"phase": rec["stage"], "detail": f"Job in terminal state {rec['state']}"},
-            "resource_usage": {"profile": rec["profile"], "target_type": rec["target_type"]},
+            "resource_usage": usage,
+            "exit_code": exit_code,
             "output_files": rec["output_files"],
             "error_summary": rec["error_summary"],
             "failure_reason": rec.get("failure_reason"),

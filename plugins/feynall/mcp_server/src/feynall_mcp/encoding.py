@@ -138,7 +138,7 @@ def validate_identifier(value: str, field_name: str = "identifier") -> str:
         raise IdentifierValidationError(
             f"{field_name} contains forbidden path or null characters: {value!r}"
         )
-    if not _SAFE_ID_RE.match(value):
+    if not _SAFE_ID_RE.fullmatch(value):
         raise IdentifierValidationError(
             f"{field_name} must match {_SAFE_ID_RE.pattern}: got {value!r}"
         )

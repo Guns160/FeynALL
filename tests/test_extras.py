@@ -146,8 +146,9 @@ def fake_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("FERMATPATH", raising=False)
-    monkeypatch.delenv("FEYNALL_LOOPTOOLS_MLINK", raising=False)
+    for var in ("FEYNALL_BLADE_DIR", "FEYNALL_BLADE_CLI", "FEYNALL_AMFLOW_CLI",
+                "FEYNALL_ENGINES_DIR", "FEYNALL_ENGINES_ROOT", "FERMATPATH", "FEYNALL_LOOPTOOLS_MLINK"):
+        monkeypatch.delenv(var, raising=False)
     (tmp_path / "data").mkdir()
     return bindir
 

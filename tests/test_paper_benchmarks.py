@@ -1,4 +1,4 @@
-"""End-to-end offline tests for all 5 published-paper benchmarks and all 15 Jinja2 templates."""
+"""End-to-end offline tests for all 5 published-paper benchmarks and all Jinja2 entry templates."""
 
 from __future__ import annotations
 
@@ -53,7 +53,9 @@ EXPECTED_TEMPLATES = [
 ]
 
 
-def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
+def test_all_templates_exist_and_render_under_strict_undefined() -> None:
+    from feynall_mcp.nowolfram import build_amflow_cpp_template_context
+
     actual = sorted(p.name for p in TEMPLATES_DIR.glob("*.j2"))
     assert actual == EXPECTED_TEMPLATES
 
@@ -211,15 +213,12 @@ def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
             "stripped_prefactor_wl": '"gs^4*CF*pn"',
             "output_json_wl": '"06_report/assembled.json"',
         },
-        "amflow_cpp_run.py.j2": {
-            "header_comment": "test",
-            "spec_json_literal": repr(json.dumps({"request": {"mode": "solve_integrals"}})),
-            "output_json_literal": repr("05_numeric/master_integrals_numeric.json"),
-            "request_json_literal": repr("05_numeric/amflow_cpp_request.json"),
-            "amflow_cli_literal": repr(""),
-            "kira_executable_literal": repr(""),
-            "fermat_executable_literal": repr(""),
-        },
+        "amflow_cpp_run.py.j2": build_amflow_cpp_template_context(
+            {"request": {"mode": "solve_integrals"}},
+            header_comment="test",
+            output_json_path="05_numeric/master_integrals_numeric.json",
+            request_json_path="05_numeric/amflow_cpp_request.json",
+        ),
         "physics_invariants.wl.j2": {
             "header_comment": "test",
             "output_json_wl": '"06_report/physics_invariants.json"',
@@ -286,6 +285,7 @@ def test_all_15_templates_exist_and_render_under_strict_undefined() -> None:
         },
     }
 
+    assert sorted(contexts) == EXPECTED_TEMPLATES
     for name, ctx in contexts.items():
         rendered = env.get_template(name).render(**ctx)
         assert rendered.strip()

@@ -33,6 +33,7 @@ from feynall_mcp.encoding import (
     has_non_ascii,
     normalize_posix_path,
     resolve_plugin_root,
+    validate_identifier,
     validate_workspace_path,
 )
 from feynall_mcp.nowolfram import (
@@ -112,6 +113,13 @@ def render_template(
 
 
 def _extract_primary_family(spec: dict[str, Any]) -> dict[str, Any]:
+    family = _primary_family_data(spec)
+    if "family_id" in family:
+        validate_identifier(family["family_id"], "family_id")
+    return family
+
+
+def _primary_family_data(spec: dict[str, Any]) -> dict[str, Any]:
     if "families" in spec and spec["families"]:
         return spec["families"][0]
     if "physics" in spec:
@@ -133,16 +141,18 @@ def _extract_primary_family(spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def _extract_target_indices(spec: dict[str, Any], family: dict[str, Any], options: dict[str, Any]) -> list[list[int]]:
-    if options.get("integrals"):
-        return [list(v) for v in options["integrals"]]
-    if spec.get("master_integrals"):
-        return [list(m["indices"]) for m in spec["master_integrals"]]
-    if spec.get("target_integrals"):
-        return [list(t["indices"]) for t in spec["target_integrals"]]
-    if family.get("amplitude_terms"):
-        return [list(t["indices"]) for t in family["amplitude_terms"]]
-    n_props = len(family.get("propagators_wl", []))
-    return [[1] * max(n_props, 1)]
+    count = len(family.get("propagators_wl", []))
+    rows = options.get("integrals")
+    if rows is None:
+        entries = spec.get("master_integrals") or spec.get("target_integrals") or family.get("amplitude_terms")
+        rows = [item["indices"] for item in entries] if entries else [[1] * max(count, 1)]
+    if not isinstance(rows, (tuple, list)) or not rows:
+        raise ValueError("integrals must contain one or more integer index vectors")
+    for row in rows:
+        if (not isinstance(row, (list, tuple)) or len(row) != count
+                or any(type(value) is not int for value in row)):
+            raise ValueError("Each target integral requires one integer index per propagator")
+    return [list(row) for row in rows]
 
 
 def _dimension_base(opts, spec, fam, ws: Path) -> int:
@@ -301,6 +311,8 @@ def _validate_wl_list(
     allow_feyncalc: bool = False,
     allow_rules: bool = True,
 ) -> list[str]:
+    if not isinstance(items, (tuple, list)):
+        raise ValueError(f"{field_name} must be an array")
     return [
         validate_wl_math_expr(
             str(item),
@@ -310,6 +322,34 @@ def _validate_wl_list(
         )
         for idx, item in enumerate(items)
     ]
+
+
+def _feynarts_exclusions(rules: Any) -> list[str]:
+    """Accept topology predicate definitions as used in the published examples."""
+    if not rules:
+        return []
+    entries = [rules] if isinstance(rules, str) else rules
+    if not isinstance(entries, (list, tuple)):
+        raise ValueError("exclude_rules_wl must be a topology predicate or list of predicates")
+    result = []
+    for rule in entries:
+        match = re.fullmatch(
+            r"\s*(\$ExcludeTopologies\[[A-Za-z$][A-Za-z0-9$]*\])\s*=\s*(.+?&)\s*;?\s*",
+            rule if isinstance(rule, str) else "",
+        )
+        if not match:
+            raise ValueError("Expected $ExcludeTopologies[name] = predicate & in exclude_rules_wl")
+        predicate = validate_wl_math_expr(match[2], field_name="exclude_rules_wl")
+        result.append(f"{match[1]} = {predicate};")
+    return result
+
+
+def _diagram_indices(indices: Any) -> list[int]:
+    if isinstance(indices, str) and re.fullmatch(r"\s*\{\s*(?:\d+(?:\s*,\s*\d+)*)?\s*}\s*", indices):
+        indices = [int(n) for n in re.findall(r"\d+", indices)]
+    if not isinstance(indices, (list, tuple)) or any(type(n) is not int or n < 1 for n in indices):
+        raise ValueError("selected_indices must be a list of positive integers")
+    return list(indices)
 
 
 def _generate_physics_invariants(
@@ -596,15 +636,14 @@ def generate_stage_scripts(
             ),
             "loop_order": int(opts.get("loop_order", spec.get("loop_order", 2))),
             "process_wl": process_wl,
-            "exclude_rules_wl": opts.get("exclude_rules_wl", ""),
+            "exclude_rules_wl": _feynarts_exclusions(opts.get("exclude_rules_wl")),
             "exclude_particles_wl": excl_particles,
             "exclude_list_wl": excl_list,
             "prefactor_wl": prefactor_wl,
             "output_dir_wl": encode_wl_path(out_dir, quote=True),
-            "selected_indices": opts.get(
-                "selected_indices",
-                [d["index"] for d in spec.get("selected_diagrams", [])],
-            ),
+            "selected_indices": _diagram_indices(opts.get(
+                "selected_indices", [d["index"] for d in spec.get("selected_diagrams", [])],
+            )),
             "paint_pdf": bool(opts.get("paint_pdf", False)),
         }
         rendered = render_template("feynarts_gen.wl.j2", ctx, templates_dir=templates_dir)
@@ -707,7 +746,7 @@ def generate_stage_scripts(
             kinematics = [kinematics]
         kinematics = _validate_wl_list(kinematics, field_name="kinematics_wl", allow_feyncalc=True, allow_rules=True)
         mass_dims = opts.get("mass_dimensions", s3.get("mass_dimensions", {}))
-        fam_prefix = str(opts.get("family_prefix") or s3.get("family_prefix") or "fam")
+        fam_prefix = validate_identifier(opts.get("family_prefix") or s3.get("family_prefix") or "fam", "family_prefix")
         out_json = opts.get("output_json_path") or (out_dir / "amplitude_family.json")
 
         raw_proj = str(opts.get("projector_wl", s3.get("projector_wl", "")) or "")
@@ -810,7 +849,7 @@ def generate_stage_scripts(
         kin_path.write_text(kin_yaml, encoding="utf-8")
         generated_files.append(normalize_posix_path(kin_path))
 
-        target_file_name = opts.get("target_file", "targets")
+        target_file_name = validate_identifier(opts.get("target_file", "targets"), "target_file")
         target_file = out_dir / target_file_name
         target_file.write_text("\n".join(kira_data["target_integrals"]) + "\n", encoding="utf-8")
         generated_files.append(normalize_posix_path(target_file))
@@ -859,15 +898,15 @@ def generate_stage_scripts(
         fam = _extract_primary_family(spec)
         targets = _extract_target_indices(spec, fam, opts)
         size = len(fam["propagators_wl"])
-        if not size or not targets or any(len(t) != size or any(type(a) is not int for a in t) for t in targets):
-            raise ValueError("Blade needs one integer index per propagator")
+        if not size:
+            raise ValueError("Blade needs at least one propagator")
         top = [int(any(t[i] > 0 for t in targets)) for i in range(size)]
         cuts = fam.get("cut_vector") or [0] * size
         # Blade prescriptions are per-propagator, so AMFlow's per-loop prescriptions cannot be reused directly.
         pres = opts.get("blade_prescriptions")
-        if len(cuts) != size or any(c not in (0, 1) for c in cuts):
+        if len(cuts) != size or any(type(c) is not int or c not in (0, 1) for c in cuts):
             raise ValueError("Invalid Blade cut vector")
-        if pres is not None and (len(pres) != size or any(v not in (-1, 0, 1) for v in pres)):
+        if pres is not None and (len(pres) != size or any(type(v) is not int or v not in (-1, 0, 1) for v in pres)):
             raise ValueError("Invalid Blade propagator prescriptions")
         if pres is None and any(v != 1 for v in (fam.get('feynman_prescriptions') or [])):
             raise ValueError("Specify blade_prescriptions for nonstandard loop prescriptions")
@@ -1064,6 +1103,10 @@ def generate_stage_scripts(
 
         if len(prescriptions) != n_loops or len(cuts) != len(props):
             raise ValueError("AMFlow Prescription/Cut length mismatch")
+        if any(type(x) is not int or x not in (-1, 0, 1) for x in prescriptions):
+            raise ValueError("AMFlow prescriptions must be -1, 0 or 1")
+        if any(type(x) is not int or x not in (0, 1) for x in cuts):
+            raise ValueError("AMFlow cuts must be 0 or 1")
         ctx = {
             "header_comment": header,
             "d0": _dimension_base(opts, spec, fam, ws),
@@ -1102,7 +1145,7 @@ def generate_stage_scripts(
         generated_files.append(normalize_posix_path(entry_script))
 
     elif stage == "assemble":
-        fam_id = opts.get("family_id") or spec.get("family_id", "fam1")
+        fam_id = validate_identifier(opts.get("family_id") or spec.get("family_id", "fam1"), "family_id")
         out_json = opts.get("output_json_path") or (out_dir / "assembled_summary.json")
         stripped_pref = validate_wl_math_expr(
             str(opts.get("stripped_prefactor_wl", spec.get("stripped_prefactor_wl", "1"))),

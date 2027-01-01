@@ -194,7 +194,10 @@ _WL_OBFUSCATION_ESCAPE_RE = re.compile(r"\\(?::|\||\.|\[Raw)")
 
 # Disallowed assignment operators (always rejected).
 _ALWAYS_FORBIDDEN_ASSIGN_RE = re.compile(r":=|\^=|/:")
-# Single `=` (Set) — allowed only when allow_feyncalc=True (e.g. ScalarProduct[p, p] = mb^2).
+# FeynCalc kinematic definitions can assign scalar products, e.g. SP[p, p] = mb^2.
+_FC_PRODUCT_LHS_RE = re.compile(
+    r"(?:FeynCalc`)?(?:ScalarProduct|CartesianScalarProduct|C?SP[DE]?)\s*\[(.+)\]"
+)
 _BARE_SET_RE = re.compile(r"(?<![=!<>:^])=(?!=)")
 # Rule / replacement operators — controlled by allow_rules.
 _RULE_OP_RE = re.compile(r"->|:>|(?<!/)/\.|//\.|\\\[Rule(?:Delayed)?\]")
@@ -319,8 +322,15 @@ def _checked_math(expr: str, field_name: str, allow_feyncalc: bool, allow_rules:
     if _ALWAYS_FORBIDDEN_ASSIGN_RE.search(stripped):
         raise WLSecurityError(f"{field_name} contains disallowed assignment operator")
 
-    if not allow_feyncalc and _BARE_SET_RE.search(stripped):
-        raise WLSecurityError(f"{field_name} contains disallowed Set operator '=' (pass allow_feyncalc=True if intended)")
+    if assignment := _BARE_SET_RE.search(stripped):
+        lhs = stripped[:assignment.start()].strip()
+        rhs = stripped[assignment.end():].strip()
+        product = _FC_PRODUCT_LHS_RE.fullmatch(lhs) if allow_feyncalc else None
+        if not product or not rhs or rhs == "." or _BARE_SET_RE.search(rhs):
+            raise WLSecurityError(f"{field_name} contains disallowed Set operator '='")
+        # A match must span a single product, without a trailing expression.
+        _check_balanced_delimiters(product[1], field_name)
+        _check_balanced_delimiters(rhs, field_name)
 
     if not allow_rules and _RULE_OP_RE.search(stripped):
         raise WLSecurityError(f"{field_name} contains disallowed rule/replacement operator")

@@ -110,7 +110,11 @@ def test_validate_wl_math_expr_flags_allow_rules_and_allow_feyncalc() -> None:
 
     with pytest.raises(WLSecurityError):
         validate_wl_math_expr("ScalarProduct[p, p] = mb^2", allow_feyncalc=False)
-    assert validate_wl_math_expr("ScalarProduct[p, p] = mb^2", allow_feyncalc=True) == "ScalarProduct[p, p] = mb^2"
+    for value in ("ScalarProduct[p, p] = mb^2", "SPD[p, q] = s/2", "SP[p] == 1"):
+        assert validate_wl_math_expr(value, allow_feyncalc=True) == value
+    for invalid in ("x = 1", "x += 1", "SP[p] = x = 1", "SPD[p, q] =.", "SP[p] + f[x] = 1"):
+        with pytest.raises(WLSecurityError):
+            validate_wl_math_expr(invalid, allow_feyncalc=True)
 
     with pytest.raises(WLSecurityError):
         validate_wl_math_expr("expr // DiracSimplify", allow_feyncalc=False)
@@ -269,13 +273,13 @@ def test_local_runner_strict_trusted_paths_env_and_stage_argv(
 EXPECTED_READ_ONLY_TOOLS = {
     "spec_validate",
     "convert_conventions",
-    "job_status",
     "job_logs",
     "pak_canonicalize",
-    "mi_cache_lookup",
 }
 
 EXPECTED_MUTATING_TOOLS = {
+    "job_status",
+    "mi_cache_lookup",
     "env_doctor",
     "profile_manage",
     "project_manage",
@@ -319,7 +323,11 @@ async def test_mcp_list_tools_exposes_tool_annotations(tmp_path: Path) -> None:
             for name, tool in by_name.items():
                 assert tool.annotations is not None, f"Missing ToolAnnotations on {name}"
                 wire = tool.annotations.model_dump(by_alias=True)
-                assert wire["openWorldHint"] is False, f"{name} should have openWorldHint=False"
+                can_go_remote = name in {
+                    "env_doctor", "profile_manage", "wolfram_eval_quick", "accel_profile", "submit_job",
+                    "job_status", "job_logs", "job_fetch_outputs", "job_cancel",
+                }
+                assert wire["openWorldHint"] is can_go_remote, name
 
                 if name in EXPECTED_READ_ONLY_TOOLS:
                     assert wire["readOnlyHint"] is True, f"{name} must have readOnlyHint=True"
@@ -327,10 +335,7 @@ async def test_mcp_list_tools_exposes_tool_annotations(tmp_path: Path) -> None:
                     assert wire["destructiveHint"] is False, f"{name} must have destructiveHint=False"
                 else:
                     assert wire["readOnlyHint"] is False, f"{name} must have readOnlyHint=False"
-                    if name == "job_cancel":
-                        assert wire["destructiveHint"] is True, "job_cancel must have destructiveHint=True"
-                    else:
-                        assert wire["destructiveHint"] is False, f"{name} must have destructiveHint=False"
+                    assert wire["destructiveHint"] is (name in {"job_cancel", "wolfram_eval_quick", "submit_job"}), name
 
 
 # ---------------------------------------------------------------------------
@@ -367,6 +372,9 @@ def test_supervisor_license_retry_recovers_on_third_attempt(tmp_path: Path) -> N
     assert st["exit_code"] == 0
     assert st["failure_reason"] is None
     assert st["resource_usage"]["license_retries_attempted"] == 2
+    second_poll = poll_job_status(workspace_dir=ws, job_id=sub["job_id"])
+    assert second_poll["resource_usage"]["license_retries_attempted"] == 2
+    assert second_poll["exit_code"] == st["exit_code"]
     assert int(counter_file.read_text(encoding="utf-8")) == 3
 
     status_json = json.loads((Path(sub["staged_dir"]) / "status.json").read_text(encoding="utf-8"))
@@ -404,6 +412,9 @@ def test_supervisor_license_retry_exhausted_reports_no_license_seat(tmp_path: Pa
     assert st["exit_code"] == 69
     assert st["failure_reason"] == "no_license_seat"
     assert st["resource_usage"]["license_retries_attempted"] == 2
+    second_poll = poll_job_status(workspace_dir=ws, job_id=sub["job_id"])
+    assert second_poll["resource_usage"]["license_retries_attempted"] == 2
+    assert second_poll["exit_code"] == st["exit_code"]
     assert int(counter_file.read_text(encoding="utf-8")) == 3
 
     status_json = json.loads((Path(sub["staged_dir"]) / "status.json").read_text(encoding="utf-8"))
@@ -438,13 +449,17 @@ def test_supervisor_license_retry_respects_overall_timeout_and_waiting_status(tm
     # Observe WAITING_LICENSE briefly before the overall timeout triggers
     seen_waiting = False
     status_path = Path(sub["staged_dir"]) / "status.json"
-    deadline = time.monotonic() + 0.35
+    # The supervisor starts its 450 ms budget *after* portable interpreter
+    # startup. Include queueing time and stop at the first terminal state.
+    deadline = t0 + 3.0
     while time.monotonic() < deadline:
         if status_path.exists():
             try:
                 cur = json.loads(status_path.read_text(encoding="utf-8"))
             except json.JSONDecodeError:
                 cur = {}
+            if cur.get("state") in ("FAILED", "SUCCEEDED", "CANCELLED"):
+                break
             if cur.get("state") == "WAITING_LICENSE":
                 seen_waiting = True
                 assert cur.get("license_retry_attempt") == 1
@@ -518,3 +533,34 @@ def test_generate_script_rejects_hostile_wl_injection_payloads(tmp_path: Path) -
             options={"stripped_prefactor_wl": '1 + Export["/tmp/x", "y"]'},
         )
 
+
+@pytest.mark.parametrize("stage", ["subtropica", "amflow", "ibp_blade", "ibp_fire"])
+def test_integer_targets_required_in_generated_scripts(tmp_path: Path, stage: str) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    path = tmp_path / "family.json"
+    family = {"family_id": "f", "loops": ["k"], "propagators_wl": ["k^2-1"]}
+    path.write_text(json.dumps(family))
+    for invalid in ([1, 2], [True], [1.5], ["a"]):
+        with pytest.raises(ValueError, match="integer index"):
+            generate_stage_scripts(stage=stage, workspace_dir=tmp_path, spec_path=path, options={"integrals": [invalid]})
+    for invalid_id in ("not a family name", "end\n"):
+        path.write_text(json.dumps({**family, "family_id": invalid_id}))
+        with pytest.raises(ValueError, match="family_id"):
+            generate_stage_scripts(stage=stage, workspace_dir=tmp_path, spec_path=path)
+
+
+def test_feynarts_options_require_structured_values(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    path = tmp_path / "model.json"
+    path.write_text("{}")
+    for opts in ({"selected_indices": [True]}, {"selected_indices": "{1, x}"}, {"exclude_rules_wl": ["q + p"]}):
+        with pytest.raises(ValueError):
+            generate_stage_scripts(stage="feynarts", workspace_dir=tmp_path, spec_path=path, options=opts)
+    allowed = "$ExcludeTopologies[Vertex4] = FreeQ[#, Vertex[4]] &;"
+    generated = generate_stage_scripts(
+        stage="feynarts", workspace_dir=tmp_path, spec_path=path,
+        options={"exclude_rules_wl": allowed, "selected_indices": "{1, 2}"},
+    )
+    assert allowed in Path(generated["entry_script_path"]).read_text()

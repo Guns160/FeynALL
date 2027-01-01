@@ -575,13 +575,7 @@ def _normalize_kinematics(raw: Any, field_name: str) -> list[str]:
         items = raw
     else:
         raise WLValidationError(f"{field_name} must be a rule string or list of rule strings")
-    result = []
-    for item in items:
-        rule = validate_wl_expression(str(item), field_name, allow_rule=True)
-        if rule.count("->") != 1 or not all(side.strip() for side in rule.split("->")):
-            raise WLValidationError(f"{field_name} must contain lhs -> rhs rules")
-        result.append(rule)
-    return result
+    return [validate_wl_expression(item, field_name, allow_rule=True) for item in items]
 
 
 def _resolve_check_source(

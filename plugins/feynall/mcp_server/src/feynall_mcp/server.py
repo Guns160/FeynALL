@@ -93,6 +93,7 @@ def _tool(
     read_only: bool = False,
     destructive: bool = False,
     idempotent: bool = False,
+    open_world: bool = False,
 ) -> Any:
     def register(fn: _Handler) -> _Handler:
         _tools.append(fn)
@@ -100,7 +101,7 @@ def _tool(
             "readOnlyHint": bool(read_only),
             "destructiveHint": bool(destructive),
             "idempotentHint": bool(idempotent),
-            "openWorldHint": False,
+            "openWorldHint": bool(open_world),
         }
         return fn
 
@@ -133,7 +134,7 @@ _STAGE_DIRS = (
 # ---------------------------------------------------------------------------
 
 
-@_tool
+@_tool(open_world=True)
 def env_doctor(
     mode: Literal["quick", "verify"] = "quick",
     profile: str | None = None,
@@ -155,7 +156,7 @@ def env_doctor(
     )
 
 
-@_tool
+@_tool(open_world=True)
 def profile_manage(
     action: Literal["list", "show", "set_routing", "upsert", "test"],
     profile_name: str | None = None,
@@ -442,8 +443,8 @@ def generate_script(
         numeric_point (defaults to the AMFlow file kin_point), epsrel (1e-4), timeout_sec (1800), threads (4),
         contour_deformation ("auto"|bool). Returns applicable=False and writes nothing when no master qualifies.
         Run the script with the pySecDec interpreter (submit_job does this), then call compare_pysecdec_aux.
-      - physics_invariants: gauge_xi (dict: expression_wl|file_path, json_key, symbols, test_points, kinematics_wl) and/or
-        ward (dict: expression_wl|file_path, json_key, momentum, index, momentum_replacements, kinematics_wl, transverse_drops);
+      - physics_invariants: gauge_xi (dict: expression_wl|expression_file, json_key, symbols, test_points, kinematics_wl) and/or
+        ward (dict: expression_wl|expression_file, json_key, momentum, index, momentum_replacements, kinematics_wl, transverse_drops);
         writes 06_report/physics_invariants.json (checked by export_report; failed or stale invariants block PASS).
     """
     from feynall_mcp.templates import generate_stage_scripts
@@ -456,7 +457,7 @@ def generate_script(
     )
 
 
-@_tool
+@_tool(destructive=True, open_world=True)
 def wolfram_eval_quick(
     workspace_dir: str,
     code: str | None = None,
@@ -542,7 +543,7 @@ def export_report(
 # ---------------------------------------------------------------------------
 
 
-@_tool
+@_tool(destructive=True, open_world=True)
 def submit_job(
     workspace_dir: str,
     stage: str,
@@ -562,7 +563,7 @@ def submit_job(
     )
 
 
-@_tool(read_only=True, idempotent=True)
+@_tool(open_world=True)
 def job_status(
     workspace_dir: str,
     job_id: str,
@@ -572,7 +573,7 @@ def job_status(
     return _poll_job_status(workspace_dir=workspace_dir, job_id=job_id, wait_seconds=wait_seconds)
 
 
-@_tool(read_only=True, idempotent=True)
+@_tool(read_only=True, idempotent=True, open_world=True)
 def job_logs(
     workspace_dir: str,
     job_id: str,
@@ -583,7 +584,7 @@ def job_logs(
     return _get_job_logs(workspace_dir=workspace_dir, job_id=job_id, stream=stream, tail_lines=tail_lines)
 
 
-@_tool
+@_tool(open_world=True)
 def job_fetch_outputs(
     workspace_dir: str,
     job_id: str,
@@ -593,7 +594,7 @@ def job_fetch_outputs(
     return _fetch_job_outputs(workspace_dir=workspace_dir, job_id=job_id, include_scratch=include_scratch)
 
 
-@_tool(destructive=True)
+@_tool(destructive=True, open_world=True)
 def job_cancel(
     workspace_dir: str,
     job_id: str,
@@ -660,7 +661,7 @@ def pak_canonicalize(
     }
 
 
-@_tool(read_only=True, idempotent=True)
+@_tool
 def mi_cache_lookup(
     action: Literal["lookup", "store", "stats", "index_library"],
     pak_hashes: list[str] | None = None,
@@ -675,7 +676,7 @@ def mi_cache_lookup(
     library_query: str | None = None,
     subtropica_root: str | None = None,
 ) -> dict[str, Any]:
-    """O(1) master-integral SQLite cache and read-only local SubTropica v1/v2 library index lookup.
+    """Query or update the master-integral SQLite cache and local SubTropica v1/v2 library index.
 
     Supports Pak hashes, direct ``cni`` / ``cni_keys``, zero-kernel graph canonicalization
     (``graph_edges`` + ``graph_nodes`` -> ``CNickelIndex``), and keyword ``library_query``.
@@ -773,7 +774,7 @@ def daemon_manage(
     )
 
 
-@_tool
+@_tool(open_world=True)
 def accel_profile(
     action: Literal["status", "configure", "install_fork", "switch_fork", "telemetry"],
     mode: AccelMode | None = None,
