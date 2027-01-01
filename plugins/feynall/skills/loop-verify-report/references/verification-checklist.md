@@ -11,6 +11,8 @@
 
 ## Verification Tiers & Precision Deepening
 
+After upgrading from 0.7.x, regenerate the comparison with `compare_numeric`. The binding now covers order diagnostics and decisions. Rerun physics checks if their script, project specification or expression inputs change. For `amflow_cpp`, keep the native `eps_absolute_uncertainty` values alongside the coefficients and distinguish the requested precision from the available precision.
+
 `export_report` emits a mutually exclusive `verification_tier` alongside `verification_status`:
 
 - `DUAL_BACKEND_VERIFIED`: `verification_status == "PASS"` — analytic vs numeric passed with fresh provenance, valid assembly (if present), and no failed/stale auxiliary or physics-invariant gates.

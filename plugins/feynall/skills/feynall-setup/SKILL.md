@@ -16,6 +16,11 @@ Use this skill to verify the user's HEP toolchain, configure `~/.feynall/profile
    - Windows 10/11 PowerShell: `.\scripts\setup_deps.ps1 -DryRun` then `.\scripts\setup_deps.ps1 -Profile full -WithWL`
    - Mathematica packages only: `FEYNALL_WL_DRY_RUN=1 wolframscript -file scripts/install_wl_packages.wl dry-run`
 
+### Optional native numerical stage
+
+- For a prepared real, uncut quadratic family, `amflow_cpp` runs the external `amflow_cli` driver. Check `tools.amflow_cli` and the Kira and Fermat executables separately. The `--with-nowolfram` flag on `scripts/setup_deps.sh` builds the C++ driver. Kira 3.1 needs `fer64` even in a FireFly build.
+- `tools.blade_cli` checks a FiniteFlow command in `fflowcli`. This probe and the constant ODE test for `amflow_cli` each cover one tool. Report full reduction success only after a reduction completes.
+
 ### Blade, external checkouts and nested kernels
 
 - Check `tools.blade.path` and `tools.litered.path` in verify mode. For a trusted build, `env_doctor(mode="verify", verify_blade=True)` checks two exact bubble identities and the master integral in a temporary directory. Allow up to 120 seconds. Report a successful reduction only if `tools.blade.functional_probe.verified` is true.

@@ -10,6 +10,7 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
   ```bash
   bash scripts/setup_deps.sh --profile full --dry-run   # preview what is found vs missing
   bash scripts/setup_deps.sh --profile full --with-wl   # install only missing tools (fault-tolerant)
+  bash scripts/setup_deps.sh --profile minimal --with-nowolfram  # optional native amflow_cli
   bash scripts/setup_deps.sh --with-pysecdec            # optional: pySecDec for the AMFlow-only auxiliary check
   bash scripts/setup_deps.sh --profile minimal --with-extras   # optional extras (default ON for --profile full)
   ```
@@ -208,6 +209,10 @@ The doctor also recognizes LiteRed2 entries such as
 `FiniteFlow+LiteRed` adapter also needs LiteIBP and compatible package paths.
 Use Blade directly if Kira is missing Fermat, or set `FERMATPATH` to the full
 path of the `fer64` executable.
+
+### Optional C++ numerical driver
+
+See the [worked example and prerequisites](nowolfram-backend.md) for the opt-in `amflow_cpp` stage. The doctor checks the native ODE solver in `tools.amflow_cli` and a FiniteFlow prime in `tools.blade_cli`. A separate Kira and Fermat installation is required for a full Kira 3.1 reduction. The default Wolfram AMFlow path continues to support the Blade reducer.
 
 ### Upgrading external engines
 

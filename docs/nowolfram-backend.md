@@ -1,103 +1,85 @@
-# Optional Wolfram-Free Stage 4–5 Backend (`amflow-cpp` / Kira / Blade CLI)
+# Optional Wolfram-free numerical calculations
 
-FeynALL's primary symbolic stack (Stages 1–3, SubTropica, and Wolfram AMFlow 2.0) uses Mathematica / Wolfram Engine, while Stages 4–6 also support an **optional, strictly opt-in Wolfram-free workflow** for quadratic multi-loop Feynman integrals with real numerical kinematics.
+Use `generate_script(stage="amflow_cpp")` with a prepared integral family. The generated Python driver calls [AMFlow.cpp](https://github.com/chang18/amflow-cpp) and writes `05_numeric/master_integrals_numeric.json`. It needs Python 3.10 or newer and `mpmath` on the worker. The symbolic FeynRules, FeynArts and FeynCalc stages still require a Wolfram installation.
 
-Zero external C++ source code or binaries are vendored inside `plugins/feynall/`. Every Wolfram-free engine is installed externally on opt-in into `~/.feynall/engines/` (or supplied via environment variables / profile `tools`).
+## Install and verify
 
----
-
-## Workflow Overview (Stages 4–6 Without Mathematica)
-
-| Stage | Wolfram-Free Tooling | Output Artifact |
-|---|---|---|
-| **Stage 4 (IBP Reduction)** | **Kira** (C++ standalone, with Fermat `fer64` or FireFly) or optional no-Wolfram **Blade** (`fflowcli`, external MIT `BootLoops-ai/blade`) | `04_ibp/ibp_reduction.json` |
-| **Stage 5 (High-Precision Numeric Masters)** | **`amflow_cli`** (external MIT `chang18/amflow-cpp` v1.1+, `mode: "solve_integrals"`) via standalone Python driver `amflow_cpp_run.py.j2` | `05_numeric/master_integrals_numeric.json` |
-| **Stage 5-aux (Optional Cross-Check)** | **`pySecDec`** (external GPL-3.0 Python/C++ venv via `--with-pysecdec`) | `05_numeric/pysecdec_aux/master_integrals_pysecdec.json` |
-| **Stage 6 (Verification & Reporting)** | FeynALL built-in arbitrary-precision `mpmath` verifier (`compare_numeric`, `compare_pysecdec_aux`, `export_report`) | `06_report/verification_report.json` |
-
-Because `amflow_cpp_run.py.j2` emits FeynALL's **exact canonical** `05_numeric/master_integrals_numeric.json` schema (`stage: "amflow_numeric"`, `backend: "amflow_cpp"`, `wolfram_free: true`, with arbitrary-precision `mpmath` MS-bar conversion `exp(L * EulerGamma * eps)`), downstream `compare_numeric`, `compare_pysecdec_aux`, and `export_report` work out of the box with zero Mathematica.
-
-The generated Python driver imports only the Python standard library and `mpmath` (no `feynall_mcp` dependency at runtime), so it runs directly on local machines, WSL2, remote Linux SSH hosts, and Slurm HPC clusters.
-
----
-
-## Scope: What Is vs. Is Not Supported
-
-### Supported
-- **Quadratic propagators** (`l^2 - m^2`, `(l - p)^2 - m^2`, `CenterDot[l - p, l - p] - m^2`, etc.).
-- **Multi-loop, multi-scale families** with momentum conservation rules (`conservation`) and scalar-product replacements (`kinematics_wl`).
-- **Real rational or decimal numeric kinematics** (Euclidean and physical/timelike real phase-space points, e.g. `"5"`, `"-1"`, `"1/3"`, `"0.25"`).
-- **Arbitrary-precision Laurent series in `eps`** (`d = d0 - 2*eps`), enforcing `eps_order = target_max_eps_order + 2 * L` and applying `exp(L * EulerGamma * eps)` in `mpmath` before truncating to `target_max_eps_order`.
-- **Preflight check mode**: `python3 <driver>.py --check` validates the generated `request.json` contract and checks `amflow_cli` availability without launching a solve.
-
-### Explicitly Not Supported (Rejected Up Front)
-- **Stages 1–3 symbolic amplitude generation**: `FeynRules`, `FeynArts`, and `FeynCalc` still require Mathematica / Wolfram Engine (unless an external `amplitude_family.json` or `ibp_reduction.json` is supplied directly).
-- **Linear / eikonal / HQET propagators**: detected via `detect_linear_propagators` (and `propagator_types`) and rejected with `NoWolframUnsupportedError` (`amflow-cpp` targets quadratic propagators only; use Wolfram AMFlow or SubTropica for linear/HQET integrals).
-- **Cut / phase-space propagators**: any non-zero entry in `cut_vector` is rejected up front.
-- **Non-`+1` Feynman prescriptions**: any `feynman_prescriptions` entry other than `+1` is rejected. Standard per-loop `[1, ..., 1]` prescriptions (length `L` in FeynALL) are expanded to per-propagator `[1, ..., 1]` (length `len(propagators)`) as required by `amflow_cli`.
-- **Complex numeric kinematics**: complex numbers (`1+2j`, `{"re": ..., "im": ...}`, `"5 + I"`) or expressions containing the imaginary unit `I` are rejected up front (`amflow-cpp` requires real numeric parameters; use Wolfram AMFlow for complex kinematics).
-
----
-
-## Opt-In Installation
-
-`--with-nowolfram` is **strictly opt-in** and is **not** included in `--profile minimal`, `analytic`, or `full`.
+From the repository root, preview the changes and then install the optional C++ driver.
 
 ```bash
-# Preview what is installed vs missing (makes no changes)
 bash scripts/setup_deps.sh --profile minimal --with-nowolfram --dry-run
-
-# Clone and build MIT chang18/amflow-cpp (-DAMFLOW_BUILD_DRIVER=ON) into ~/.feynall/engines/amflow-cpp
 bash scripts/setup_deps.sh --profile minimal --with-nowolfram
 ```
 
-### Runtime Prerequisites
-`amflow_cli` invokes **Kira** (and recommends **Fermat** `fer64`) as its internal IBP blackbox during differential-equation construction:
-- Install Kira 2.x/3.x on `PATH`, or configure `FEYNALL_KIRA_EXECUTABLE` / profile `tools.kira`.
-- Install Fermat `fer64` via `bash scripts/setup_deps.sh --profile minimal --with-extras`, or set `FERMATPATH` / profile `tools.fermat`.
-- Override the git repository URL for `amflow-cpp` with `FEYNALL_AMFLOW_CPP_REPO` if using an internal mirror or fork (e.g. `BootLoops-ai/amflow-cpp`).
+The flag is opt-in, including for `--profile full`. The build uses Git, CMake, a C++17 compiler, pkg-config, FLINT 3 or newer, GMP, MPFR and nlohmann-json. Check `pkg-config --modversion flint` if CMake finds an old system FLINT. Set `FEYNALL_AMFLOW_CPP_REPO` to use an internal mirror. Source checkouts and compiled dependencies stay outside the plugin.
 
----
+The `solve_integrals` driver uses Kira for IBP. Install Kira on the worker. Kira 3.1 requires Fermat during initialization, including in the FireFly build. Use an existing Fermat installation in accordance with its license or consult `scripts/setup_deps.sh --profile minimal --with-extras --dry-run`. Configure binaries through the worker environment or profile.
 
-## Binary Discovery & Environment Variables
+| Executable | Profile key | Environment variable |
+|---|---|---|
+| `amflow_cli` | `tools.amflow_cli` | `FEYNALL_AMFLOW_CLI` |
+| `kira` | `tools.kira` | `FEYNALL_KIRA_EXECUTABLE` |
+| `fer64` | `tools.fermat` | `FERMATPATH` |
+| Optional `fflowcli` | `tools.blade_cli` | `FEYNALL_BLADE_CLI` |
 
-### `amflow_cli` (`resolve_amflow_cpp_cli`)
-1. Profile `tools.amflow_cli`
-2. Environment variable `FEYNALL_AMFLOW_CLI`
-3. `~/.feynall/engines/amflow-cpp/bin/amflow_cli` (honors `FEYNALL_ENGINES_DIR` / `FEYNALL_DATA_DIR`)
-4. `~/.feynall/bin/amflow_cli`
-5. `~/.local/bin/amflow_cli`
-6. `amflow_cli` on `PATH`
+Use full executable paths. `amflow_cli` normally lives at `~/.feynall/engines/amflow-cpp/bin/amflow_cli`. The doctor checks the configured engine root, the plugin data directory, the standard home directory and the executable search path. It also looks for `fflowcli` in the platform-specific Blade installation, including `~/.feynall/engines/blade/apple-silicon/blade/bin`.
 
-### Optional Blade CLI `fflowcli` (`resolve_blade_cli`)
-1. Profile `tools.blade_cli` or `tools.fflowcli`
-2. Environment variable `FEYNALL_BLADE_CLI`
-3. `~/.feynall/engines/blade-cli/bin/fflowcli` (honors `FEYNALL_ENGINES_DIR` / `FEYNALL_DATA_DIR`)
-4. `~/.feynall/bin/fflowcli`
-5. `~/.local/bin/fflowcli`
-6. `fflowcli` on `PATH`
+`env_doctor(mode="quick")` inspects paths and permissions. `env_doctor(mode="verify")` asks `amflow_cli` to solve a constant differential equation and `fflowcli` to read the first FiniteFlow prime. Each result describes just that executable. The `amflow_cpp` driver uses Kira independently of the optional FiniteFlow command-line tools. To check a Wolfram Blade installation, use `env_doctor(mode="verify", verify_blade=True)` on a trusted build.
 
-### Remote SSH / Slurm / WSL2 Dispatch
-For `stage == "amflow_cpp"` with a `.py` driver script, the SSH, Slurm, and WSL2 runners invoke `python3 <script>` (or `profile.tools.python` if configured) and forward `FEYNALL_AMFLOW_CLI`, `FEYNALL_KIRA_EXECUTABLE`, and `FERMATPATH` when declared in `profile.tools`.
+## One-loop example
 
----
+Save this family to `03_amplitude/bubble.json` inside the calculation workspace.
 
-## `amflow_cli` JSON Contract Summary
+```json
+{
+  "family_id": "bubble",
+  "loops": ["l"],
+  "external_momenta": ["p"],
+  "kinematics_wl": ["CenterDot[p,p] -> s"],
+  "mass_dimensions": {"s": 2},
+  "propagators_wl": ["l^2", "(l - p)^2"],
+  "feynman_prescriptions": [1],
+  "cut_vector": [0, 0]
+}
+```
 
-FeynALL's `build_amflow_cpp_request` emits the `chang18/amflow-cpp` v1.1+ `solve_integrals` schema:
-- `family.conservation`: JSON object mapping dependent momentum to linear combination (`{"p4": "-p1 - p2 - p3"}`).
-- `family.replacement`: JSON object mapping kinematic invariants (`{"p1^2": "0", "(p1 + p2)^2": "s"}`).
-- `family.cut`: all-zero list of length `len(propagators)`.
-- `family.prescription`: all-`+1` list of length `len(propagators)` (expanded from FeynALL's per-loop `feynman_prescriptions`).
-- `eps_order`: `target_max_eps_order + 2 * L` (matching the deepest `L`-loop pole `eps^(-2*L)` through `eps^(target_max_eps_order)`).
-- `amf_options.blackbox`: `numeric_values` (real scalar strings), `n_thread`, and optional `kira_executable` / `fermat_executable`.
+Call the `generate_script` tool with the following arguments, adjusting the workspace path.
 
-`convert_amflow_cpp_output` validates `mode == "solve_integrals"`, family/index identity, and epsilon-order coverage, multiplies the bare Laurent series by `exp(L * EulerGamma * eps)` in arbitrary-precision `mpmath` when `apply_msbar_factor=True`, and writes `05_numeric/master_integrals_numeric.json`.
+```json
+{
+  "stage": "amflow_cpp",
+  "workspace_dir": "/path/to/workspace",
+  "spec_path": "03_amplitude/bubble.json",
+  "options": {
+    "numeric_point": {"s": "-1"},
+    "integrals": [{"id": "M1", "indices": [1, 1]}],
+    "precision_digits": 25,
+    "target_max_eps_order": 2,
+    "threads": 1
+  }
+}
+```
 
----
+For `submit_job`, use the stage `amflow_cpp` and pass the returned `entry_script_path` as `entry_script_or_config`. You can also run the driver manually on the configured worker.
 
-## Attribution & License Isolation
+```bash
+python3 05_numeric/run_amflow_cpp_bubble.py --check
+python3 05_numeric/run_amflow_cpp_bubble.py
+```
 
-- **`chang18/amflow-cpp`** (MIT License) — external C++ implementation of the AMFlow auxiliary mass flow algorithm (`amflow_cli`), installed only via `--with-nowolfram` and never vendored in FeynALL.
-- **`BootLoops-ai/amflow-cpp`** and **`BootLoops-ai/blade`** (MIT License) — optional external C++/CLI engines, never vendored in FeynALL.
-- **Original AMFlow method**: X. Liu and Y.-Q. Ma, *AMFlow: A Mathematica package for Feynman integrals computation via auxiliary mass flow*, Comput. Phys. Commun. **283** (2023) 108565, [arXiv:2201.11669](https://arxiv.org/abs/2201.11669).
+The first invocation validates the request and locates the executable. The second performs the reduction and numerical solve. For this example with the default measure, the coefficients of `eps^-1` and `eps^0` should be 1 and 2. Check the process exit status before using any results from a previous run. On remote profiles, set `target_workspace_root` to the worker's workspace if using absolute output paths.
+
+## Conventions and limits
+
+- Supply one uncut, quadratic family per request, with standard positive Feynman prescriptions. Use Wolfram AMFlow or SubTropica for supported linear, eikonal or HQET cases. Complex kinematics, cuts and mixed prescriptions are rejected here.
+- Provide all real kinematic parameters. Prefer strings such as `"1/3"` or `"0.125"`. Decimals are converted to exact rational strings before reduction.
+- `family.cut` has one entry per propagator. `family.prescription` has one entry per loop, as enforced by `FamilyConfig::build` in AMFlow.cpp [006a275](https://github.com/chang18/amflow-cpp/commit/006a27557d52d21afdca753b24b696a625f9bf0f).
+- For loop order `L`, the native `eps_order` is `target_max_eps_order + 2*L`. FeynALL validates the family, index vectors and contiguous Laurent coefficients, then applies `exp(L * EulerGamma * eps)` before truncation. Set `apply_msbar_factor=false` to keep the bare measure.
+- The tested native JSON driver prints up to 30 significant digits for Arb components. FeynALL propagates reported radii to `eps_absolute_uncertainty` and accounts for them in `compare_numeric`. Requested precision is a goal. Check the returned `precision_digits` and compare against independent analytic coefficients before relying on additional digits.
+- `compare_pysecdec_aux` provides an optional independent numerical check. Only a matching analytic and numeric comparison with current evidence can receive `DUAL_BACKEND_VERIFIED`.
+
+## Reproducing the adapter test
+
+Set `FEYNALL_TEST_AMFLOW_CLI` to the absolute path of the CLI and run `pytest tests/test_nowolfram_backend.py -k live_amflow_cpp` in the MCP development environment. The test supplies analytic one-loop IBP identities in place of the external reducer. It exercises the real C++ differential equation and Laurent fit, the generated standalone driver and the comparison through `eps^2`. Run the example above with Kira and Fermat to exercise the separate reducer installation.
+
+See [third-party notices](../THIRD_PARTY_NOTICES.md) for external engine licenses and [Liu and Ma, Comput. Phys. Commun. 283 (2023) 108565](https://arxiv.org/abs/2201.11669) for AMFlow.

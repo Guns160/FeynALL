@@ -6,24 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
-- **Stage 1–3 Physical Invariant Checks & Blind `.fr` Reverse-Lagrangian Audit (`physics_checks.py`, `templates/physics_invariants.wl.j2`)**:
-  - Added `generate_script(stage="physics_invariants")` generating standalone Wolfram scripts that run symbolic and two-point rational $R_\xi$ `GaugeXi` cancellation checks and Ward longitudinal contraction checks (supporting both FeynCalc tensors and pure algebraic expressions, loading `FeynCalc` only when needed), count 4D `DiracGamma[5|6|7]` traces, validate input expressions under `HoldComplete`, and emit SHA-256-bound `06_report/physics_invariants.json`.
-  - Added `sanitize_fr_for_blind_audit()` to strip nested `(* ... *)` comments and identifying `M$ModelName`/`M$Information`/`M$Description` metadata from FeynRules `.fr` files while preserving all physics definitions for clean-room blind reverse-Lagrangian auditing.
-- **Explicit Verification Tiers & Two-Precision Deepening Check (`verifier.py`)**:
-  - `export_report` now classifies every calculation into an explicit mutually exclusive `verification_tier` (`DUAL_BACKEND_VERIFIED`, `BLOCKED_DISAGREEMENT`, `STALE_OR_INCOMPLETE`, `AMFLOW_AUX_CONSISTENT`, `SINGLE_BACKEND_UNVERIFIED`) in JSON, Markdown, and LaTeX outputs, and integrates `06_report/physics_invariants.json` provenance validation (failed or stale invariant reports block `PASS`).
-  - Added `check_precision_deepening()` / `check_candidate_precision_deepening()` using `mpmath` to verify that analytic/PSLQ candidates gain digits between lower- and higher-precision numerical points instead of stalling.
-- **Optional Wolfram-Free Stage 5 Backend (`nowolfram.py`, `templates/amflow_cpp_run.py.j2`, `docs/nowolfram-backend.md`)**:
-  - Added opt-in `generate_script(stage="amflow_cpp")` targeting external MIT `amflow-cpp` (`amflow_cli`, `chang18/amflow-cpp`) for quadratic, uncut, `+i0` families at real rational/decimal kinematics, with arbitrary-precision `mpmath` `exp(L*EulerGamma*eps)` $\overline{\text{MS}}$ conversion into canonical `05_numeric/master_integrals_numeric.json`, local/WSL2/SSH/Slurm execution support, optional `env_doctor` `tools.amflow_cli` and `tools.blade_cli` probes, and opt-in `scripts/setup_deps.sh --with-nowolfram`.
-- `env_doctor(mode="verify", verify_blade=True)` runs a trusted Blade build on two exact one-loop bubble identities and checks its master integral. This calculation is opt-in.
+## [0.8.0] - 2027-01-01
 
-### Security
-- **Wolfram Language Input Guard, Trusted Executable Checks & MCP Tool Annotations (`wl_guard.py`, `templates.py`, `server.py`, `runners/local.py`)**:
-  - Added `validate_wl_math_expr()` and `sanitize_header_comment()` wired into `templates.py` to block WL execution/IO/system heads, statement separators, stream operators, unbalanced delimiters, and `(*`/`*)` comment breakouts across generated scripts.
-  - Wired MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) across all 19 MCP tools (keeping tool count at 19).
-  - Added `validate_trusted_executable_path()` (opt-in enforcement via `FEYNALL_STRICT_TRUSTED_PATHS=1`) and optional bounded `no_license_seat` backoff retries (`license_retry_max` / `FEYNALL_LICENSE_RETRY_MAX`, default `0`) in `runners/local.py`.
+This release combines [#23](https://github.com/Guns160/FeynALL/pull/23) and [#24](https://github.com/Guns160/FeynALL/pull/24).
+
+### Added
+
+- `generate_script(stage="physics_invariants")` checks Ward contractions and gauge-parameter cancellation symbolically and at two rational gauge values. The report includes a four-dimensional gamma-five trace count. The `sanitize_fr_for_blind_audit` helper removes comments and identifying metadata from a copy of a FeynRules model.
+- `export_report` distinguishes verified agreement, disagreement, stale or incomplete evidence, auxiliary consistency, and single-backend results. `check_precision_deepening` and `check_candidate_precision_deepening` compare coefficients at two working precisions.
+- [Optional native AMFlow.cpp support](docs/nowolfram-backend.md) for quadratic, uncut integrals with real parameters. Install the driver with `--with-nowolfram`. The generated standalone Python script parses Arb intervals, propagates their uncertainties through the measure conversion, and writes the canonical numeric file.
+- `env_doctor(mode="verify", verify_blade=True)` runs a trusted Blade build on two exact one-loop bubble identities and checks the master basis. Verify mode also checks detected `amflow_cli` and `fflowcli` binaries. Quick mode checks paths and permissions without launching them.
+- Local jobs can wait for an available Wolfram license seat. Set `license_retry_max` or `FEYNALL_LICENSE_RETRY_MAX` from 0 to 10. Retries default to zero and share the original job timeout.
+
+### Changed
+
+- Verification now binds the comparison outcome and order diagnostics to the workspace inputs. Run `compare_numeric` again for reports created with earlier versions. Changes to the invariant script, its specification or its source expressions also invalidate stale evidence.
+- All 19 MCP tools declare their side effects and ability to communicate with remote systems. Script generation validates mathematical input, integral vectors, diagram selections and comments. `FEYNALL_STRICT_TRUSTED_PATHS=1` adds checks for local and native driver executables in workspace and temporary folders.
 
 ### Fixed
+
 - [#22](https://github.com/Guns160/FeynALL/issues/22) — The doctor and generated jobs share the Apple Silicon and Linux Blade search paths. Verify mode recognizes year-stamped LiteRed2 sources and identifies Blade's private FiniteFlow files. When Kira lacks Fermat, the report explains how to set `FERMATPATH` or select Blade.
 - Bundled AMFlow 2.0 (`feynall-v2.0-r3`) and its IBP adapters launch nested Wolfram workers with `-noinit`. Failed workers expose their stderr tail and log path. The doctor flags older external workers that still load user initialization code.
 - `accel_profile(action="status")` and the doctor agree on external installations even when plugin data lives outside `~/.feynall`. Verify mode checks the active SubTropica checkout's HyperFLINT library version. The installer refreshes stale CMake version stamps and supports `--rebuild-hyperflint` for a clean LibraryLink rebuild.
@@ -213,7 +214,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
 - Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
 
-[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Guns160/FeynALL/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Guns160/FeynALL/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Guns160/FeynALL/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Guns160/FeynALL/compare/v0.4.0...v0.5.0
