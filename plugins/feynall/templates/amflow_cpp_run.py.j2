@@ -1,0 +1,469 @@
+#!/usr/bin/env python3
+# ============================================================================
+#  FeynALL Stage 5b (Wolfram-free): amflow-cpp (amflow_cli) Numerical Driver
+#  {{ header_comment }}
+#  External MIT Engine: chang18/amflow-cpp (v1.1+, JSON mode="solve_integrals")
+#  Original Method: Liu & Ma, AMFlow (CPC 283 (2023) 108565, arXiv:2201.11669)
+#
+#  Standalone driver: requires only Python stdlib + mpmath + amflow_cli binary
+#  (zero Mathematica, zero feynall_mcp runtime import; safe on SSH/Slurm/WSL2).
+#
+#  Conventions:
+#    - propagators q^2 - m^2 + i0 (quadratic only, uncut, prescription=[1,...,1])
+#    - bare amflow_cli measure: prod_l d^d k_l / (i pi^(d/2))
+#    - MS-bar conversion: multiplies bare Laurent series by exp(L*EulerGamma*eps)
+#      in arbitrary-precision mpmath BEFORE truncating to target_max_eps_order
+#      whenever SPEC["msbar_factor_applied"] is True.
+#
+#  Usage:
+#    python3 <this_script>           # write request.json, run amflow_cli, write output JSON
+#    python3 <this_script> --check   # validate request JSON & amflow_cli binary without solving
+# ============================================================================
+import argparse
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+SPEC = json.loads({{ spec_json_literal }})
+OUTPUT_JSON = {{ output_json_literal }}
+REQUEST_JSON = {{ request_json_literal }}
+CONFIGURED_AMFLOW_CLI = {{ amflow_cli_literal }}
+CONFIGURED_KIRA_EXECUTABLE = {{ kira_executable_literal }}
+CONFIGURED_FERMAT_EXECUTABLE = {{ fermat_executable_literal }}
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def log(msg):
+    print(f"[FeynALL][amflow-cpp] {msg}", flush=True)
+
+
+def fail(msg):
+    print(f"[FeynALL][ERROR] {msg}", file=sys.stderr, flush=True)
+    sys.exit(1)
+
+
+def import_mpmath():
+    try:
+        import mpmath
+    except ImportError as exc:
+        fail(
+            f"mpmath is not importable from {sys.executable} ({exc}). "
+            "Install mpmath (e.g. 'pip install mpmath' or run with the feynall-mcp Python environment)."
+        )
+    return mpmath
+
+
+def is_executable_file(path):
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def resolve_amflow_cli(cli_override=None):
+    """Resolve amflow_cli executable in deterministic priority order."""
+    data_dir = (
+        os.environ.get("FEYNALL_DATA_DIR", "").strip()
+        or os.environ.get("PLUGIN_DATA", "").strip()
+        or os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
+        or os.path.join(os.path.expanduser("~"), ".feynall")
+    )
+    engines_dir = os.environ.get("FEYNALL_ENGINES_DIR", "").strip() or os.path.join(data_dir, "engines")
+
+    explicit_candidates = [
+        ("CLI --amflow-cli", cli_override),
+        ("FEYNALL_AMFLOW_CLI", os.environ.get("FEYNALL_AMFLOW_CLI", "").strip()),
+        ("configured amflow_cli", CONFIGURED_AMFLOW_CLI),
+    ]
+    for source, raw in explicit_candidates:
+        if not raw:
+            continue
+        expanded = os.path.expanduser(raw)
+        if is_executable_file(expanded):
+            return expanded
+        found_on_path = shutil.which(expanded)
+        if found_on_path and is_executable_file(found_on_path):
+            return found_on_path
+        fail(f"{source} points to a missing or non-executable amflow_cli binary: {raw!r}")
+
+    search_candidates = [
+        os.path.join(engines_dir, "amflow-cpp", "bin", "amflow_cli"),
+        os.path.join(os.path.expanduser("~"), ".feynall", "engines", "amflow-cpp", "bin", "amflow_cli"),
+        os.path.join(data_dir, "bin", "amflow_cli"),
+        os.path.join(os.path.expanduser("~"), ".local", "bin", "amflow_cli"),
+        shutil.which("amflow_cli") or "",
+    ]
+    seen = set()
+    for cand in search_candidates:
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        if is_executable_file(cand):
+            return cand
+
+    fail(
+        "amflow_cli executable not found. Install the optional MIT amflow-cpp backend with "
+        "'bash scripts/setup_deps.sh --profile minimal --with-nowolfram', or set FEYNALL_AMFLOW_CLI."
+    )
+
+
+def resolve_optional_executable(env_var, configured_val, binary_name, extra_paths=()):
+    for raw in (os.environ.get(env_var, "").strip(), configured_val):
+        if raw:
+            expanded = os.path.expanduser(raw)
+            if is_executable_file(expanded):
+                return expanded
+            found = shutil.which(expanded)
+            if found and is_executable_file(found):
+                return found
+    for path in extra_paths:
+        expanded = os.path.expanduser(path)
+        if is_executable_file(expanded):
+            return expanded
+    found = shutil.which(binary_name)
+    return found if found and is_executable_file(found) else None
+
+
+def resolve_path(path_value, base_dir):
+    expanded = os.path.expanduser(path_value)
+    if os.path.isabs(expanded):
+        return expanded
+    return os.path.normpath(os.path.join(base_dir, expanded))
+
+
+def validate_request_payload(req):
+    """Sanity-check the amflow_cli request JSON before writing or executing."""
+    if not isinstance(req, dict):
+        fail("SPEC['request'] must be a JSON object")
+    if req.get("mode") != "solve_integrals":
+        fail(f"Unsupported amflow_cli mode: {req.get('mode')!r} (expected 'solve_integrals')")
+    fam = req.get("family")
+    if not isinstance(fam, dict):
+        fail("Request is missing 'family' object")
+    loops = fam.get("loops") or []
+    props = fam.get("propagators") or []
+    cuts = fam.get("cut") or []
+    presc = fam.get("prescription") or []
+    if not loops or not props:
+        fail("Request family must define non-empty 'loops' and 'propagators'")
+    if len(cuts) != len(props) or any(int(c) != 0 for c in cuts):
+        fail(f"amflow_cli request must have all-zero 'cut' of length {len(props)}, got {cuts!r}")
+    if len(presc) != len(props) or any(int(p) != 1 for p in presc):
+        fail(f"amflow_cli request must have all-+1 'prescription' of length {len(props)}, got {presc!r}")
+    integrals = req.get("integrals") or []
+    if not integrals:
+        fail("Request must specify at least one target integral")
+    for idx, item in enumerate(integrals):
+        inds = item.get("indices") if isinstance(item, dict) else None
+        if not isinstance(inds, list) or len(inds) != len(props):
+            fail(f"Target integral #{idx + 1} indices length must equal {len(props)}, got {inds!r}")
+    target_ord = int(SPEC["target_max_eps_order"])
+    min_eps_order = target_ord + 2 * len(loops)
+    if int(req.get("eps_order", -1)) < min_eps_order:
+        fail(f"Request eps_order ({req.get('eps_order')}) < target_max_eps_order + 2*L ({min_eps_order})")
+
+
+def parse_amflow_cli_json(stdout_text):
+    """Parse amflow_cli JSON response from stdout (tolerating leading diagnostic lines if present)."""
+    stripped = stdout_text.strip()
+    if not stripped:
+        fail("amflow_cli produced empty stdout (expected JSON response)")
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict) and parsed.get("mode") == "solve_integrals":
+            return parsed
+    except json.JSONDecodeError:
+        pass
+
+    decoder = json.JSONDecoder()
+    candidates = []
+    pos = 0
+    while True:
+        brace = stripped.find("{", pos)
+        if brace == -1:
+            break
+        try:
+            obj, end_idx = decoder.raw_decode(stripped, brace)
+            if isinstance(obj, dict) and obj.get("mode") == "solve_integrals" and "result" in obj:
+                candidates.append(obj)
+            pos = end_idx
+        except json.JSONDecodeError:
+            pos = brace + 1
+    if candidates:
+        return candidates[-1]
+    fail("Could not parse valid amflow_cli solve_integrals JSON from stdout:\n" + stripped[-2000:])
+
+
+def apply_msbar_factor_series(mpmath, raw_series, loop_order, max_order, dps):
+    """Multiply bare Laurent series {k: (re, im)} by exp(L * EulerGamma * eps) up to max_order."""
+    min_k = min(raw_series)
+    max_avail = max(raw_series)
+    if max_order > max_avail:
+        fail(f"Insufficient amflow_cli eps coverage: got up to eps^{max_avail}, need eps^{max_order}")
+
+    work_dps = dps + 20
+    with mpmath.workdps(work_dps):
+        span = max_order - min_k
+        if loop_order == 0:
+            exp_terms = [mpmath.mpf(1)] + [mpmath.mpf(0)] * span
+        else:
+            c = mpmath.mpf(loop_order) * mpmath.euler
+            exp_terms = []
+            term = mpmath.mpf(1)
+            for n in range(span + 1):
+                if n > 0:
+                    term = term * c / n
+                exp_terms.append(term)
+
+        out = {}
+        for k in range(min_k, max_order + 1):
+            acc_re = mpmath.mpf(0)
+            acc_im = mpmath.mpf(0)
+            for n in range(0, k - min_k + 1):
+                src = raw_series.get(k - n)
+                if src is not None:
+                    en = exp_terms[n]
+                    acc_re += src[0] * en
+                    acc_im += src[1] * en
+            with mpmath.workdps(dps):
+                out[k] = (+acc_re, +acc_im)
+        return out
+
+
+def format_mpf(mpmath, val, sig_digits):
+    if not mpmath.isfinite(val):
+        fail(f"Non-finite numerical coefficient from amflow_cli: {val!r}")
+    if val == 0:
+        return "0"
+    return mpmath.nstr(val, sig_digits)
+
+
+def convert_raw_output(mpmath, raw_output, timing_sec):
+    """Convert amflow_cli JSON output to FeynALL canonical master_integrals_numeric.json schema."""
+    if not isinstance(raw_output, dict) or raw_output.get("mode") != "solve_integrals":
+        fail(f"Invalid amflow_cli output mode: {raw_output.get('mode') if isinstance(raw_output, dict) else type(raw_output).__name__}")
+    raw_results = raw_output.get("result")
+    if not isinstance(raw_results, list) or not raw_results:
+        fail("amflow_cli output contains no results")
+
+    family_id = str(SPEC["family_id"])
+    loop_order = int(SPEC["loop_order"])
+    d0 = int(SPEC.get("d0", 4))
+    goal_digits = int(SPEC.get("goal_digits", 30))
+    target_max_ord = int(SPEC["target_max_eps_order"])
+    eps_order_used = int(SPEC.get("eps_order", target_max_ord + 2 * loop_order))
+    apply_msbar = bool(SPEC.get("msbar_factor_applied", True))
+    kin_point = {str(k): str(v) for k, v in (SPEC.get("kin_point") or {}).items()}
+    integral_ids = list(SPEC.get("integral_ids") or [f"M{i}" for i in range(1, len(raw_results) + 1)])
+    expected_targets = [list(item["indices"]) for item in SPEC["request"]["integrals"]]
+
+    if len(raw_results) != len(integral_ids) or len(raw_results) != len(expected_targets):
+        fail(
+            f"amflow_cli returned {len(raw_results)} integral(s), expected {len(expected_targets)}"
+        )
+
+    work_dps = max(goal_digits + 25, 60)
+    out_sig_digits = max(goal_digits + 5, 35)
+    measure_str = f"exp({loop_order}*EulerGamma*eps)" if apply_msbar else "1"
+
+    integrals_out = []
+    for idx, (iid, exp_inds, entry) in enumerate(zip(integral_ids, expected_targets, raw_results)):
+        if not isinstance(entry, dict) or not isinstance(entry.get("integral"), dict):
+            fail(f"Malformed amflow_cli result entry #{idx + 1}")
+        integ_meta = entry["integral"]
+        out_fam = integ_meta.get("family")
+        if out_fam and str(out_fam) != family_id:
+            fail(f"Family mismatch for {iid}: expected {family_id!r}, got {out_fam!r}")
+        out_inds = integ_meta.get("indices")
+        if out_inds != exp_inds:
+            fail(f"Indices mismatch for {iid}: expected {exp_inds}, got {out_inds}")
+
+        raw_coeffs_list = entry.get("coefficients")
+        if not isinstance(raw_coeffs_list, list) or not raw_coeffs_list:
+            fail(f"Missing coefficients for {iid}")
+
+        raw_series = {}
+        with mpmath.workdps(work_dps):
+            for c_obj in raw_coeffs_list:
+                order_val = c_obj.get("order")
+                if not isinstance(order_val, int) or isinstance(order_val, bool):
+                    fail(f"Non-integer eps order in {iid}: {order_val!r}")
+                if order_val in raw_series:
+                    fail(f"Duplicate eps order {order_val} in {iid}")
+                val_obj = c_obj.get("value")
+                if not isinstance(val_obj, dict) or "re" not in val_obj:
+                    fail(f"Malformed complex value at eps^{order_val} in {iid}")
+                re_v = mpmath.mpf(str(val_obj["re"]))
+                im_v = mpmath.mpf(str(val_obj.get("im", "0")))
+                if not (mpmath.isfinite(re_v) and mpmath.isfinite(im_v)):
+                    fail(f"Non-finite coefficient at eps^{order_val} in {iid}")
+                raw_series[order_val] = (re_v, im_v)
+
+        max_avail = max(raw_series)
+        if max_avail < target_max_ord:
+            fail(f"Insufficient eps coverage for {iid}: got <= eps^{max_avail}, required eps^{target_max_ord}")
+        min_avail = min(raw_series)
+        raw_lo = entry.get("leading_order")
+        min_order = min(min_avail, int(raw_lo)) if isinstance(raw_lo, int) and not isinstance(raw_lo, bool) else min_avail
+        if min_order > target_max_ord:
+            fail(f"Leading order {min_order} exceeds target_max_eps_order {target_max_ord} for {iid}")
+
+        with mpmath.workdps(work_dps):
+            contiguous_raw = {
+                k: raw_series.get(k, (mpmath.mpf(0), mpmath.mpf(0))) for k in range(min_order, max_avail + 1)
+            }
+
+        if apply_msbar:
+            final_series = apply_msbar_factor_series(mpmath, contiguous_raw, loop_order, target_max_ord, work_dps)
+        else:
+            final_series = {k: contiguous_raw[k] for k in range(min_order, target_max_ord + 1)}
+
+        with mpmath.workdps(work_dps):
+            eps_map = {
+                str(k): {
+                    "re": format_mpf(mpmath, final_series[k][0], out_sig_digits),
+                    "im": format_mpf(mpmath, final_series[k][1], out_sig_digits),
+                }
+                for k in range(min_order, target_max_ord + 1)
+            }
+
+        integrals_out.append(
+            {
+                "id": iid,
+                "family_id": family_id,
+                "indices": list(out_inds),
+                "kin_point": kin_point,
+                "precision_digits": goal_digits,
+                "leading_order": min_order,
+                "max_eps_order": target_max_ord,
+                "requested_max_eps_order": target_max_ord,
+                "amflow_epsorder_used": eps_order_used,
+                "msbar_factor_applied": apply_msbar,
+                "measure_conversion_applied": measure_str,
+                "eps_coefficients": eps_map,
+            }
+        )
+
+    return {
+        "schema_version": "1.0",
+        "stage": "amflow_numeric",
+        "backend": "amflow_cpp",
+        "tool": "amflow-cpp",
+        "wolfram_free": True,
+        "family_id": family_id,
+        "loop_order": loop_order,
+        "D0": d0,
+        "precision_digits": goal_digits,
+        "target_max_eps_order": target_max_ord,
+        "amflow_epsorder_used": eps_order_used,
+        "msbar_factor_applied": apply_msbar,
+        "kin_point": kin_point,
+        "conventions": {
+            "dimension": f"{d0} - 2*eps",
+            "eps_symbol": "eps",
+            "propagator_sign": "q^2 - m^2 + I*0",
+            "loop_measure_target": "exp(L*EulerGamma*eps)/(I*Pi^(d/2))^L"
+            if apply_msbar
+            else "1/(I*Pi^(d/2))^L",
+        },
+        "integrals": integrals_out,
+        "timing_sec": round(float(timing_sec), 3),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="FeynALL Wolfram-free amflow-cpp Stage 5 runner")
+    parser.add_argument("--check", action="store_true", help="Validate request JSON and amflow_cli binary without solving")
+    parser.add_argument("--amflow-cli", dest="amflow_cli", default=None, help="Explicit path to amflow_cli executable")
+    parser.add_argument("--request-out", dest="request_out", default=None, help="Override path for generated request JSON")
+    parser.add_argument("--output", dest="output_json", default=None, help="Override path for canonical numeric output JSON")
+    args = parser.parse_args()
+
+    t_start = time.time()
+    mpmath = import_mpmath()
+
+    request = copy.deepcopy(SPEC["request"])
+    validate_request_payload(request)
+
+    request_path = resolve_path(args.request_out or REQUEST_JSON, SCRIPT_DIR)
+    output_path = resolve_path(args.output_json or OUTPUT_JSON, SCRIPT_DIR)
+    work_dir = resolve_path(request.get("work_dir", "./amflow_cpp_work"), SCRIPT_DIR)
+    request["work_dir"] = work_dir
+
+    blackbox = request.setdefault("amf_options", {}).setdefault("blackbox", {})
+    if not blackbox.get("kira_executable"):
+        kira_bin = resolve_optional_executable("FEYNALL_KIRA_EXECUTABLE", CONFIGURED_KIRA_EXECUTABLE, "kira")
+        if kira_bin:
+            blackbox["kira_executable"] = kira_bin
+    if not blackbox.get("fermat_executable"):
+        fermat_bin = resolve_optional_executable(
+            "FERMATPATH",
+            CONFIGURED_FERMAT_EXECUTABLE,
+            "fer64",
+            extra_paths=("~/.feynall/bin/fer64",),
+        )
+        if fermat_bin:
+            blackbox["fermat_executable"] = fermat_bin
+
+    amflow_cli = resolve_amflow_cli(args.amflow_cli)
+
+    req_dir = os.path.dirname(request_path)
+    if req_dir:
+        os.makedirs(req_dir, exist_ok=True)
+    with open(request_path, "w", encoding="utf-8") as fh:
+        json.dump(request, fh, indent=2)
+        fh.write("\n")
+
+    log(
+        f"family={SPEC['family_id']} L={SPEC['loop_order']} targets={len(request['integrals'])} "
+        f"goal_digits={request['goal_digits']} eps_order={request['eps_order']} "
+        f"target_max_eps_order={SPEC['target_max_eps_order']} msbar={SPEC['msbar_factor_applied']}"
+    )
+    log(f"amflow_cli={amflow_cli}")
+    log(f"request_json={request_path}")
+    if blackbox.get("kira_executable"):
+        log(f"kira_executable={blackbox['kira_executable']}")
+    else:
+        log("[INFO] kira_executable not explicitly set; amflow_cli will use its default/PATH Kira")
+    if blackbox.get("fermat_executable"):
+        log(f"fermat_executable={blackbox['fermat_executable']}")
+
+    if args.check:
+        log("--check OK (request JSON written and amflow_cli binary verified; solver not invoked)")
+        return
+
+    os.makedirs(work_dir, exist_ok=True)
+    proc = subprocess.run(
+        [amflow_cli, request_path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err_tail = (proc.stderr or "").strip()[-2000:]
+        out_tail = (proc.stdout or "").strip()[-1000:]
+        fail(
+            f"amflow_cli exited with code {proc.returncode}.\n"
+            + (f"STDERR:\n{err_tail}\n" if err_tail else "")
+            + (f"STDOUT:\n{out_tail}" if out_tail else "")
+        )
+
+    raw_output = parse_amflow_cli_json(proc.stdout)
+    summary = convert_raw_output(mpmath, raw_output, time.time() - t_start)
+
+    out_dir = os.path.dirname(output_path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    tmp_path = output_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=2)
+        fh.write("\n")
+    os.replace(tmp_path, output_path)
+    log(f"Done in {summary['timing_sec']:.3f} s -> {output_path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -14,6 +14,7 @@
 #   ./scripts/setup_deps.sh --profile full --yes      # Full 10x+ stack (+ Guns160/AMFlow desolver)
 #   ./scripts/setup_deps.sh --with-wl                 # Also check/install Mathematica packages via wolframscript
 #   ./scripts/setup_deps.sh --with-pysecdec           # Optional: pySecDec venv for the AMFlow-only cross-check
+#   ./scripts/setup_deps.sh --with-nowolfram          # Optional: MIT amflow-cpp (amflow_cli) for Wolfram-free Stage 5
 #   ./scripts/setup_deps.sh --build-polymake          # Force patched macOS source build of polymake 4.15
 #   ./scripts/setup_deps.sh --profile minimal --with-extras   # uv + MCP venv + FORM/Fermat/GiNaC/LoopTools
 #   ./scripts/setup_deps.sh --profile full --no-extras        # Full stack WITHOUT the optional extras
@@ -37,7 +38,11 @@ DRY_RUN=0
 ASSUME_YES=0
 WITH_WL=0
 WITH_PYSECDEC=0
+WITH_NOWOLFRAM=0
 PYSECDEC_VENV="${FEYNALL_DATA_DIR:-${HOME}/.feynall}/venvs/pysecdec"
+AMFLOW_CPP_REPO="${FEYNALL_AMFLOW_CPP_REPO:-https://github.com/chang18/amflow-cpp.git}"
+AMFLOW_CPP_DIR="${ENGINES_DIR}/amflow-cpp"
+BLADE_CLI_DIR="${ENGINES_DIR}/blade-cli"
 KEEP_BUILD=0
 BUILD_POLYMAKE=0
 CHANNEL="feynall-fast"  # feynall-fast | upstream
@@ -77,6 +82,9 @@ Options:
   --with-wl         Also invoke scripts/install_wl_packages.wl if wolframscript is found
   --with-pysecdec   Optional: create ~/.feynall/venvs/pysecdec with pySecDec (GPL-3.0, external) for the
                     auxiliary cross-check of AMFlow-only masters. Not part of any profile.
+  --with-nowolfram  Optional: clone and build MIT amflow-cpp (chang18/amflow-cpp, -DAMFLOW_BUILD_DRIVER=ON)
+                    into ~/.feynall/engines/amflow-cpp/bin/amflow_cli for Wolfram-free Stage 5 evaluation
+                    (requires Kira + Fermat at runtime). Strictly opt-in; not part of any default profile.
   --with-extras     Also install the optional extras: FORM 5.x, Fermat (fer64), GiNaC (ginsh) and
                     LoopTools (CLI + MathLink when Wolfram is found) into ~/.feynall/{opt,bin}.
                     Default: on for --profile full, off for minimal/analytic. Package-X comes with
@@ -106,6 +114,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --with-pysecdec)
       WITH_PYSECDEC=1
+      shift
+      ;;
+    --with-nowolfram)
+      WITH_NOWOLFRAM=1
       shift
       ;;
     --build-polymake)
@@ -405,6 +417,50 @@ find_desolver_bin() {
       return 0
     fi
   done
+  return 1
+}
+
+find_amflow_cpp_cli() {
+  if [[ -n "${FEYNALL_AMFLOW_CLI:-}" && -x "${FEYNALL_AMFLOW_CLI}" ]]; then
+    echo "${FEYNALL_AMFLOW_CLI}"
+    return 0
+  fi
+  local b
+  for b in \
+    "${AMFLOW_CPP_DIR}/bin/amflow_cli" \
+    "${FEYNALL_BIN}/amflow_cli" \
+    "${HOME}/.local/bin/amflow_cli"; do
+    if [[ -x "${b}" ]]; then
+      echo "${b}"
+      return 0
+    fi
+  done
+  if has_cmd amflow_cli; then
+    command -v amflow_cli
+    return 0
+  fi
+  return 1
+}
+
+find_blade_cli_bin() {
+  if [[ -n "${FEYNALL_BLADE_CLI:-}" && -x "${FEYNALL_BLADE_CLI}" ]]; then
+    echo "${FEYNALL_BLADE_CLI}"
+    return 0
+  fi
+  local b
+  for b in \
+    "${BLADE_CLI_DIR}/bin/fflowcli" \
+    "${FEYNALL_BIN}/fflowcli" \
+    "${HOME}/.local/bin/fflowcli"; do
+    if [[ -x "${b}" ]]; then
+      echo "${b}"
+      return 0
+    fi
+  done
+  if has_cmd fflowcli; then
+    command -v fflowcli
+    return 0
+  fi
   return 1
 }
 
@@ -811,6 +867,26 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
       echo "[DRY-RUN] pySecDec: missing (would create ${PYSECDEC_VENV} and 'uv pip install pySecDec')"
     fi
   fi
+  if [[ "${WITH_NOWOLFRAM}" -eq 1 ]]; then
+    AMFLOW_CPP_BIN="$(find_amflow_cpp_cli || true)"
+    if [[ -n "${AMFLOW_CPP_BIN}" ]]; then
+      echo "[DRY-RUN] amflow-cpp (amflow_cli): found at ${AMFLOW_CPP_BIN}"
+    else
+      echo "[DRY-RUN] amflow-cpp (amflow_cli): missing at ${AMFLOW_CPP_DIR}/bin/amflow_cli (would clone ${AMFLOW_CPP_REPO} and CMake build with -DAMFLOW_BUILD_DRIVER=ON)"
+    fi
+    BLADE_CLI_BIN="$(find_blade_cli_bin || true)"
+    if [[ -n "${BLADE_CLI_BIN}" ]]; then
+      echo "[DRY-RUN] blade-cli (fflowcli): found at ${BLADE_CLI_BIN}"
+    else
+      echo "[DRY-RUN] blade-cli (fflowcli): missing at ${BLADE_CLI_DIR}/bin/fflowcli (optional external MIT BootLoops-ai/blade CLI)"
+    fi
+    KIRA_STATUS="missing"
+    has_cmd kira && KIRA_STATUS="found at $(command -v kira)"
+    FERMAT_STATUS="missing"
+    FER_PROBE="$(find_fermat_bin || true)"
+    [[ -n "${FER_PROBE}" ]] && FERMAT_STATUS="found at ${FER_PROBE}"
+    echo "[DRY-RUN] nowolfram runtime requirement: Kira (${KIRA_STATUS}) + Fermat fer64 (${FERMAT_STATUS}) are required by amflow_cli at runtime."
+  fi
   if [[ "${WITH_WL}" -eq 1 && -n "${WOLFRAM_BIN}" ]]; then
     echo "[DRY-RUN] Previewing Wolfram Language package status..."
     FEYNALL_WL_EXTRAS="${WITH_EXTRAS}" FEYNALL_WL_DRY_RUN=1 "${WOLFRAM_BIN}" -file "${SCRIPT_DIR}/install_wl_packages.wl" dry-run || true
@@ -824,7 +900,7 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   exit 0
 fi
 
-if [[ "${TOTAL_MISSING}" -eq 0 && "${WITH_WL}" -eq 0 && "${WITH_PYSECDEC}" -eq 0 ]]; then
+if [[ "${TOTAL_MISSING}" -eq 0 && "${WITH_WL}" -eq 0 && "${WITH_PYSECDEC}" -eq 0 && "${WITH_NOWOLFRAM}" -eq 0 ]]; then
   echo "All requested components for profile '${PROFILE}' are already installed. Nothing to do!"
   exit 0
 fi
@@ -1465,6 +1541,93 @@ if [[ "${WITH_PYSECDEC}" -eq 1 ]]; then
   fi
   if ! command -v c++ >/dev/null 2>&1 && ! command -v g++ >/dev/null 2>&1 && ! command -v clang++ >/dev/null 2>&1; then
     record_skip "pySecDec needs a C++ compiler (g++ or clang++)"
+  fi
+fi
+
+# 4i. Optional Wolfram-free Stage 5 backend (MIT chang18/amflow-cpp; strictly opt-in)
+build_amflow_cpp() {
+  local src_dir="${SRC_BASE}/amflow-cpp"
+  local build_dir="${src_dir}/build-release"
+  local install_prefix="${AMFLOW_CPP_DIR}"
+  mkdir -p "${SRC_BASE}" "${install_prefix}/bin" "${FEYNALL_BIN}" || return 1
+  if [[ ! -d "${src_dir}/.git" ]]; then
+    echo "==> Cloning MIT amflow-cpp (${AMFLOW_CPP_REPO}) -> ${src_dir}..."
+    rm -rf "${src_dir}"
+    git clone --depth 1 "${AMFLOW_CPP_REPO}" "${src_dir}" || return 1
+  fi
+  local cmake_args=(
+    -S "${src_dir}"
+    -B "${build_dir}"
+    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_INSTALL_PREFIX="${install_prefix}"
+    -DAMFLOW_BUILD_DRIVER=ON
+  )
+  if [[ "${OS_RAW}" == "Darwin" && -n "${BREW_PREFIX}" ]]; then
+    cmake_args+=("-DCMAKE_PREFIX_PATH=${BREW_PREFIX}")
+  fi
+  cmake "${cmake_args[@]}" || return 1
+  cmake --build "${build_dir}" -j "${NCPU}" || return 1
+  cmake --install "${build_dir}" >/dev/null 2>&1 || true
+
+  local built_cli="" cand
+  for cand in \
+    "${install_prefix}/bin/amflow_cli" \
+    "${build_dir}/amflow_cli" \
+    "${build_dir}/bin/amflow_cli" \
+    "${build_dir}/driver/amflow_cli" \
+    "${build_dir}/src/amflow_cli"; do
+    if [[ -x "${cand}" ]]; then
+      built_cli="${cand}"
+      break
+    fi
+  done
+  if [[ -z "${built_cli}" ]]; then
+    while IFS= read -r cand; do
+      if [[ -x "${cand}" ]]; then
+        built_cli="${cand}"
+        break
+      fi
+    done < <(find "${build_dir}" -maxdepth 4 -type f -name amflow_cli 2>/dev/null || true)
+  fi
+  [[ -n "${built_cli}" && -x "${built_cli}" ]] || return 1
+  if [[ ! "${built_cli}" -ef "${install_prefix}/bin/amflow_cli" ]]; then
+    cp "${built_cli}" "${install_prefix}/bin/amflow_cli" || return 1
+  fi
+  chmod +x "${install_prefix}/bin/amflow_cli" || return 1
+  ln -sf "${install_prefix}/bin/amflow_cli" "${FEYNALL_BIN}/amflow_cli" || return 1
+  if [[ "${KEEP_BUILD}" -ne 1 ]]; then
+    rm -rf "${build_dir}"
+  fi
+  return 0
+}
+
+if [[ "${WITH_NOWOLFRAM}" -eq 1 ]]; then
+  AMFLOW_CPP_BIN="$(find_amflow_cpp_cli || true)"
+  if [[ -n "${AMFLOW_CPP_BIN}" ]]; then
+    record_ok "amflow-cpp (already present at ${AMFLOW_CPP_BIN})"
+  elif ! has_cmd git; then
+    record_fail "amflow-cpp requires git to clone ${AMFLOW_CPP_REPO}"
+  elif ! has_cmd cmake; then
+    record_fail "amflow-cpp requires cmake (install cmake + C++17 compiler, or run with --profile full)"
+  elif ! has_cmd g++ && ! has_cmd clang++ && ! has_cmd c++; then
+    record_fail "amflow-cpp requires a C++ compiler (g++ or clang++)"
+  else
+    echo "==> Building MIT amflow-cpp (amflow_cli) into ${AMFLOW_CPP_DIR}/bin/amflow_cli (${NCPU} threads)..."
+    if build_amflow_cpp; then
+      record_ok "amflow-cpp (${AMFLOW_CPP_DIR}/bin/amflow_cli; set FEYNALL_AMFLOW_CLI to override)"
+    else
+      record_fail "amflow-cpp build failed (ensure CMake, C++17+, FLINT/GMP/MPFR/MPC/Boost deps are installed; re-run with --keep-build to inspect)"
+    fi
+  fi
+  if ! has_cmd kira; then
+    record_skip "amflow-cpp runtime requires Kira (install Kira 2.x/3.x in PATH or set FEYNALL_KIRA_EXECUTABLE)"
+  fi
+  if ! find_fermat_bin >/dev/null 2>&1; then
+    record_skip "amflow-cpp runtime recommends Fermat fer64 (run with --with-extras or set FERMATPATH)"
+  fi
+  BLADE_CLI_BIN="$(find_blade_cli_bin || true)"
+  if [[ -z "${BLADE_CLI_BIN}" ]]; then
+    record_skip "optional no-Wolfram Blade CLI (fflowcli) not found at ${BLADE_CLI_DIR}/bin/fflowcli (install external MIT BootLoops-ai/blade if desired)"
   fi
 fi
 

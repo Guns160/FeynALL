@@ -44,6 +44,7 @@ from feynall_mcp.runners.base import (
     LogChunkResult,
     parse_tool_progress,
 )
+from feynall_mcp.wl_guard import validate_trusted_executable_path
 
 
 def auto_extras_env(
@@ -53,7 +54,7 @@ def auto_extras_env(
     extra: dict[str, str] = {}
     helpers = stage in ("custom_wl", "feyncalc", "feyncalc_auto")
     for key, variable, binary, needed in (
-        ("fermat", "FERMATPATH", "fer64", helpers or stage in ("ibp_kira", "ibp_fire", "amflow")),
+        ("fermat", "FERMATPATH", "fer64", helpers or stage in ("ibp_kira", "ibp_fire", "amflow", "amflow_cpp")),
         ("looptools_mathlink", "FEYNALL_LOOPTOOLS_MLINK", "LoopTools", helpers),
     ):
         if tools.get(key):
@@ -164,6 +165,7 @@ def write_status(
     memory_mb=None,
     error_summary=None,
     tag="",
+    extra_fields=None,
 ):
     payload = {
         "job_id": cfg["job_id"],
@@ -180,6 +182,8 @@ def write_status(
     }
     if error_summary:
         payload["error_summary"] = error_summary
+    if extra_fields:
+        payload.update(extra_fields)
     tmp = status_path.with_name(f"{status_path.name}.{sup_pid}.{tag}tmp")
     tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     tmp.replace(status_path)
@@ -354,17 +358,24 @@ def _free_disk_gb(path_str):
     return float(shutil.disk_usage(target).free) / (1024.0 ** 3)
 
 
-def _read_tail_text(path, max_bytes=8192):
+def _read_tail_since(path, start_offset=0, max_bytes=8192):
     try:
         if not path.exists():
             return ""
         with path.open("rb") as fh:
             fh.seek(0, os.SEEK_END)
             size = fh.tell()
-            fh.seek(max(0, size - max_bytes), os.SEEK_SET)
-            return fh.read().decode("utf-8", errors="replace")
+            begin = max(max(0, int(start_offset)), size - max_bytes)
+            if begin >= size:
+                return ""
+            fh.seek(begin, os.SEEK_SET)
+            return fh.read(size - begin).decode("utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _read_tail_text(path, max_bytes=8192):
+    return _read_tail_since(path, 0, max_bytes)
 
 
 def _detect_license_exhaustion(text):
@@ -486,13 +497,13 @@ if not is_windows:
     signal.signal(signal.SIGINT, _handle_cancel)
 
 
-def _is_segfault(rc):
+def _is_segfault(rc, out_offset=0, err_offset=0):
     sigsegv = int(getattr(signal, "SIGSEGV", 11))
     if rc in (128 + sigsegv, -sigsegv):
         return True
     if rc != 0:
-        for p in (stderr_path, stdout_path):
-            if "segmentation fault" in _read_tail_text(p, 4096).lower():
+        for p, off in ((stderr_path, err_offset), (stdout_path, out_offset)):
+            if "segmentation fault" in _read_tail_since(p, off, 4096).lower():
                 return True
     return False
 
@@ -507,6 +518,10 @@ raw_mem = cfg.get("memory_limit_gb")
 mem_limit_kb = (float(raw_mem) * 1024.0 * 1024.0) if raw_mem is not None and float(raw_mem) > 0 else None
 raw_disk = cfg.get("min_free_disk_gb")
 min_free_disk_gb = float(raw_disk) if raw_disk is not None and float(raw_disk) > 0 else None
+raw_lic_max = cfg.get("license_retry_max")
+license_retry_max = max(0, min(10, int(raw_lic_max))) if raw_lic_max is not None else 0
+raw_lic_delay = cfg.get("license_retry_delay_sec")
+license_retry_delay_sec = max(0.05, min(60.0, float(raw_lic_delay))) if raw_lic_delay is not None else 5.0
 disk_paths = list(dict.fromkeys([str(cfg["cwd"]), str(status_path.parent)]))
 
 
@@ -620,48 +635,155 @@ def _run_once(argv, out_f, err_f, timeout_sec):
     return proc, active_pgid, rc if rc is not None else -1, failure_reason, error_summary
 
 
+retries_attempted = 0
 t_overall_start = time.monotonic()
+fallback_argv = cfg.get("segfault_fallback_argv")
+last_pid = sup_pid
+last_pgid = sup_pgid
+rc = -1
+failure_reason = None
+error_summary = None
+
 with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
-    proc, child_pgid, rc, failure_reason, error_summary = _run_once(cfg["argv"], out_f, err_f, total_timeout_sec)
-    out_f.flush()
-    err_f.flush()
-    fallback_argv = cfg.get("segfault_fallback_argv")
-    if not cancelled and failure_reason is None and fallback_argv and _is_segfault(rc):
-        out_f.seek(0)
-        out_f.truncate(0)
-        note = (
-            f"[FeynALL] wolframscript exited with SIGSEGV (code {rc}); "
-            f"retrying directly with {fallback_argv[0]} -noinit -noprompt -script.\\n"
-        )
-        err_f.write(note.encode("utf-8"))
-        err_f.flush()
+    while not cancelled:
         rem_timeout = None
         if total_timeout_sec is not None:
-            rem_timeout = max(0.5, total_timeout_sec - (time.monotonic() - t_overall_start))
-        proc, child_pgid, rc, failure_reason, error_summary = _run_once(fallback_argv, out_f, err_f, rem_timeout)
+            rem_timeout = total_timeout_sec - (time.monotonic() - t_overall_start)
+            if rem_timeout <= 0.0:
+                failure_reason = "timeout"
+                error_summary = f"Job exceeded timeout of {total_timeout_sec:.2f}s"
+                rc = 124
+                break
+
+        out_offset = out_f.tell()
+        err_offset = err_f.tell()
+        proc, child_pgid, rc, failure_reason, error_summary = _run_once(
+            cfg["argv"], out_f, err_f, rem_timeout
+        )
+        last_pid = proc.pid
+        last_pgid = child_pgid
         out_f.flush()
+        err_f.flush()
+
+        if not cancelled and failure_reason is None and fallback_argv and _is_segfault(rc, out_offset, err_offset):
+            out_f.seek(0)
+            out_f.truncate(0)
+            note = (
+                f"[FeynALL] wolframscript exited with SIGSEGV (code {rc}); "
+                f"retrying directly with {fallback_argv[0]} -noinit -noprompt -script.\\n"
+            )
+            err_f.write(note.encode("utf-8"))
+            err_f.flush()
+            out_offset = out_f.tell()
+            err_offset = err_f.tell()
+            fb_timeout = None
+            if total_timeout_sec is not None:
+                fb_timeout = max(0.5, total_timeout_sec - (time.monotonic() - t_overall_start))
+            proc, child_pgid, rc, failure_reason, error_summary = _run_once(
+                fallback_argv, out_f, err_f, fb_timeout
+            )
+            last_pid = proc.pid
+            last_pgid = child_pgid
+            out_f.flush()
+            err_f.flush()
+
+        if cancelled or failure_reason is not None or rc == 0:
+            break
+
+        combined_tail = (
+            _read_tail_since(stderr_path, err_offset, 8192)
+            + "\\n"
+            + _read_tail_since(stdout_path, out_offset, 8192)
+        )
+        if not _detect_license_exhaustion(combined_tail):
+            failure_reason = "failed"
+            break
+
+        if retries_attempted >= license_retry_max:
+            failure_reason = "no_license_seat"
+            error_summary = "Wolfram license-seat exhaustion detected in job logs."
+            break
+
+        next_attempt = retries_attempted + 1
+        active_proc = None
+        active_pgid = None
+        active_known_pids = set()
+        active_known_pgids = set()
+        write_status(
+            "WAITING_LICENSE",
+            exit_code=rc,
+            pid=sup_pid,
+            pgid=sup_pgid,
+            memory_mb=round(overall_peak_kb / 1024.0, 2) if overall_peak_kb > 0 else 0.0,
+            extra_fields={
+                "license_retry_attempt": next_attempt,
+                "license_retry_max": license_retry_max,
+                "license_retries_attempted": retries_attempted,
+            },
+        )
+
+        sleep_start = time.monotonic()
+        sleep_end = sleep_start + license_retry_delay_sec
+        timed_out_waiting = False
+        while not cancelled:
+            now_m = time.monotonic()
+            if total_timeout_sec is not None and (now_m - t_overall_start) >= total_timeout_sec:
+                timed_out_waiting = True
+                break
+            rem_sleep = sleep_end - now_m
+            if rem_sleep <= 0.0:
+                break
+            chunk = min(0.05, rem_sleep)
+            if total_timeout_sec is not None:
+                rem_total = total_timeout_sec - (now_m - t_overall_start)
+                if rem_total <= 0.0:
+                    timed_out_waiting = True
+                    break
+                chunk = min(chunk, rem_total)
+            time.sleep(chunk)
+
+        if cancelled:
+            break
+        if timed_out_waiting or (
+            total_timeout_sec is not None and (time.monotonic() - t_overall_start) >= total_timeout_sec
+        ):
+            failure_reason = "timeout"
+            error_summary = (
+                f"Job exceeded timeout of {total_timeout_sec:.2f}s while waiting for Wolfram license seat"
+            )
+            rc = 124
+            break
+
+        retries_attempted = next_attempt
+        slept = time.monotonic() - sleep_start
+        out_f.seek(0)
+        out_f.truncate(0)
+        retry_sep = (
+            f"[FeynALL] Retry {retries_attempted}/{license_retry_max} after no_license_seat "
+            f"(exit {rc}, waited {slept:.2f}s).\\n"
+        )
+        err_f.write(retry_sep.encode("utf-8"))
         err_f.flush()
 
 if not cancelled:
     final_mem_mb = round(overall_peak_kb / 1024.0, 2) if overall_peak_kb > 0 else 0.0
     if failure_reason is None and rc != 0:
-        combined_tail = _read_tail_text(stderr_path, 8192) + "\\n" + _read_tail_text(stdout_path, 8192)
-        if _detect_license_exhaustion(combined_tail):
-            failure_reason = "no_license_seat"
-            error_summary = "Wolfram license-seat exhaustion detected in job logs."
-        else:
-            failure_reason = "failed"
+        failure_reason = "failed"
     state = "SUCCEEDED" if rc == 0 and failure_reason is None else "FAILED"
     if state == "SUCCEEDED":
         failure_reason = None
+    final_extra = {"license_retries_attempted": retries_attempted}
+    if license_retry_max > 0:
+        final_extra["license_retry_max"] = license_retry_max
     write_status(
         state,
         exit_code=rc,
-        pid=proc.pid,
-        pgid=child_pgid,
+        pid=last_pid,
+        pgid=last_pgid,
         failure_reason=failure_reason,
         memory_mb=final_mem_mb,
         error_summary=error_summary,
+        extra_fields=final_extra,
     )
 sys.exit(rc)
 '''
@@ -804,6 +926,12 @@ class LocalRunner(ExecutionRunner):
 
         staged_entry = staged_inputs / entry_path.name if needs_ascii_stage else entry_path
         argv = build_stage_command_argv(stage, staged_entry, self.profile, resources)
+        if (
+            argv
+            and os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1"
+            and (os.path.isabs(argv[0]) or "/" in argv[0] or "\\" in argv[0])
+        ):
+            validate_trusted_executable_path(argv[0], workspace_dir=workspace_dir)
         cmd_preview = " ".join(argv)
 
         if dry_run:
@@ -827,9 +955,31 @@ class LocalRunner(ExecutionRunner):
                 return val if val > 0 else None
             return default
 
+        def _resolve_int_clamped(res_key: str, env_key: str, default: int, lo: int, hi: int) -> int:
+            res = resources or {}
+            if res_key in res and res[res_key] is not None:
+                return max(lo, min(hi, int(res[res_key])))
+            raw_env = os.environ.get(env_key, "").strip()
+            if raw_env:
+                return max(lo, min(hi, int(raw_env)))
+            return default
+
+        def _resolve_float_clamped(res_key: str, env_key: str, default: float, lo: float, hi: float) -> float:
+            res = resources or {}
+            if res_key in res and res[res_key] is not None:
+                return max(lo, min(hi, float(res[res_key])))
+            raw_env = os.environ.get(env_key, "").strip()
+            if raw_env:
+                return max(lo, min(hi, float(raw_env)))
+            return default
+
         min_free_disk_gb = _resolve_float_limit("min_free_disk_gb", "FEYNALL_MIN_FREE_DISK_GB", 0.5)
         memory_limit_gb = _resolve_float_limit("memory_limit_gb", "FEYNALL_MEMORY_LIMIT_GB", None)
         timeout_sec = _resolve_float_limit("timeout_sec", "FEYNALL_JOB_TIMEOUT_SEC", None)
+        license_retry_max = _resolve_int_clamped("license_retry_max", "FEYNALL_LICENSE_RETRY_MAX", 0, 0, 10)
+        license_retry_delay_sec = _resolve_float_clamped(
+            "license_retry_delay_sec", "FEYNALL_LICENSE_RETRY_DELAY_SEC", 5.0, 0.05, 60.0
+        )
 
         started_at = datetime.now(timezone.utc).isoformat()
         if min_free_disk_gb is not None:
@@ -923,6 +1073,8 @@ class LocalRunner(ExecutionRunner):
             "timeout_sec": timeout_sec,
             "memory_limit_gb": memory_limit_gb,
             "min_free_disk_gb": min_free_disk_gb,
+            "license_retry_max": license_retry_max,
+            "license_retry_delay_sec": license_retry_delay_sec,
         }
         sup_cfg_path = staged_dir / "supervisor_config.json"
         sup_py_path = staged_dir / "supervisor.py"
@@ -987,7 +1139,7 @@ class LocalRunner(ExecutionRunner):
         raw_mem = state_data.get("memory_mb")
         memory_mb = float(raw_mem) if isinstance(raw_mem, (int, float)) else None
 
-        if state in ("QUEUED", "RUNNING") and (pid or sup_pid) and not (_pid_alive(pid) or _pid_alive(sup_pid)):
+        if state in ("QUEUED", "RUNNING", "WAITING_LICENSE") and (pid or sup_pid) and not (_pid_alive(pid) or _pid_alive(sup_pid)):
             # Re-read status file in case supervisor just exited
             time.sleep(0.05)
             if status_file.exists():
@@ -1000,7 +1152,7 @@ class LocalRunner(ExecutionRunner):
                     memory_mb = float(raw_mem) if isinstance(raw_mem, (int, float)) else memory_mb
                 except json.JSONDecodeError:
                     pass
-            if state in ("QUEUED", "RUNNING"):
+            if state in ("QUEUED", "RUNNING", "WAITING_LICENSE"):
                 state = "FAILED"
 
         elapsed: float | None = None
@@ -1018,7 +1170,15 @@ class LocalRunner(ExecutionRunner):
                 pass
 
         log_lines = self.read_logs(job_record, stream="stdout", tail_lines=40).lines
-        progress = parse_tool_progress(stage, log_lines)
+        if state == "WAITING_LICENSE":
+            att = state_data.get("license_retry_attempt", 1)
+            mx = state_data.get("license_retry_max", 0)
+            progress = {
+                "phase": "waiting_license",
+                "detail": f"Waiting for Wolfram license seat (retry {att}/{mx})",
+            }
+        else:
+            progress = parse_tool_progress(stage, log_lines)
 
         err_summary = None
         if state == "FAILED":
@@ -1040,6 +1200,10 @@ class LocalRunner(ExecutionRunner):
         resource_usage: dict[str, Any] = {"pid": pid, "staged_dir": normalize_posix_path(staged_dir)}
         if memory_mb is not None:
             resource_usage["memory_mb"] = memory_mb
+        for retry_key in ("license_retries_attempted", "license_retry_attempt", "license_retry_max"):
+            raw_val = state_data.get(retry_key)
+            if isinstance(raw_val, int):
+                resource_usage[retry_key] = raw_val
 
         return JobStatusResult(
             job_id=job_id,

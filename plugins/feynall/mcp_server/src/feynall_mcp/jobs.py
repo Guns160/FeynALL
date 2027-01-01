@@ -44,8 +44,10 @@ _STAGE_OUTPUT_DIR = {
     "ibp_blade": "04_ibp",
     "subtropica": "05_analytic",
     "amflow": "05_numeric",
+    "amflow_cpp": "05_numeric",
     "pysecdec_aux": "05_numeric",
     "assemble": "06_report",
+    "physics_invariants": "06_report",
     "custom_wl": "06_report",
 }
 

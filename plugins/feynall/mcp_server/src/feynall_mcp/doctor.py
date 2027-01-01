@@ -1017,6 +1017,60 @@ def _probe_extras(mode: str, search_path: str | None = None) -> dict[str, dict[s
     return out
 
 
+_NOWOLFRAM_HINT = (
+    "Optional Wolfram-free backend: bash scripts/setup_deps.sh --with-nowolfram (Linux/macOS/WSL2), "
+    "or set FEYNALL_AMFLOW_CLI / FEYNALL_BLADE_CLI."
+)
+
+
+def _probe_nowolfram_tools(mode: str, search_path: str | None = None) -> dict[str, dict[str, Any]]:
+    """Optional Wolfram-free C++ tools (amflow_cli, blade_cli / fflowcli).
+
+    Quick mode performs path/which lookups only (zero subprocesses, zero extra
+    augmented_search_path calls); verify mode runs a bounded ``--help`` check.
+    """
+    from feynall_mcp.nowolfram import resolve_amflow_cpp_cli, resolve_blade_cli
+
+    search = search_path if search_path is not None else os.environ.get("PATH", "")
+    specs = (
+        (
+            "amflow_cli",
+            resolve_amflow_cpp_cli() or shutil.which("amflow_cli", path=search),
+            "Wolfram-free AMFlow C++ numerical backend (chang18/amflow-cpp, MIT)",
+        ),
+        (
+            "blade_cli",
+            resolve_blade_cli() or shutil.which("fflowcli", path=search),
+            "Optional Wolfram-free Blade IBP CLI (BootLoops-ai/blade fflowcli, MIT)",
+        ),
+    )
+    out: dict[str, dict[str, Any]] = {}
+    for key, found, role in specs:
+        usable = bool(found and Path(found).is_file())
+        entry: dict[str, Any] = {
+            "status": "ok" if usable else "missing",
+            "path": found if usable else None,
+            "backend": "native" if usable else "none",
+            "optional": True,
+            "role": role,
+            "install_hint": _NOWOLFRAM_HINT,
+        }
+        if usable and mode == "verify":
+            ok, output = _probe_cli_version([str(found), "--help"])
+            first = output.splitlines()[0][:200] if output else ""
+            entry["status"] = "ok" if ok else "degraded"
+            entry["functional_probe"] = {
+                "verified": ok,
+                "status": entry["status"],
+                "detail": first or ("--help OK" if ok else "--help failed"),
+            }
+        elif usable:
+            entry["functional_probe"] = {"verified": False, "status": "not_run"}
+        out[key] = entry
+    return out
+
+
+
 def run_doctor(
     *,
     mode: Literal["quick", "verify"] = "quick",
@@ -1290,6 +1344,9 @@ def run_doctor(
 
     # 5c. Optional pySecDec (auxiliary cross-check of AMFlow-only masters; never required)
     tools["pysecdec"] = _probe_pysecdec(mode)
+
+    # 5d. Optional Wolfram-free C++ tools (amflow_cli / blade_cli); zero subprocesses in quick mode
+    tools.update(_probe_nowolfram_tools(mode, search_path))
 
     # 6. Configured remote SSH / Slurm profiles
     cfg = load_profiles(workspace_dir)

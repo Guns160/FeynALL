@@ -83,12 +83,30 @@ assert len(SERVER_INSTRUCTIONS) <= 512, f"SERVER_INSTRUCTIONS too long: {len(SER
 # importing the MCP transport or generating its schemas until it is used.
 _Handler = TypeVar("_Handler", bound=Callable[..., Any])
 _tools: list[Callable[..., Any]] = []
+_tool_annotations: dict[str, dict[str, bool]] = {}
 _resources: dict[str, Callable[..., str]] = {}
 
 
-def _tool(handler: _Handler) -> _Handler:
-    _tools.append(handler)
-    return handler
+def _tool(
+    handler: _Handler | None = None,
+    *,
+    read_only: bool = False,
+    destructive: bool = False,
+    idempotent: bool = False,
+) -> Any:
+    def register(fn: _Handler) -> _Handler:
+        _tools.append(fn)
+        _tool_annotations[fn.__name__] = {
+            "readOnlyHint": bool(read_only),
+            "destructiveHint": bool(destructive),
+            "idempotentHint": bool(idempotent),
+            "openWorldHint": False,
+        }
+        return fn
+
+    if handler is not None:
+        return register(handler)
+    return register
 
 
 def _resource(uri: str) -> Callable[[_Handler], _Handler]:
@@ -253,7 +271,7 @@ def project_manage(
     }
 
 
-@_tool
+@_tool(read_only=True, idempotent=True)
 def spec_validate(
     schema_type: Literal[
         "project",
@@ -321,7 +339,7 @@ def spec_validate(
     }
 
 
-@_tool
+@_tool(read_only=True, idempotent=True)
 def convert_conventions(
     family_spec_path: str,
     source_tool: str,
@@ -387,18 +405,20 @@ def generate_script(
         "ibp_blade",
         "subtropica",
         "amflow",
+        "amflow_cpp",
         "pysecdec_aux",
         "assemble",
+        "physics_invariants",
     ],
     workspace_dir: str,
     spec_path: str,
     options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generate clean, ASCII-safe, human-reproducible .wl / YAML scripts for a FeynALL pipeline stage.
+    """Generate clean, ASCII-safe, human-reproducible .wl / YAML / Python scripts for a FeynALL pipeline stage.
 
     Common options keys:
       - target_workspace_root (str): Override embedded output paths for cross-OS script generation (escaped via Wolfram \\:XXXX).
-      - output_filename (str): Custom generated .wl filename inside the stage folder.
+      - output_filename (str): Custom generated script filename inside the stage folder.
       - integrals (list[list[int]]): Override target integral index vectors.
       - subtropica: order (int), dimension (D0 - 2*eps), subtropica_dir (str), polymake_path (str), method_polys_and_pairs ("Standard"|"Geometric"), apply_universal_sign (bool), use_hyperflint (bool, default false).
         integrator="HyperFORM" opts into a separately installed HyperFORM and FORM 5 on the worker.
@@ -406,6 +426,7 @@ def generate_script(
         load_feynhelpers (bool, default false; also feyncalc_auto): also load FeynHelpers (PaXEvaluate/LToolsEvaluate/FerSolve)
         wired to the Fermat/LoopTools installed by setup_deps.sh --with-extras. Off by default to keep FeynCalc start-up fast.
       - amflow: dimension (D0 - 2*eps), numeric_point (dict[str, int|float|str]), precision_digits (int), target_max_eps_order (int), de_solver ("MMA" for source-only or remote installs, "CPP" auto-selected for local solver binaries; explicit override supported), amflow_dir (str), threads (int), apply_msbar_factor (bool), ibp_reducer ("Blade"|"Kira"|"FiniteFlow+LiteRed"|"FIRE+LiteRed"), blade_dir (worker directory containing Blade.wl and install.m).
+      - amflow_cpp (optional Wolfram-free Stage 5 backend via external MIT amflow-cpp): dimension (D0 - 2*eps), numeric_point (real rational/decimal scalars only), precision_digits (int), target_max_eps_order (int), threads (int), apply_msbar_factor (bool), amflow_cli (str), kira_executable (str), fermat_executable (str). Quadratic uncut +i0 propagators only; emits a standalone Python driver + request JSON producing canonical 05_numeric/master_integrals_numeric.json.
       - ibp_blade: blade_dir (worker path), threads (int), blade_prescriptions (one integer per propagator, distinct from AMFlow loop prescriptions),
         scaleless_zero_integrals (index vectors rechecked by Pak/Lee before omission from the reduction).
       - ibp_kira: r (int), s (int), threads (int), symbol_to_replace_by_one (str).
@@ -415,6 +436,9 @@ def generate_script(
         numeric_point (defaults to the AMFlow file kin_point), epsrel (1e-4), timeout_sec (1800), threads (4),
         contour_deformation ("auto"|bool). Returns applicable=False and writes nothing when no master qualifies.
         Run the script with the pySecDec interpreter (submit_job does this), then call compare_pysecdec_aux.
+      - physics_invariants: gauge_xi (dict: expression_wl|file_path, json_key, symbols, test_points, kinematics_wl) and/or
+        ward (dict: expression_wl|file_path, json_key, momentum, index, momentum_replacements, kinematics_wl, transverse_drops);
+        writes 06_report/physics_invariants.json (checked by export_report; failed or stale invariants block PASS).
     """
     from feynall_mcp.templates import generate_stage_scripts
 
@@ -532,7 +556,7 @@ def submit_job(
     )
 
 
-@_tool
+@_tool(read_only=True, idempotent=True)
 def job_status(
     workspace_dir: str,
     job_id: str,
@@ -542,7 +566,7 @@ def job_status(
     return _poll_job_status(workspace_dir=workspace_dir, job_id=job_id, wait_seconds=wait_seconds)
 
 
-@_tool
+@_tool(read_only=True, idempotent=True)
 def job_logs(
     workspace_dir: str,
     job_id: str,
@@ -563,7 +587,7 @@ def job_fetch_outputs(
     return _fetch_job_outputs(workspace_dir=workspace_dir, job_id=job_id, include_scratch=include_scratch)
 
 
-@_tool
+@_tool(destructive=True)
 def job_cancel(
     workspace_dir: str,
     job_id: str,
@@ -600,7 +624,7 @@ def _load_family_list(spec_path: str, workspace_dir: str | None = None) -> list[
     return [raw]
 
 
-@_tool
+@_tool(read_only=True, idempotent=True)
 def pak_canonicalize(
     family_spec_path: str,
     integrals: list[list[int]],
@@ -630,7 +654,7 @@ def pak_canonicalize(
     }
 
 
-@_tool
+@_tool(read_only=True, idempotent=True)
 def mi_cache_lookup(
     action: Literal["lookup", "store", "stats", "index_library"],
     pak_hashes: list[str] | None = None,
@@ -847,9 +871,18 @@ def _get_mcp() -> Any:
     except ImportError:  # pragma: no cover - mcp 1.x
         from mcp.server.fastmcp import FastMCP as MCPServer
 
+    try:
+        from mcp.types import ToolAnnotations
+    except ImportError:  # pragma: no cover
+        ToolAnnotations = None  # type: ignore[assignment,misc]
+
     app = MCPServer(name="feynall", instructions=SERVER_INSTRUCTIONS)
     for handler in _tools:
-        app.tool()(handler)
+        hints = _tool_annotations.get(handler.__name__)
+        if ToolAnnotations is not None and hints is not None:
+            app.tool(annotations=ToolAnnotations(**hints))(handler)
+        else:
+            app.tool()(handler)
     for uri, handler in _resources.items():
         app.resource(uri, mime_type="application/json")(handler)
     return app

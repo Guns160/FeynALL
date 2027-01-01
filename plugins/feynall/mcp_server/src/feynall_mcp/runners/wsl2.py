@@ -43,6 +43,17 @@ def _build_wsl_tool_cmd(stage: str, entry_name: str, profile: dict[str, Any], re
     if stage == "pysecdec_aux" and entry_name.endswith(".py"):
         py = shlex.quote(str(tools.get("pysecdec_python", "python3")))
         return f"{py} {q_entry}"
+    if stage == "amflow_cpp" and entry_name.endswith(".py"):
+        py = shlex.quote(str(tools.get("python", "python3")))
+        env_parts: list[str] = []
+        if tools.get("amflow_cli"):
+            env_parts.append(f"FEYNALL_AMFLOW_CLI={shlex.quote(str(tools['amflow_cli']))}")
+        if tools.get("kira"):
+            env_parts.append(f"FEYNALL_KIRA_EXECUTABLE={shlex.quote(str(tools['kira']))}")
+        if tools.get("fermat"):
+            env_parts.append(f"FERMATPATH={shlex.quote(str(tools['fermat']))}")
+        env_prefix = (" ".join(env_parts) + " ") if env_parts else ""
+        return f"{env_prefix}{py} {q_entry}"
     ws = shlex.quote(str(tools.get("wolframscript", "wolframscript")))
     return f"{ws} -file {q_entry}"
 
