@@ -16,10 +16,12 @@
   - Alternatively, use `polymake` from OSCAR / SageMath, or route SubTropica to a remote Linux SSH/Slurm profile.
 - **SubTropica + `HyperFLINT`**:
   - `./scripts/setup_deps.sh` installs Homebrew `libomp` and `mimalloc`, builds static `libflint.a` (via `HyperFLINT/scripts/build_static_flint.sh`) when Mathematica headers are present, and compiles both `hyperflint-cli` and `hyperflint_librarylink` into `HyperFLINT/build-release/` (auto-discovered by `SubTropica.wl`).
-  - If macOS Gatekeeper quarantines downloaded `HyperFLINT` dylibs, clear the extended attribute:
+  - A `failed to load` message for `dist/macos-arm64` can indicate a Git LFS pointer, a wrong architecture or a missing dependency. Keep Gatekeeper enabled. For a managed `feynall-fast` installation, use a native terminal and install any missing prerequisites with `brew install cmake pkgconf gmp mpfr flint libomp`. From the plugin export or FeynALL repository, check the target before applying the repair. Stop jobs using the checkout first.
     ```bash
-    xattr -dr com.apple.quarantine ~/Library/Wolfram/Paclets/Repository/HyperFLINT*
+    python3 scripts/repair_hyperflint.py --with-spqr --dry-run
+    python3 scripts/repair_hyperflint.py --with-spqr
     ```
+  - Omit `--with-spqr` if Blade's paired FiniteFlow is unavailable. This leaves partial fractions optional. Load `Kernel/init.m` from the selected checkout in a fresh kernel so its companion packages are on `$Path`. Verify the native library and partial fractions separately with `env_doctor(mode="verify")`.
 - **AMFlow 2.0 `desolver`**:
   - Built with Apple Clang + Homebrew `libomp` (`-Xpreprocessor -fopenmp`) so it links cleanly against Homebrew's `libc++`-built `yaml-cpp` (avoiding Homebrew GCC `libstdc++` ABI mismatches).
 

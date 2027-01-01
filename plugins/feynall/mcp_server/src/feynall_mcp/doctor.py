@@ -860,33 +860,73 @@ def _blade_finiteflow(blade_dir: Path) -> dict[str, str] | None:
     return None
 
 
-def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[str, Any] | None:
-    """Ask SubTropica which local LibraryLink candidate passed its version gate."""
+def _hyperflint_candidates(checkout: Path) -> list[Path]:
+    system = platform.system()
     name = {"Darwin": "libhyperflint_librarylink.dylib", "Windows": "hyperflint_librarylink.dll"}.get(
-        platform.system(), "libhyperflint_librarylink.so"
+        system, "libhyperflint_librarylink.so"
     )
+    dirs = ["build-release", "build-release/bundle", "bin", "bin/bundle", ""]
+    # Mirror stHFArchDir[] without picking up a dist build for a different host.
+    os_dir = {"Darwin": "macos", "Linux": "linux"}.get(system)
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(
+        platform.machine().lower()
+    )
+    if os_dir and arch:
+        dirs.append(f"dist/{os_dir}-{arch}")
     root = checkout / "HyperFLINT"
-    if not any((root / d / name).is_file() for d in ("build-release", "build-release/bundle", "bin", "")):
+    return [path for d in dirs if (path := root / d / name).is_file()]
+
+
+def _is_lfs_pointer(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            return f.readline(64).rstrip() == b"version https://git-lfs.github.com/spec/v1"
+    except OSError:
+        return False
+
+
+def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[str, Any] | None:
+    """Check the library SubTropica actually selected, including its native LR call."""
+    candidates = _hyperflint_candidates(checkout)
+    if not candidates:
         return None
-    env = dict(os.environ, FEYNALL_CHECK_SUBTROPICA=str(checkout))
+    env = dict(os.environ, FEYNALL_CHECK_SUBTROPICA=str(checkout), OMP_NUM_THREADS="1")
     result = {"backend": "librarylink", "status": "degraded"}
     try:
-        rc, stdout, _, timed_out = _run_wolfram_check(wolfram, "hyperflint_check.wl", env, 30)
-        if rc == 0 and not timed_out:
+        rc, stdout, stderr, timed_out = _run_wolfram_check(wolfram, "hyperflint_check.wl", env, 60)
+        if "General::stnsleak" in stdout + stderr:
+            result["namespace_leak"] = True
+        if timed_out:
+            return {**result, "note": "The HyperFLINT LibraryLink check timed out."}
+        if rc == 0:
             for line in stdout.splitlines():
                 if not line.startswith("FEYNALL_HF|"):
                     continue
                 info = json.loads(line.split("|", 1)[1])
                 required, found = info["required_version"], info["version"]
                 result.update(path=normalize_posix_path(info["path"]), version=found, required_version=required)
-                if info["matched"] is True and required and found == required:
-                    return {**result, "status": "ok"}
+                if info.get("namespace_leak") is True:
+                    result["namespace_leak"] = True
+                if isinstance(info.get("spqr"), bool):
+                    result["partial_fractions"] = {
+                        "backend": "SPQR" if info["spqr"] else "PolynomialQuotient",
+                        "verified": info.get("spqr_verified") is True,
+                    }
+                if info["matched"] is True and required and found == required and result["path"]:
+                    if info.get("verified") is True:
+                        return {**result, "status": "ok", "verified": True}
+                    return {**result, "note": "HyperFLINT loaded but its native hf_find_lr_orders check failed."}
                 if found and required and found != required:
                     result["note"] = f"HyperFLINT hf_version {found} does not match SubTropica {required}."
                     return result
+                break
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    result["note"] = "SubTropica could not confirm a compatible HyperFLINT LibraryLink library."
+    if all(_is_lfs_pointer(path) for path in candidates):
+        result.update(path=normalize_posix_path(candidates[0]), lfs_pointer=True)
+        result["note"] = f"HyperFLINT has only Git LFS pointers in this checkout. No native library at {result['path']}."
+    else:
+        result["note"] = "HyperFLINT LibraryLink failed to load or verify. Check the library architecture and dependencies."
     return result
 
 
@@ -1385,11 +1425,29 @@ def run_doctor(
             )
 
     if mode == "verify" and active_wl and engine_info["subtropica"]["configured_available"]:
-        hf = _probe_hyperflint_library(active_wl, Path(engine_info["subtropica"]["configured_path"]))
+        checkout = Path(engine_info["subtropica"]["configured_path"])
+        hf = _probe_hyperflint_library(active_wl, checkout)
         if hf:
+            partial = hf.pop("partial_fractions", {})
+            if partial:
+                tools["subtropica"]["partial_fractions"] = partial
+                if partial["backend"] == "SPQR" and not partial["verified"]:
+                    warnings.append("SubTropica enabled SPQR but its exact polynomial division check failed.")
             tools["hyperflint"] = hf
+            if hf.get("namespace_leak"):
+                warnings.append("SubTropica emitted General::stnsleak. Update the external SubTropica sources.")
             if hf["status"] != "ok":
                 warnings.append(hf["note"])
+            stale = hf.get("namespace_leak") or hf.get("lfs_pointer") or (
+                hf["status"] != "ok" and hf.get("required_version") == "1.2.16"
+            )
+            if stale and checkout.parts[-2:] == ("subtropica", "feynall-fast"):
+                fix_commands.append(
+                    "To replace an outdated feynall-fast installation, run 'python3 scripts/repair_hyperflint.py "
+                    "--dry-run'. Check the target directory, then rerun without --dry-run to back up and repair it. "
+                    "Add --with-spqr to enable partial fractions with Blade's paired FiniteFlow."
+                )
+            elif hf["status"] != "ok":
                 fix_commands.append(
                     "Rebuild the selected SubTropica checkout with the Wolfram SDK using "
                     "'bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint', then run STVersionInfo[]."

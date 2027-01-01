@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The AMFlow.cpp driver and local Kira jobs resolve chained Fermat symlinks on the worker so Fermat 6.5 can find its `BACKWARD` data. [Native regression tests](docs/nowolfram-backend.md#testing-the-native-calculation) check Kira reductions and Laurent coefficients through `eps^2` for a one-loop bubble and a two-loop sunrise.
 - Kira YAML generation now preserves `CenterDot[p, q]` kinematic rules, including squares and vanishing scalar products.
+- HyperFLINT verification detects host-specific `dist` libraries and Git LFS pointers, runs a native one-loop check and reports FiniteFlow/SPQR separately. The [managed repair command](docs/installation.md#repairing-an-external-subtropica-installation) rebuilds the pinned SubTropica fork and restores the previous installation if verification fails.
 
 ## [0.8.0] - 2027-01-01
 

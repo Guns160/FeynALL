@@ -384,6 +384,13 @@ def test_export_plugin_converter_end_to_end(tmp_path: Path):
     assert not (cld / "mcp_config.json").exists()
     assert not (cld / "rules").exists()
 
+    for plugin in (agy, cdx, cld):
+        repair = plugin / "scripts/repair_hyperflint.py"
+        assert (plugin / "scripts/build_hyperflint.sh").is_file()
+        dry = subprocess.run([sys.executable, str(repair), "--dry-run"], cwd=tmp_path,
+                             capture_output=True, text=True, check=True)
+        assert _load_json(plugin / "engines/subtropica/PATCH_VERSION.json")["fork_commit"] in dry.stdout
+
     version = _load_json(PLUGIN_ROOT / "plugin.json")["version"]
     agy_zip = out_dir / "antigravity" / f"feynall-antigravity-v{version}.zip"
     cdx_zip = out_dir / "codex" / f"feynall-codex-v{version}.zip"

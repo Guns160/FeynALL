@@ -238,11 +238,60 @@ startup with ``If[$FrontEnd =!= Null, MathematicaMCP`StartMCPServer[]]``.
 To diagnose a failed job, inspect the reported `.err` log and rerun its script
 with `WolframKernel -noinit -noprompt -script /absolute/path/to/solution.wl`.
 
-**HyperFLINT** must match the selected SubTropica version. When verify mode
-reports a mismatch (for example `1.2.16` versus `2.0.0`), run the following
-from the FeynALL source checkout with the Wolfram LibraryLink headers installed.
-Set `FEYNALL_ENGINES_DIR` to the parent of `subtropica/` for a custom engine root.
-Check the dry run targets the same checkout as `resolved_paths.subtropica.path`.
+### Repairing an external SubTropica installation
+
+Run `env_doctor(mode="verify")` to check the selected LibraryLink library.
+The probe checks the ABI version and calls the native `hf_find_lr_orders`
+entry point on a one-loop box. It includes the host's `HyperFLINT/dist/<platform>`
+directory. A small text file beginning with `version https://git-lfs.github.com/spec/v1`
+is a Git LFS pointer. It cannot be loaded as a dynamic library.
+
+For an old managed checkout such as `~/.feynall/engines/subtropica/feynall-fast`
+at 1.2.16, a missing native library, or `General::stnsleak`, use the repair
+script from the FeynALL source tree or the unpacked plugin. First save work and stop jobs using this
+checkout. Set `FEYNALL_ENGINES_DIR` to the parent of `subtropica/` if needed.
+Compare the dry-run target with `resolved_paths.subtropica.path` before proceeding.
+
+```bash
+python3 scripts/repair_hyperflint.py --dry-run
+python3 scripts/repair_hyperflint.py
+```
+
+This requires Git, Python 3.9+, a C++17 compiler, CMake, pkg-config, FLINT,
+GMP, MPFR and an activated Wolfram kernel with `WolframLibrary.h`. On Apple
+Silicon install missing build dependencies with
+`brew install cmake pkgconf gmp mpfr flint libomp`. Use `--kernel /path/to/WolframKernel`
+and `WOLFRAM_LIBRARY_INCLUDE_DIR` for a custom SDK. The script fetches the
+SubTropica tag in `PATCH_VERSION.json`, verifies the commit and builds the CLI
+and LibraryLink from source. macOS also builds static FLINT and checks the
+library's exported symbols. The script runs a fresh kernel before and after
+switching directories, keeps the old checkout in a sibling
+`feynall-fast.backup-*` directory, and restores it if the final check fails.
+Restart any kernels which already loaded SubTropica.
+
+**Partial fractions** use a separate backend. When loading SubTropica prints
+`FF/SPQR auto-detect aborted`, add `--with-spqr` to both repair commands.
+This installs SPQR 1.0.4 in the new checkout, uses Blade's paired FiniteFlow
+library, disables SPQR's startup update check and verifies an exact quotient
+and remainder. Set `FEYNALL_BLADE_DIR` for a custom Blade location.
+The Wolfram user startup files stay unchanged. Verify mode reports this result
+under `tools.subtropica.partial_fractions`, independently of `tools.hyperflint`.
+
+For a manual check, start a fresh kernel and use the same loader as FeynALL.
+It adds the checkout to `$Path` so Wolfram can find the local FiniteFlow and
+SPQR packages. For the default location run
+
+```wolfram
+Get[FileNameJoin[{$HomeDirectory, ".feynall", "engines", "subtropica", "feynall-fast", "Kernel", "init.m"}]];
+SubTropica`STVersionInfo[]
+HyperIntica`$UseFFPolynomialQuotient
+```
+
+The last expression should be `True` when installed with `--with-spqr`.
+
+To keep the current SubTropica sources and rebuild just their matching ABI,
+use the existing installer. This also suits a custom checkout that must remain
+on its current version. Check the dry-run path and channel first.
 
 ```bash
 bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint --dry-run
@@ -250,7 +299,8 @@ bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint
 ```
 
 In a fresh kernel load SubTropica and confirm that `STVersionInfo[]["LibraryVersionMatch"]`
-is `True`. The rebuild keeps the macOS static dependency and symbol checks in place.
+and `STVersionInfo[]["UseLibraryLink"]` are both `True`. Then rerun verify mode
+and check `tools.hyperflint.verified`.
 
 ---
 

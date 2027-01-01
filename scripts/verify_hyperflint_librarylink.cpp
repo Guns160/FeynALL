@@ -6,8 +6,12 @@
 // across single-facet LR search, multi-facet OpenMP batch scan, real 1L/2L/3L
 // Feynman Symanzik polynomials, non-LR detection, and repeated reload cycles.
 //
-// Compile:
-//   c++ -std=c++17 -O2 -I<wl_inc_dir> scripts/verify_hyperflint_librarylink.cpp -ldl -o verify_hf_ll
+// The production kernel supplies OpenMP symbols at load time. Keep that
+// runtime linked into this host even though it uses no OpenMP pragmas.
+// Linux (GCC):
+//   c++ -std=c++17 -O2 -I<wl_inc_dir> scripts/verify_hyperflint_librarylink.cpp -Wl,--no-as-needed -fopenmp -ldl -o verify_hf_ll
+// macOS (Homebrew libomp):
+//   clang++ -std=c++17 -O2 -I<wl_inc_dir> scripts/verify_hyperflint_librarylink.cpp -L"$(brew --prefix libomp)/lib" -Wl,-rpath,"$(brew --prefix libomp)/lib" -lomp -o verify_hf_ll
 // Run:
 //   ./verify_hf_ll /path/to/libhyperflint_librarylink.{dylib,so} /path/to/mzv_reductions.json
 
