@@ -424,6 +424,11 @@ def test_supervisor_license_retry_exhausted_reports_no_license_seat(tmp_path: Pa
 
 
 def test_supervisor_license_retry_respects_overall_timeout_and_waiting_status(tmp_path: Path) -> None:
+    from typing import get_args
+
+    from feynall_mcp.runners.base import JobState
+
+    assert "WAITING_LICENSE" in get_args(JobState)
     ws = tmp_path / "ws_lic_timeout"
     stage_dir = ws / "05_analytic"
     stage_dir.mkdir(parents=True)
