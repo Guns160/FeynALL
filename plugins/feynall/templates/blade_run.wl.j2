@@ -33,11 +33,11 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
 
   BLNthreads = {{ threads | default(1) }};
   If[IntegerQ[$MaxLicenseProcesses] && $MaxLicenseProcesses <= 2, BLNthreads = 1];
-  targets = Map[BL[{{ family_id }}, #] &, {{ wl_list(targets_wl) }}];
+  targets = Map[BL[{{ family_wl | default(family_id) }}, #] &, {{ wl_list(targets_wl) }}];
   Print["[FeynALL][Blade] Defining family {{ family_id }}..."];
   tSetup = First @ AbsoluteTiming[
     If[CheckAbort[BLFamilyDefine[
-      {{ family_id }}, d,
+      {{ family_wl | default(family_id) }}, d,
       {{ wl_list(propagators_wl) }},
       {{ wl_list(loops_wl) }},
       {{ wl_list(external_momenta_wl) }},
@@ -52,9 +52,9 @@ Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
     CheckAbort[BLReduce[targets, {}, "ReadCacheQ" -> False], $Failed]
   ];
 
-  rules = BLFamilyInf[{{ family_id }}]["MastersRules"];
+  rules = BLFamilyInf[{{ family_wl | default(family_id) }}]["MastersRules"];
   If[!MatchQ[rules, {___Rule}], Print["[FeynALL][ERROR] Missing Blade master rules"]; Exit[1]];
-  masters = BLFamilyInf[{{ family_id }}]["Masters"] /. rules;
+  masters = BLFamilyInf[{{ family_wl | default(family_id) }}]["Masters"] /. rules;
   reduced = reduced /. rules;
   If[!ListQ[reduced] || Length[reduced] =!= Length[targets] || !ListQ[masters] ||
      !ContainsAll[masters, DeleteDuplicates[Cases[reduced, _BL, Infinity]]] ||

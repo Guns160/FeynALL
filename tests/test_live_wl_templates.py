@@ -562,13 +562,13 @@ def test_live_blade_assembly_only_omits_proven_zeros(tmp_path: Path, omit_massiv
     blade.mkdir()
     (blade / "install.m").touch()
     (blade / "Blade.wl").write_text(
-        'BLFamilyDefine[___] := Null;\n'
+        'BLFamilyDefine[id_, ___] := If[Head[id] =!= Symbol, Exit[33]];\n'
         'BLReduce[ts_, ___] := (testMasters = ts);\n'
         'BLFamilyInf[_] := <|"MastersRules" -> {}, "Masters" -> testMasters|>;\n'
     )
     spec = tmp_path / "family.json"
     spec.write_text(json.dumps({
-        "family_id": "bubble", "loops": ["k"], "external_momenta": ["p"],
+        "family_id": "bub1l_m0", "loops": ["k"], "external_momenta": ["p"],
         "kinematics_wl": ["p^2 -> -1"], "propagators_wl": ["k^2", "(k + p)^2 - 1"],
         "amplitude_terms": [
             {"indices": [1, 0], "coeff_wl": "7"},

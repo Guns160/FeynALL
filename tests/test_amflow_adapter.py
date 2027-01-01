@@ -38,6 +38,37 @@ def generate(ws, gauge=False, **options):
     return Path(result["entry_script_path"])
 
 
+@pytest.mark.parametrize("name", ["bub1l_m0", "bub1l-m0", "bub1l.m0", "12", "I", "feynallFamily1", "targets", "sol", "bladeDir"])
+def test_public_id_has_one_unambiguous_engine_symbol(tmp_path, name):
+    import re
+
+    from feynall_mcp.conventions import translate_family_to_amflow, translate_family_to_blade
+    from feynall_mcp.encoding import wl_family_symbol
+
+    family = {"family_id": name, "loops": ["k"], "external_momenta": ["p"],
+              "kinematics_wl": ["p^2 -> s"], "propagators_wl": ["k^2", "(k+p)^2"]}
+    source = tmp_path / "family.json"
+    source.write_text(json.dumps(family))
+    symbol = wl_family_symbol(name)
+    assert re.fullmatch(r"[a-z][A-Za-z0-9]*", symbol)
+    assert symbol != name and symbol != wl_family_symbol(symbol)
+    for stage, translator in (("amflow", translate_family_to_amflow), ("ibp_blade", translate_family_to_blade)):
+        options = {"integrals": [[1, 1]], "numeric_point": {"s": -1}}
+        entry = server.generate_script(stage, str(tmp_path), str(source), options)
+        path = Path(entry["entry_script_path"])
+        text = path.read_text()
+        assert name in path.name and f'"family_id" -> "{name}"' in text
+        translated = translator(family, [[1, 1]])["target_expressions"]
+        assert translated["family_id"] == name and translated["family_wl"] == symbol
+        if stage == "amflow":
+            assert f'AMFlowInfo["Family"]       = {symbol};' in text
+            assert f"j[{symbol}, 1, 1]" in text
+            assert translated["targets_wl"] == f"{{j[{symbol}, 1, 1]}}"
+        else:
+            assert f"BL[{symbol}, #]" in text and f"BLFamilyInf[{symbol}]" in text
+            assert translated["targets_wl"] == [f"BL[{symbol}, {{1, 1}}]"]
+
+
 def test_blade_explicit_path_and_guard(tmp_path):
     script = generate(tmp_path, gauge=True, blade_dir="/opt/计算/Blade").read_text()
     assert 'reducer = "Blade"' in script

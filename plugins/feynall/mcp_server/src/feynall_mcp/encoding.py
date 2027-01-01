@@ -145,6 +145,30 @@ def validate_identifier(value: str, field_name: str = "identifier") -> str:
     return value
 
 
+def wl_family_symbol(family_id: str) -> str:
+    """Keep public IDs intact while using a single unambiguous engine symbol.
+
+    Underscores are Wolfram patterns, punctuation is arithmetic, and capitalized
+    names can resolve to built-ins. Reserve the prefix to avoid aliasing a user
+    ID with an encoded one. A bounded name also fits engine cache directories.
+    """
+    validate_identifier(family_id, "family_id")
+    prefix = "feynallFamily"
+    # Local or assigned names in the templates can capture a family inside j[...] or BL[...].
+    if (
+        re.fullmatch(r"[a-z][A-Za-z0-9]*", family_id)
+        and not family_id.startswith(prefix)
+        and family_id not in {
+            "d", "eps", "j", "targets", "reduced", "masters", "rules", "outDir", "outJson",
+            "tStart", "tSetup", "tReduce", "tSolve", "tPost", "summaryAssoc", "nLoops",
+            "targetMaxOrd", "safeEpsOrder", "precisionDigits", "sol", "applyMsbar", "resultsList",
+            "bladeDir", "feynallMsgLog", "feynallCollectMessages", "feynallCleanStr",
+        }
+    ):
+        return family_id
+    return prefix + hashlib.sha256(family_id.encode("ascii")).hexdigest()[:32]
+
+
 def validate_workspace_path(
     path: str | Path,
     workspace_root: str | Path,

@@ -23,6 +23,7 @@ from feynall_mcp.conventions import (
     compute_amflow_epsorder,
     detect_kinematic_region,
     detect_linear_propagators,
+    dimension_base,
     kinematics_to_centerdot,
     qft_to_msbar_factor,
     to_centerdot_expr,
@@ -35,6 +36,7 @@ from feynall_mcp.encoding import (
     normalize_posix_path,
     resolve_plugin_root,
     validate_identifier,
+    wl_family_symbol,
     validate_workspace_path,
 )
 from feynall_mcp.nowolfram import (
@@ -160,10 +162,7 @@ def _dimension_base(opts, spec, fam, ws: Path) -> int:
     if dimension is None and (ws / "project.json").is_file():
         project = json.loads((ws / "project.json").read_text(encoding="utf-8"))
         dimension = (project.get("conventions") or {}).get("dimension")
-    match = re.fullmatch(r"\s*([1-9][0-9]*)\s*-\s*2\s*\*?\s*eps\s*", str(dimension or "4 - 2*eps"))
-    if not match:
-        raise ValueError("dimension must be D0 - 2*eps with positive integer D0")
-    return int(match[1])
+    return dimension_base(dimension or "4 - 2*eps")
 
 
 def _generate_pysecdec_aux(
@@ -987,6 +986,7 @@ def generate_stage_scripts(
             "cut_wl": list(map(str, cuts)),
             "blade_prescriptions_wl": list(map(str, pres)) if pres is not None else None,
             "family_id": fam["family_id"],
+            "family_wl": wl_family_symbol(fam["family_id"]),
             "loops_wl": _validate_wl_list(fam["loops"], field_name="loops_wl", allow_rules=False),
             "external_momenta_wl": _validate_wl_list(
                 fam.get("external_momenta", []), field_name="external_momenta_wl", allow_rules=False
@@ -1154,11 +1154,13 @@ def generate_stage_scripts(
             raise ValueError("AMFlow prescriptions must be -1, 0 or 1")
         if any(type(x) is not int or x not in (0, 1) for x in cuts):
             raise ValueError("AMFlow cuts must be 0 or 1")
+        family_wl = wl_family_symbol(fam["family_id"])
         ctx = {
             "header_comment": header,
             "d0": _dimension_base(opts, spec, fam, ws),
             "amflow_dir_wl": encode_wl_path(amflow_dir, quote=True),
             "family_id": fam["family_id"],
+            "family_wl": family_wl,
             "loops_wl": loops,
             "legs_wl": legs_wl,
             "conservation_wl": conservation_wl,
@@ -1172,7 +1174,7 @@ def generate_stage_scripts(
                 f"{encode_wl_string(str(k), quote=True)} -> {encode_wl_string(str(v), quote=True)}"
                 for k, v in num_pt.items()
             ) + "|>",
-            "targets_wl": [f"j[{fam['family_id']}, {', '.join(str(a) for a in vec)}]" for vec in targets],
+            "targets_wl": [f"j[{family_wl}, {', '.join(str(a) for a in vec)}]" for vec in targets],
             "precision_digits": int(opts.get("precision_digits", 30)),
             "target_max_eps_order": target_max_ord,
             "amflow_epsorder": amflow_eps,

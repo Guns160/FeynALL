@@ -73,7 +73,7 @@ Module[{tStart, tSetup, tSolve, tPost, outJson, nLoops, targetMaxOrd,
     SetAMFOptions["SkipReduction" -> True];
     {% endif %}
 
-    AMFlowInfo["Family"]       = {{ family_id }};
+    AMFlowInfo["Family"]       = {{ family_wl | default(family_id) }};
     AMFlowInfo["Loop"]         = {{ wl_list(loops_wl) }};
     AMFlowInfo["Leg"]          = {{ wl_list(legs_wl) }};
     AMFlowInfo["Conservation"] = {{ wl_list(conservation_wl | default("{}")) }};
