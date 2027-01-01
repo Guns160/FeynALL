@@ -29,8 +29,6 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-import mpmath
-
 from feynall_mcp.conventions import detect_kinematic_region, detect_linear_propagators
 from feynall_mcp.encoding import normalize_posix_path, validate_workspace_path
 
@@ -410,10 +408,6 @@ def build_pysecdec_spec(
 # ---------------------------------------------------------------------------
 
 
-def _mpc(val: Mapping[str, Any], re_key: str = "re", im_key: str = "im") -> mpmath.mpc:
-    return mpmath.mpc(mpmath.mpf(str(val.get(re_key, "0"))), mpmath.mpf(str(val.get(im_key, "0"))))
-
-
 def _as_entry_map(data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for item in _entries(data):
@@ -449,6 +443,13 @@ def compare_amflow_pysecdec(
     ``inconclusive_rel_error`` of the order's magnitude (or master scale on a vanishing order).
     AMFlow orders strictly above pySecDec's truncation order are skipped.
     """
+    # The server imports this module for schema bounds even for unrelated CLI
+    # commands. Load arbitrary-precision arithmetic only for a comparison.
+    import mpmath
+
+    def _mpc(val: Mapping[str, Any]) -> mpmath.mpc:
+        return mpmath.mpc(mpmath.mpf(str(val.get("re", "0"))), mpmath.mpf(str(val.get("im", "0"))))
+
     _validate_sigma_tolerance(sigma_tolerance)
     dps = 40
     numeric = _as_entry_map(numeric_data)

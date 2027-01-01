@@ -164,20 +164,14 @@ def validate_workspace_path(
     else:
         candidate = candidate_raw.resolve()
 
-    allowed_roots: list[Path] = [ws_resolved]
-    data_dir = resolve_data_dir()
-    allowed_roots.append(data_dir)
+    # Resolve symlinks first. Ordinary workspace I/O needs no plugin-data
+    # directory creation, nor filesystem lookups for the optional roots.
+    if candidate.is_relative_to(ws_resolved) or candidate.is_relative_to(resolve_data_dir()):
+        return candidate
     if not write:
         for extra in allow_readonly_roots:
-            if extra:
-                allowed_roots.append(Path(extra).expanduser().resolve())
-
-    for root in allowed_roots:
-        try:
-            candidate.relative_to(root)
-            return candidate
-        except ValueError:
-            continue
+            if extra and candidate.is_relative_to(Path(extra).expanduser().resolve()):
+                return candidate
 
     action = "write" if write else "read"
     raise PathSecurityError(
