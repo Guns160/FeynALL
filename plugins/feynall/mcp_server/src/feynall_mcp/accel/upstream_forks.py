@@ -124,8 +124,11 @@ def default_engines_config() -> dict[str, Any]:
 
 
 def load_engines_config(workspace_dir: str | Path | None = None) -> dict[str, Any]:
+    return _read_engines_config(engines_config_path(), workspace_dir)
+
+
+def _read_engines_config(epath: Path, workspace_dir: str | Path | None) -> dict[str, Any]:
     cfg = default_engines_config()
-    epath = engines_config_path()
     if epath.is_file():
         raw = yaml.safe_load(epath.read_text(encoding="utf-8")) or {}
         if isinstance(raw, dict):
@@ -331,9 +334,13 @@ def configure_accel(
     return {"saved_to": saved_to, "accel": cfg["accel"], "resolved_paths": resolve_engine_paths(workspace_dir)}
 
 
-def _engine_inventory(cfg: dict[str, Any], *, active_only: bool) -> dict[str, Any]:
+def _engine_inventory(
+    workspace_dir: str | Path | None, *, active_only: bool, selected: EngineName | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Resolve registered and setup-script installations without writing engines.yaml."""
-    roots = [resolve_data_dir() / "engines"]
+    config_path = engines_config_path()
+    cfg = _read_engines_config(config_path, workspace_dir)
+    roots = [config_path.parent / "engines"]
     for key in ("FEYNALL_ENGINES_DIR", "FEYNALL_ENGINES_ROOT"):
         extra = os.environ.get(key, "").strip()
         if extra:
@@ -343,6 +350,8 @@ def _engine_inventory(cfg: dict[str, Any], *, active_only: bool) -> dict[str, An
     roots = list(dict.fromkeys(roots))
     installed: dict[str, Any] = {}
     for engine, channels in FORK_REGISTRY.items():
+        if selected is not None and engine != selected:
+            continue
         installed[engine] = {}
         for channel, spec in channels.items():
             if active_only and channel != cfg["accel"][f"{engine}_channel"]:
@@ -364,13 +373,20 @@ def _engine_inventory(cfg: dict[str, Any], *, active_only: bool) -> dict[str, An
                 solver = path / "diffeq_solver" / "desolver"
                 record["desolver_bin"] = normalize_posix_path(solver) if solver.is_file() else None
             installed[engine][channel] = record
-    return installed
+    return cfg, installed
+
+
+def resolve_engine_path(engine: EngineName, workspace_dir: str | Path | None = None) -> str | None:
+    """Resolve just the requested stage without probing unrelated engines or building load headers."""
+    cfg, installed = _engine_inventory(workspace_dir, active_only=True, selected=engine)
+    channel = cfg["accel"][f"{engine}_channel"]
+    return installed[engine].get(channel, {}).get("path")
 
 
 def resolve_engine_paths(workspace_dir: str | Path | None = None) -> dict[str, Any]:
     """Resolve active SubTropica & AMFlow paths and Mathematica load snippets for generate_script."""
-    cfg = load_engines_config(workspace_dir)
-    return _active_paths(cfg["accel"], _engine_inventory(cfg, active_only=True))
+    cfg, installed = _engine_inventory(workspace_dir, active_only=True)
+    return _active_paths(cfg["accel"], installed)
 
 
 def _active_paths(accel: dict[str, Any], installed: dict[str, Any]) -> dict[str, Any]:
@@ -410,8 +426,7 @@ def _active_paths(accel: dict[str, Any], installed: dict[str, Any]) -> dict[str,
 
 
 def get_accel_status(workspace_dir: str | Path | None = None) -> dict[str, Any]:
-    cfg = load_engines_config(workspace_dir)
-    installed = _engine_inventory(cfg, active_only=False)
+    cfg, installed = _engine_inventory(workspace_dir, active_only=False)
     return {
         "accel": cfg["accel"],
         "fork_registry": FORK_REGISTRY,
