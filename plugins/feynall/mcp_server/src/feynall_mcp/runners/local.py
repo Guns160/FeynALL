@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 
 from feynall_mcp.doctor import (
@@ -45,6 +45,51 @@ from feynall_mcp.runners.base import (
     parse_tool_progress,
 )
 from feynall_mcp.wl_guard import validate_trusted_executable_path
+
+
+def standalone_amflow_inputs(
+    entry: Path, stage_dir: Path, tools: dict[str, Any], *, local_workspace: Path | None = None,
+) -> dict[Path, Path] | None:
+    """Return only the self-contained driver and its explicitly named local tools.
+
+    Ordinary scripts have no manifest and retain full-directory staging. In
+    particular, never carry a previous job's outputs/ or logs into a new solve.
+    """
+    if entry.suffix != ".py":
+        return None
+    with entry.open("rb") as script:
+        script.readline(256)
+        marker = b"# FEYNALL_AMFLOW_CPP_TOOLS="
+        line = script.readline(65536)
+    if not line.startswith(marker):
+        return None
+    configured = json.loads(line[len(marker):])
+    root = stage_dir.resolve()
+    files = {Path(entry.name): entry}
+    for key, variable in (
+        ("amflow_cli", "FEYNALL_AMFLOW_CLI"), ("kira", "FEYNALL_KIRA_EXECUTABLE"),
+        ("fermat", "FERMATPATH"), ("python", None),
+    ):
+        env = os.environ.get(variable) if variable and local_workspace is not None else None
+        raw = str(tools.get(key) or env or configured.get(key) or "").strip()
+        if not raw or raw.startswith("~") or Path(raw).is_absolute() or PureWindowsPath(raw).drive:
+            continue  # resolved on the worker
+        rel = Path(raw)
+        if ".." in rel.parts:
+            raise ValueError(f"Relative {key} must be inside the staged driver directory")
+        source = (root / rel).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError(f"Relative {key} resolves outside the staged driver directory")
+        if not source.is_file():
+            if "/" not in raw and "\\" not in raw:
+                continue  # a bare executable name may be on the worker's PATH
+            raise ValueError(f"Relative {key} not found next to the staged driver: {raw}")
+        if not os.access(source, os.X_OK):
+            raise ValueError(f"Relative {key} is not executable: {raw}")
+        if local_workspace is not None and os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1":
+            validate_trusted_executable_path(root / rel, workspace_dir=local_workspace)
+        files[rel] = source
+    return files
 
 
 def auto_extras_env(
@@ -1033,16 +1078,27 @@ class LocalRunner(ExecutionRunner):
                     error_summary=err_msg,
                 )
 
-        staged_dir.mkdir(parents=True, exist_ok=True)
+        selected = None
+        if needs_ascii_stage and stage == "amflow_cpp":
+            selected = standalone_amflow_inputs(
+                entry_path, stage_input_dir, self.profile.get("tools") or {}, local_workspace=workspace_dir,
+            )
+        staged_dir.mkdir(parents=True, exist_ok=selected is None)
         logs_dir.mkdir(parents=True, exist_ok=True)
         if needs_ascii_stage:
-            if staged_inputs.exists():
-                shutil.rmtree(staged_inputs)
-            if stage_input_dir.exists() and stage_input_dir.is_dir():
-                shutil.copytree(stage_input_dir, staged_inputs)
+            if selected is not None:
+                for rel, source in selected.items():
+                    dst = staged_inputs / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, dst)
             else:
-                staged_inputs.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(entry_path, staged_inputs / entry_path.name)
+                if staged_inputs.exists():
+                    shutil.rmtree(staged_inputs)
+                if stage_input_dir.is_dir():
+                    shutil.copytree(stage_input_dir, staged_inputs)
+                else:
+                    staged_inputs.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(entry_path, staged_inputs / entry_path.name)
             cwd = staged_inputs
         else:
             cwd = entry_path.parent
@@ -1058,6 +1114,8 @@ class LocalRunner(ExecutionRunner):
         env_extra.update(auto_extras_env(tools, env_extra["PATH"], stage=stage))
         if stage == "amflow_cpp":
             env_extra["FEYNALL_JOB_WORKSPACE"] = str(workspace_dir.resolve())
+            if needs_ascii_stage:
+                env_extra["FEYNALL_AMFLOW_CPP_STAGING"] = "local"
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)

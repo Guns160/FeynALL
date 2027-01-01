@@ -21,6 +21,7 @@ from feynall_mcp.runners.base import (
     LogChunkResult,
     parse_tool_progress,
 )
+from feynall_mcp.runners.local import standalone_amflow_inputs
 
 
 def build_ssh_base_argv(host: str) -> list[str]:
@@ -68,17 +69,37 @@ def build_remote_tool_command(
         return f"{py} {q_entry}"
     if stage == "amflow_cpp" and entry_name.endswith(".py"):
         py = shlex.quote(str(tools.get("python", "python3")))
-        env_parts: list[str] = []
+        env_parts = ["FEYNALL_AMFLOW_CPP_STAGING=remote"]
         if tools.get("amflow_cli"):
             env_parts.append(f"FEYNALL_AMFLOW_CLI={shlex.quote(str(tools['amflow_cli']))}")
         if tools.get("kira"):
             env_parts.append(f"FEYNALL_KIRA_EXECUTABLE={shlex.quote(str(tools['kira']))}")
         if tools.get("fermat"):
             env_parts.append(f"FERMATPATH={shlex.quote(str(tools['fermat']))}")
-        env_prefix = (" ".join(env_parts) + " ") if env_parts else ""
-        return f"{env_prefix}{py} {q_entry}"
+        return f"{' '.join(env_parts)} {py} {q_entry}"
     ws = shlex.quote(str(tools.get("wolframscript", "wolframscript")))
     return f"{ws} -file {q_entry}"
+
+
+def prepare_stage_inputs(
+    q_dir: str, entry: Path, stage_dir: Path, tools: dict[str, Any],
+) -> tuple[str, bytes]:
+    """Build the input archive and extraction command shared by Linux workers."""
+    selected = standalone_amflow_inputs(entry, stage_dir, tools)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        if selected is not None:
+            for rel, source in selected.items():
+                tf.add(source, arcname=rel.as_posix())
+        elif stage_dir.is_dir():
+            for item in stage_dir.rglob("*"):
+                if item.is_file():
+                    tf.add(item, arcname=normalize_posix_path(item.relative_to(stage_dir)))
+        else:
+            tf.add(entry, arcname=entry.name)
+    # Never reuse a previous solve's work or logs, even on a job ID collision.
+    mkdir = f"mkdir -p {q_dir} && mkdir" if selected is not None else "mkdir -p"
+    return f"{mkdir} {q_dir}/work {q_dir}/logs && tar -xzf - -C {q_dir}/work", buf.getvalue()
 
 
 class SSHRunner(ExecutionRunner):
@@ -98,17 +119,8 @@ class SSHRunner(ExecutionRunner):
         return subprocess.run(argv, input=input_bytes, capture_output=True, timeout=timeout, check=False)
 
     def _stage_inputs_remote(self, run_dir: str, entry_path: Path, stage_input_dir: Path) -> None:
-        buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-            if stage_input_dir.exists() and stage_input_dir.is_dir():
-                for item in stage_input_dir.rglob("*"):
-                    if item.is_file():
-                        tf.add(item, arcname=normalize_posix_path(item.relative_to(stage_input_dir)))
-            else:
-                tf.add(entry_path, arcname=entry_path.name)
-
-        q_dir = shlex.quote(run_dir)
-        prep = self._ssh_exec(f"mkdir -p {q_dir}/work {q_dir}/logs && tar -xzf - -C {q_dir}/work", input_bytes=buf.getvalue(), timeout=120)
+        command, archive = prepare_stage_inputs(shlex.quote(run_dir), entry_path, stage_input_dir, self.profile.get("tools") or {})
+        prep = self._ssh_exec(command, input_bytes=archive, timeout=120)
         if prep.returncode != 0:
             raise RuntimeError(f"SSH staging failed: {prep.stderr.decode('utf-8', errors='replace')}")
 

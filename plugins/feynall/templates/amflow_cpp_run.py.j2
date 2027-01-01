@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# FEYNALL_AMFLOW_CPP_TOOLS={{ staged_tools_json | default("{}") }}
 # ============================================================================
 #  FeynALL Stage 5b (Wolfram-free): amflow-cpp (amflow_cli) Numerical Driver
 #  {{ header_comment }}
@@ -26,11 +27,13 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 SPEC = json.loads({{ spec_json_literal }})
 OUTPUT_JSON = {{ output_json_literal }}
 REQUEST_JSON = {{ request_json_literal }}
+STAGED_ARTIFACTS = {{ staged_artifacts_literal | default("{}") }}
 CONFIGURED_AMFLOW_CLI = {{ amflow_cli_literal }}
 CONFIGURED_KIRA_EXECUTABLE = {{ kira_executable_literal }}
 CONFIGURED_FERMAT_EXECUTABLE = {{ fermat_executable_literal }}
@@ -74,7 +77,11 @@ def resolve_amflow_cli(cli_override=None):
         or os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
         or os.path.join(os.path.expanduser("~"), ".feynall")
     )
-    engines_dir = os.environ.get("FEYNALL_ENGINES_DIR", "").strip() or os.path.join(data_dir, "engines")
+    engines_dir = (
+        os.environ.get("FEYNALL_ENGINES_DIR", "").strip()
+        or os.environ.get("FEYNALL_ENGINES_ROOT", "").strip()
+        or os.path.join(data_dir, "engines")
+    )
 
     explicit_candidates = [
         ("CLI --amflow-cli", cli_override),
@@ -103,6 +110,7 @@ def resolve_amflow_cli(cli_override=None):
     ]
     seen = set()
     for cand in search_candidates:
+        cand = os.path.expanduser(cand)
         if not cand or cand in seen:
             continue
         seen.add(cand)
@@ -138,6 +146,31 @@ def resolve_path(path_value, base_dir):
     if os.path.isabs(expanded):
         return expanded
     return os.path.normpath(os.path.join(base_dir, expanded))
+
+
+def artifact_paths(key, override, configured):
+    """Run against job-local files and retain intentionally configured workspace copies."""
+    if override:
+        return [resolve_path(override, SCRIPT_DIR)]
+    staging = os.environ.get("FEYNALL_AMFLOW_CPP_STAGING")
+    if staging not in ("local", "remote"):
+        return [resolve_path(configured, SCRIPT_DIR)]
+    name = STAGED_ARTIFACTS.get(key, os.path.basename(configured))
+    staged = os.path.normpath(os.path.join(SCRIPT_DIR, name))
+    # A generator-side absolute path is meaningless on an unrelated worker.
+    if staging == "remote" and not STAGED_ARTIFACTS.get("target_workspace"):
+        return [staged]
+    return list(dict.fromkeys((staged, resolve_path(configured, SCRIPT_DIR))))
+
+
+def write_artifact(paths, data):
+    for path in paths:
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as fh:
+            json.dump(data, fh, indent=2)
+            fh.write("\n")
+        os.replace(fh.name, path)
 
 
 def validate_request_payload(req):
@@ -216,10 +249,17 @@ def main():
     request = copy.deepcopy(SPEC["request"])
     validate_request_payload(request)
 
-    request_path = resolve_path(args.request_out or REQUEST_JSON, SCRIPT_DIR)
-    output_path = resolve_path(args.output_json or OUTPUT_JSON, SCRIPT_DIR)
-    work_dir = resolve_path(request.get("work_dir", "./amflow_cpp_work"), SCRIPT_DIR)
-    request["work_dir"] = work_dir
+    request_paths = artifact_paths("request", args.request_out, REQUEST_JSON)
+    output_paths = artifact_paths("output", args.output_json, OUTPUT_JSON)
+    request_path = request_paths[0]
+    output_path = output_paths[0]
+    work_root = request.get("work_dir", "./amflow_cpp_work")
+    if work_root.startswith("~"):
+        fail("Use an explicit or stage-relative work_dir, without home expansion")
+    staging = os.environ.get("FEYNALL_AMFLOW_CPP_STAGING")
+    if staging == "remote" or (staging == "local" and not os.path.isabs(work_root)):
+        work_root = STAGED_ARTIFACTS.get("work_root", work_root)
+    work_root = resolve_path(work_root, SCRIPT_DIR)
 
     blackbox = request.setdefault("amf_options", {}).setdefault("blackbox", {})
     amflow_cli = resolve_amflow_cli(args.amflow_cli)
@@ -238,14 +278,24 @@ def main():
             # The C++ default is a hardcoded host-specific path. Allow the
             # selected Kira installation to perform its own native lookup.
             blackbox[key] = ""
-    if os.path.realpath(output_path) == os.path.realpath(request_path):
+    request_files = {os.path.realpath(p) for p in request_paths}
+    output_files = {os.path.realpath(p) for p in output_paths}
+    if output_files & request_files:
         fail("Request and output paths must differ")
-    req_dir = os.path.dirname(request_path)
-    if req_dir:
-        os.makedirs(req_dir, exist_ok=True)
-    with open(request_path, "w", encoding="utf-8") as fh:
-        json.dump(request, fh, indent=2)
-        fh.write("\n")
+    protected = {os.path.realpath(__file__), os.path.realpath(amflow_cli)}
+    for key in ("source", "generator_source", "driver"):
+        if STAGED_ARTIFACTS.get(key):
+            protected.add(os.path.realpath(STAGED_ARTIFACTS[key]))
+    if STAGED_ARTIFACTS.get("staged_source"):
+        protected.add(os.path.realpath(os.path.join(SCRIPT_DIR, STAGED_ARTIFACTS["staged_source"])))
+    if protected & (request_files | output_files):
+        fail("Request and output paths must differ from the driver and input")
+
+    # Native cleanup may remove scratch subtrees. Give every invocation its
+    # own directory and immutable request, even for overlapping family runs.
+    os.makedirs(work_root, exist_ok=True)
+    request["work_dir"] = tempfile.mkdtemp(prefix="run-", dir=work_root)
+    write_artifact(request_paths, request)
 
     log(
         f"family={SPEC['family_id']} L={SPEC['loop_order']} targets={len(request['integrals'])} "
@@ -267,9 +317,10 @@ def main():
         log("--check OK (request JSON written and amflow_cli binary verified; solver not invoked)")
         return
 
-    os.makedirs(work_dir, exist_ok=True)
+    run_request = os.path.join(request["work_dir"], "request.json")
+    write_artifact([run_request], request)
     proc = subprocess.run(
-        [amflow_cli, request_path], cwd=SCRIPT_DIR,
+        [amflow_cli, run_request], cwd=SCRIPT_DIR,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -299,14 +350,7 @@ def main():
     if summary["precision_digits"] < SPEC["goal_digits"]:
         log(f"Arb uncertainty limits the reported precision to {summary['precision_digits']} digits")
 
-    out_dir = os.path.dirname(output_path)
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=out_dir, delete=False) as fh:
-        tmp_path = fh.name
-        json.dump(summary, fh, indent=2)
-        fh.write("\n")
-    os.replace(tmp_path, output_path)
+    write_artifact(output_paths, summary)
     log(f"Done in {summary['timing_sec']:.3f} s -> {output_path}")
 
 

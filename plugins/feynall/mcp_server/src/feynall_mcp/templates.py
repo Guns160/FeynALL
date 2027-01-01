@@ -6,10 +6,11 @@ import functools
 import hashlib
 import json
 import os
+import posixpath
 import re
 from datetime import datetime, timezone
 from fractions import Fraction
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -42,7 +43,6 @@ from feynall_mcp.nowolfram import (
     AMFLOW_CPP_TEMPLATE_NAME,
     build_amflow_cpp_spec,
     build_amflow_cpp_template_context,
-    resolve_amflow_cpp_cli,
 )
 from feynall_mcp.physics_checks import (
     INVARIANTS_REPORT_NAME,
@@ -454,13 +454,18 @@ def _generate_amflow_cpp(
     if type(apply_msbar) is not bool:
         raise ValueError("apply_msbar_factor must be a boolean")
     target_ws = opts.get("target_workspace_root")
-    amflow_cli = opts.get("amflow_cli") or (None if target_ws else resolve_amflow_cpp_cli())
+    # Auto-discovery belongs on the worker, which may have a different home,
+    # PATH, or operating system from the machine generating this script.
+    amflow_cli = opts.get("amflow_cli")
     kira_exe = opts.get("kira_executable")
     fermat_exe = opts.get("fermat_executable")
     stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["amflow_cpp"]
     out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
-    work_dir = opts.get("work_dir") or f"./amflow_cpp_work_{fam['family_id']}"
-    if not target_ws or not Path(work_dir).is_absolute():
+    work_dir = normalize_posix_path(opts.get("work_dir") or f"./amflow_cpp_work_{fam['family_id']}")
+    if work_dir.startswith("~"):
+        raise ValueError("Use an explicit or stage-relative work_dir, without home expansion")
+    work_path = None
+    if not target_ws or not PurePosixPath(work_dir).is_absolute():
         work_path = validate_workspace_path(out_dir / work_dir, ws, write=True)
         if work_path == ws or work_path == out_dir:
             raise ValueError("Use a dedicated work_dir for amflow_cpp")
@@ -489,22 +494,35 @@ def _generate_amflow_cpp(
     req_sidecar = validate_workspace_path(out_dir / req_filename, ws, write=True)
     fname = opts.get("output_filename") or f"run_amflow_cpp_{fam['family_id']}.py"
     entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    if len({spec_file, entry_script, req_sidecar}) != 3:
+        raise ValueError("amflow_cpp request, script and input must be distinct")
 
     if target_ws:
-        root = normalize_posix_path(target_ws).rstrip("/")
-        output_json = (
-            normalize_posix_path(str(custom_out_json))
-            if custom_out_json
-            else f"{root}/{stage_sub}/{AMFLOW_CPP_OUTPUT_NAME}"
-        )
-        request_json_target = f"{root}/{stage_sub}/{req_filename}"
+        root = PurePosixPath(posixpath.normpath(normalize_posix_path(target_ws)))
+        if not root.is_absolute():
+            raise ValueError("target_workspace_root must be an absolute path on the worker")
+
+        def on_target(local_path: Path) -> PurePosixPath:
+            return root / local_path.relative_to(ws).as_posix()
+
+        source, driver, request_file = map(on_target, (spec_file, entry_script, req_sidecar))
+        worker_work = on_target(work_path) if work_path is not None else None
+        output = on_target(out_dir) / AMFLOW_CPP_OUTPUT_NAME
+        if custom_out_json:
+            raw = driver.parent / normalize_posix_path(custom_out_json)
+            output = PurePosixPath(posixpath.normpath(str(raw)))
+        if not output.is_relative_to(root) or output == root:
+            raise ValueError("amflow_cpp output must be inside target_workspace_root")
     else:
-        output_json = normalize_posix_path(
-            validate_workspace_path(custom_out_json, ws, write=True)
-            if custom_out_json
-            else validate_workspace_path(out_dir / AMFLOW_CPP_OUTPUT_NAME, ws, write=True)
+        root = PurePosixPath(ws.as_posix())
+        worker_work = PurePosixPath(work_path.as_posix())
+        output_path = validate_workspace_path(custom_out_json or out_dir / AMFLOW_CPP_OUTPUT_NAME, ws, write=True)
+        source, driver, request_file, output = (
+            PurePosixPath(p.as_posix()) for p in (spec_file, entry_script, req_sidecar, output_path)
         )
-        request_json_target = normalize_posix_path(req_sidecar)
+    if output in (source, driver, request_file):
+        raise ValueError("amflow_cpp output must not overwrite the request, script or input")
+    output_json = str(output)
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     header = sanitize_header_comment(
@@ -513,17 +531,46 @@ def _generate_amflow_cpp(
     ctx = build_amflow_cpp_template_context(
         cpp_spec,
         output_json_path=output_json,
-        request_json_path=request_json_target,
+        request_json_path=str(request_file),
         amflow_cli=amflow_cli,
         kira_executable=kira_exe,
         fermat_executable=fermat_exe,
         header_comment=header,
     )
+    # Runners collect only the staged script directory. Preserve the relative
+    # path of artifacts outside the stage, even if the filenames are identical.
+    def staged_name(path: PurePosixPath) -> str:
+        if path.is_relative_to(driver.parent):
+            return str(path.relative_to(driver.parent))
+        return str(path.relative_to(root)) if path.is_relative_to(root) else path.name
+
+    staged_request, staged_output = staged_name(request_file), staged_name(output)
+    if staged_request == driver.name:
+        staged_request = f"requests/{staged_request}"
+    while staged_output in (staged_request, driver.name):
+        staged_output = f"results/{staged_output}"
+
+    # The driver carries the entire request. Only explicitly named relative
+    # executables can require accompanying files when a runner stages it.
+    ctx["staged_tools_json"] = json.dumps({
+        key: str(value) for key, value in (
+            ("amflow_cli", amflow_cli), ("kira", kira_exe), ("fermat", fermat_exe),
+        ) if value
+    })
+
+    ctx["staged_artifacts_literal"] = repr({
+        "request": staged_request,
+        "output": staged_output,
+        "source": str(source),
+        "generator_source": spec_file.as_posix(),
+        "driver": str(driver),
+        "staged_source": staged_name(source) if source.is_relative_to(driver.parent) else None,
+        "target_workspace": bool(target_ws),
+        "work_root": staged_name(worker_work) if worker_work is not None else work_dir,
+    })
     rendered = render_template(AMFLOW_CPP_TEMPLATE_NAME, ctx, templates_dir=templates_dir)
-    if req_sidecar == entry_script or spec_file in (req_sidecar, entry_script):
-        raise ValueError("amflow_cpp request, script and input must be distinct")
-    if not target_ws and Path(output_json) in (spec_file, entry_script, req_sidecar):
-        raise ValueError("amflow_cpp output must not overwrite the request, script or input")
+    req_sidecar.parent.mkdir(parents=True, exist_ok=True)
+    entry_script.parent.mkdir(parents=True, exist_ok=True)
     req_sidecar.write_text(json.dumps(cpp_spec["request"], indent=2) + "\n", encoding="utf-8")
     entry_script.write_text(rendered, encoding="utf-8")
 

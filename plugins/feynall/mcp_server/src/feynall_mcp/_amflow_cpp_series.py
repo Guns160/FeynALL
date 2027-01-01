@@ -10,6 +10,13 @@ def _is_exact_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _require_laurent_kinematics(point: Mapping[str, Any]) -> None:
+    # amflow_cli treats an assigned eps as a request for a single evaluation.
+    # It labels that value order zero even when the integral has poles.
+    if any(str(key).strip().removeprefix("Global`") == "eps" for key in point):
+        raise ValueError("Leave eps unset in numeric_point to request a Laurent expansion from amflow_cli")
+
+
 def _to_mpf_pair(val: Any) -> tuple[mpmath.mpf, mpmath.mpf]:
     if isinstance(val, mpmath.mpc):
         return mpmath.mpf(val.real), mpmath.mpf(val.imag)
@@ -177,6 +184,7 @@ def convert_amflow_cpp_output(
     work_dps = max(goal_digits + 25, 60)
     out_sig_digits = max(goal_digits + 5, 35)
     clean_kin_point = {str(k): str(v) for k, v in (kin_point or {}).items()}
+    _require_laurent_kinematics(clean_kin_point)
     measure_str = f"exp({loop_order}*EulerGamma*eps)" if apply_msbar_factor else "1"
 
     converted_integrals: list[dict[str, Any]] = []

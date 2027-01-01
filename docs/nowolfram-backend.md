@@ -67,16 +67,22 @@ python3 05_numeric/run_amflow_cpp_bubble.py --check
 python3 05_numeric/run_amflow_cpp_bubble.py
 ```
 
-The first invocation validates the request and locates the executable. The second performs the reduction and numerical solve. For this example with the default measure, the coefficients of `eps^-1` and `eps^0` should be 1 and 2. Check the process exit status before using any results from a previous run. On remote profiles, set `target_workspace_root` to the worker's workspace if using absolute output paths.
+The first invocation writes the request and locates the executable. The second performs the reduction and numerical solve. With the default measure, this example gives 1 and 2 for the coefficients of `eps^-1` and `eps^0`.
+
+### Running staged jobs
+
+The generated driver contains the request and resolves tools on the worker. Install the executables on that worker or configure relative executables next to the driver. The runner stages the driver and any selected relative executables. Each solve gets a new subdirectory under `work_dir` so native cleanup stays within that run. Use an explicit path or one relative to the script directory.
+
+Call `job_fetch_outputs` after a successful job and read the files for that job ID. A failed job can leave an earlier result in the original workspace. Remote jobs keep results in their own working directory. To keep another copy at an absolute worker path, set `target_workspace_root` to the worker's workspace and set `output_json_path` within it. Keep the input, script, request and output paths distinct.
 
 ## Conventions and limits
 
 - Supply one uncut, quadratic family per request, with standard positive Feynman prescriptions. Use Wolfram AMFlow or SubTropica for supported linear, eikonal or HQET cases. Complex kinematics, cuts and mixed prescriptions are rejected here.
-- Provide all real kinematic parameters. Prefer strings such as `"1/3"` or `"0.125"`. Decimals are converted to exact rational strings before reduction.
+- Provide all real kinematic parameters. Prefer strings such as `"1/3"` or `"0.125"`. Decimals are converted to exact rational strings before reduction. Leave `eps` unassigned in `numeric_point`. Setting it would request a value at a single point instead of a Laurent series.
 - `family.cut` has one entry per propagator. `family.prescription` has one entry per loop, as enforced by `FamilyConfig::build` in AMFlow.cpp [006a275](https://github.com/chang18/amflow-cpp/commit/006a27557d52d21afdca753b24b696a625f9bf0f).
 - For loop order `L`, the native `eps_order` is `target_max_eps_order + 2*L`. FeynALL validates the family, index vectors and contiguous Laurent coefficients, then applies `exp(L * EulerGamma * eps)` before truncation. Set `apply_msbar_factor=false` to keep the bare measure.
 - The tested native JSON driver prints up to 30 significant digits for Arb components. FeynALL propagates reported radii to `eps_absolute_uncertainty` and accounts for them in `compare_numeric`. Requested precision is a goal. Check the returned `precision_digits` and compare against independent analytic coefficients before relying on additional digits.
-- `compare_pysecdec_aux` provides an optional independent numerical check. Only a matching analytic and numeric comparison with current evidence can receive `DUAL_BACKEND_VERIFIED`.
+- `compare_pysecdec_aux` provides an optional independent numerical check. For each component the AMFlow interval must fit inside the pySecDec tolerance band. Partial overlap is inconclusive. Only a matching analytic and numeric comparison with current evidence can receive `DUAL_BACKEND_VERIFIED`.
 
 ## Reproducing the adapter test
 

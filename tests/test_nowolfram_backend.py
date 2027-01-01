@@ -5,13 +5,18 @@ All tests run hermetically with zero Mathematica and zero network access.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import platform
 import py_compile
+import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
+import time
+from dataclasses import asdict
 from pathlib import Path
 
 import mpmath
@@ -31,7 +36,7 @@ from feynall_mcp.nowolfram import (
     resolve_blade_cli,
 )
 from feynall_mcp.runners.slurm import SlurmRunner
-from feynall_mcp.runners.ssh import build_remote_tool_command
+from feynall_mcp.runners.ssh import build_remote_tool_command, prepare_stage_inputs
 from feynall_mcp.runners.wsl2 import _build_wsl_tool_cmd
 from feynall_mcp.schemas import MasterIntegralsNumericSpec
 from feynall_mcp.templates import render_template
@@ -677,8 +682,9 @@ def test_apply_msbar_factor_two_loop_cancellation_and_coverage_guard() -> None:
 
 
 def test_ssh_slurm_wsl2_amflow_cpp_dispatch(tmp_path: Path) -> None:
-    assert build_remote_tool_command("amflow_cpp", "run_amflow_cpp.py", {}, {}) == "python3 run_amflow_cpp.py"
-    assert _build_wsl_tool_cmd("amflow_cpp", "run_amflow_cpp.py", {}, {}) == "python3 run_amflow_cpp.py"
+    default = "FEYNALL_AMFLOW_CPP_STAGING=remote python3 run_amflow_cpp.py"
+    assert build_remote_tool_command("amflow_cpp", "run_amflow_cpp.py", {}, {}) == default
+    assert _build_wsl_tool_cmd("amflow_cpp", "run_amflow_cpp.py", {}, {}) == default
 
     prof = {
         "tools": {
@@ -691,6 +697,7 @@ def test_ssh_slurm_wsl2_amflow_cpp_dispatch(tmp_path: Path) -> None:
     ssh_cmd = build_remote_tool_command("amflow_cpp", "run_amflow_cpp.py", prof, {})
     wsl_cmd = _build_wsl_tool_cmd("amflow_cpp", "run_amflow_cpp.py", prof, {})
     expected = (
+        "FEYNALL_AMFLOW_CPP_STAGING=remote "
         "FEYNALL_AMFLOW_CLI=/opt/engines/amflow_cli "
         "FEYNALL_KIRA_EXECUTABLE=/opt/bin/kira "
         "FERMATPATH=/opt/bin/fer64 "
@@ -724,7 +731,206 @@ def test_ssh_slurm_wsl2_amflow_cpp_dispatch(tmp_path: Path) -> None:
         dry_run=True,
     )
     assert sub.state == "DRY_RUN"
+    assert "FEYNALL_AMFLOW_CPP_STAGING=remote" in sub.command_preview
     assert "FEYNALL_AMFLOW_CLI=/opt/amflow/bin/amflow_cli /opt/py/bin/python3 run_amflow_cpp.py" in sub.command_preview
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Uses a POSIX mock CLI and simulated Linux workers")
+@pytest.mark.parametrize("worker", ["local", "ssh", "wsl2"])
+def test_staged_cpp_job_refreshes_collected_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker: str,
+) -> None:
+    from feynall_mcp.runners.local import LocalRunner
+    from feynall_mcp.templates import generate_stage_scripts
+
+    ws = tmp_path / ("计算" if worker == "local" else "host")
+    ws.mkdir()
+    spec = ws / "family.json"
+    spec.write_text(json.dumps(BUBBLE_FAMILY))
+    # The generator has a different installation than the execution host.
+    generator_cli = tmp_path / "generator-only" / "amflow_cli"
+    monkeypatch.setenv("FEYNALL_AMFLOW_CLI", str(generator_cli))
+    opts = {"numeric_point": {"psq": "-1"}, "precision_digits": 35, "target_max_eps_order": 3,
+            "kira_executable": "relative tools/kira"}
+    output = Path("master_integrals_numeric.json")
+    request = Path("amflow_cpp_request_bub1l.json")
+    target = tmp_path / "worker workspace"
+    if worker == "wsl2":
+        output = Path("results/custom.json")
+        request = Path("requests/custom.json")
+        opts.update(target_workspace_root=str(target), request_filename=str(request),
+                    output_json_path=str(target / "05_numeric" / output))
+    elif worker == "ssh":
+        opts["work_dir"] = str(ws / "host scratch")
+    generated = generate_stage_scripts(stage="amflow_cpp", workspace_dir=ws, spec_path=spec, options=opts)
+    entry = Path(generated["entry_script_path"])
+    assert str(generator_cli) not in entry.read_text()
+    monkeypatch.delenv("FEYNALL_AMFLOW_CLI")
+    monkeypatch.delenv("FEYNALL_STRICT_TRUSTED_PATHS", raising=False)
+    engines = tmp_path / "worker engines"
+    monkeypatch.setenv("FEYNALL_ENGINES_ROOT", str(engines))
+    cli = engines / "amflow-cpp/bin/amflow_cli"
+    cli.parent.mkdir(parents=True)
+    payload = json.dumps(_bare_bubble_amflow_cli_output(max_order=4, dps=45))
+    cli.write_text(
+        f"#!{sys.executable}\nimport json, sys\nfrom pathlib import Path\n"
+        "req = Path(sys.argv[1])\nassert req.parent == Path(json.loads(req.read_text())['work_dir'])\n"
+        f"print({payload!r})\n"
+    )
+    cli.chmod(0o755)
+    helper = entry.parent / opts["kira_executable"]
+    helper.parent.mkdir()
+    helper.write_text("#!/bin/sh\nexit 1\n")
+    helper.chmod(0o755)
+    # Simulate a previous result, fetched output tree and stale logs.
+    old = entry.parent / output
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text('{"prior_run":true}')
+    for path in ("outputs/old-job/master_integrals_numeric.json", "logs/old.log"):
+        prior = entry.parent / path
+        prior.parent.mkdir(parents=True, exist_ok=True)
+        prior.write_text("prior run")
+
+    if worker == "local":
+        runner = LocalRunner({"type": "local", "ascii_scratch_root": str(tmp_path / "scratch")})
+        submission = runner.submit(
+            job_id="cpp_stage", stage="amflow_cpp", entry_path=entry, workspace_dir=ws,
+            stage_input_dir=entry.parent, resources={"timeout_sec": 20},
+        )
+        job = {**asdict(submission), "stage": "amflow_cpp"}
+        deadline = time.monotonic() + 25
+        while (status := runner.poll_status(job)).state in ("RUNNING", "QUEUED") and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert status.state == "SUCCEEDED", status
+        work = Path(submission.staged_dir) / "work"
+        collected = tmp_path / "fetched"
+        assert runner.fetch_outputs(job, collected).checksums_ok
+        assert old.read_bytes() == (collected / output).read_bytes()
+    else:
+        work = tmp_path / "remote" / "job" / "work"
+        _, archive = prepare_stage_inputs("job", entry, entry.parent, {})
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
+            assert set(tf.getnames()) == {entry.name, opts["kira_executable"]}
+            tf.extractall(work, filter="data")
+        builder = build_remote_tool_command if worker == "ssh" else _build_wsl_tool_cmd
+        command = builder("amflow_cpp", entry.name, {"tools": {"python": sys.executable}}, {})
+        result = subprocess.run(["env", *shlex.split(command)], cwd=work, text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        collected = work  # SSH, Slurm and WSL tar only work/ when fetching outputs.
+        assert json.loads(old.read_text()) == {"prior_run": True}
+        if worker == "wsl2":
+            for path in (output, request):
+                assert (target / "05_numeric" / path).read_bytes() == (collected / path).read_bytes()
+        else:
+            assert not (ws / "host scratch").exists()
+            # A failed resubmission cannot return an earlier successful result.
+            failed = tmp_path / "remote" / "retry" / "work"
+            _, retry = prepare_stage_inputs("retry", entry, entry.parent, {})
+            with tarfile.open(fileobj=io.BytesIO(retry), mode="r:gz") as tf:
+                tf.extractall(failed, filter="data")
+            result = subprocess.run(
+                ["env", *shlex.split(command)], cwd=failed, capture_output=True, timeout=20,
+                env={**os.environ, "FEYNALL_AMFLOW_CLI": str(tmp_path / "unavailable")},
+            )
+            assert result.returncode != 0 and not list(failed.rglob(output.name))
+            assert not list(failed.rglob("*.log"))
+
+    assert not (work / "logs").exists() and not (work / "outputs").exists()
+    assert (work / opts["kira_executable"]).read_bytes() == helper.read_bytes()
+    assert json.loads((collected / output).read_text())["backend"] == "amflow_cpp"
+    assert Path(json.loads((collected / request).read_text())["work_dir"]).parent.parent == work
+
+
+def test_cpp_target_workspace_normalizes_and_protects_paths(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    source = tmp_path / "f.json"
+    source.write_text(json.dumps(BUBBLE_FAMILY))
+
+    def generate(**opts):
+        return generate_stage_scripts(
+            stage="amflow_cpp", workspace_dir=tmp_path, spec_path=source,
+            options={"numeric_point": {"psq": "-1"}, "target_workspace_root": "/worker/ws", **opts},
+        )
+
+    for dest in ("/worker/ws/f.json", "/worker/ws/stage/../f.json", "../f.json",
+                 "run_amflow_cpp_bub1l.py", "amflow_cpp_request_bub1l.json", "/worker/elsewhere/out.json"):
+        with pytest.raises(ValueError, match="output"):
+            generate(output_json_path=dest)
+    assert generate(output_json_path="extra/../new.json")["output_json_path"] == "/worker/ws/05_numeric/new.json"
+    generated = generate(target_workspace_root=str(tmp_path / "target"), amflow_cli=sys.executable)
+    for flag in ("--request-out", "--output"):
+        result = subprocess.run(
+            [sys.executable, generated["entry_script_path"], "--check", flag, str(source)],
+            capture_output=True, text=True, timeout=20,
+        )
+        assert result.returncode != 0 and "paths must differ" in result.stderr
+    assert json.loads(source.read_text()) == BUBBLE_FAMILY
+
+
+def test_cpp_staging_disambiguates_names_and_limits_tool_files(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    source = tmp_path / "family.json"
+    source.write_text(json.dumps(BUBBLE_FAMILY))
+    generated = generate_stage_scripts(
+        stage="amflow_cpp", workspace_dir=tmp_path, spec_path=source,
+        options={"numeric_point": {"psq": "-1"}, "amflow_cli": sys.executable,
+                 "request_filename": "download.json", "output_json_path": "06_report/download.json"},
+    )
+    entry = Path(generated["entry_script_path"])
+    worker = tmp_path / "worker"
+    worker.mkdir()
+    driver = worker / entry.name
+    shutil.copy2(entry, driver)
+    result = subprocess.run(
+        [sys.executable, str(driver), "--check"], capture_output=True, text=True, timeout=20,
+        env={**os.environ, "FEYNALL_AMFLOW_CPP_STAGING": "remote"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert (worker / "download.json").is_file()
+    with pytest.raises(ValueError, match="inside the staged driver"):
+        prepare_stage_inputs("job", entry, entry.parent, {"kira": "../sibling"})
+    if os.name != "nt":
+        (entry.parent / "helper").symlink_to(sys.executable)
+        with pytest.raises(ValueError, match="outside the staged driver"):
+            prepare_stage_inputs("job", entry, entry.parent, {"kira": "./helper"})
+    # Handwritten drivers can still depend on adjacent data files.
+    driver.write_text("print('custom')\n")
+    _, archive = prepare_stage_inputs("job", driver, worker, {})
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
+        assert "download.json" in tf.getnames()
+
+
+def test_cpp_private_work_directory_and_driver_overrides(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    source = tmp_path / "input.json"
+    source.write_text(json.dumps(BUBBLE_FAMILY))
+    opts = {"numeric_point": {"psq": "-1"}, "amflow_cli": sys.executable}
+    kwargs = {"stage": "amflow_cpp", "workspace_dir": tmp_path, "spec_path": source}
+    with pytest.raises(ValueError, match="work_dir"):
+        generate_stage_scripts(**kwargs, options={**opts, "work_dir": "~/scratch"})
+    generated = generate_stage_scripts(**kwargs, options={**opts, "work_dir": "scratch"})
+    driver = Path(generated["entry_script_path"])
+    original = driver.read_bytes()
+
+    def check(*args):
+        return subprocess.run([sys.executable, str(driver), "--check", *args], capture_output=True, text=True, timeout=20)
+
+    for args in (("--output", driver), ("--request-out", driver), ("--request-out", source),
+                 ("--output", "a.json", "--request-out", "./a.json")):
+        rejected = check(*args)
+        assert rejected.returncode != 0 and "paths must differ" in rejected.stderr
+    assert driver.read_bytes() == original and json.loads(source.read_text()) == BUBBLE_FAMILY
+    directories = set()
+    for name in ("first.json", "second.json"):
+        checked = check("--request-out", name)
+        assert checked.returncode == 0, checked.stderr
+        directory = Path(json.loads((driver.parent / name).read_text())["work_dir"])
+        assert directory.is_dir() and directory.parent == driver.parent / "scratch"
+        directories.add(directory)
+    assert len(directories) == 2
 
 
 # ---------------------------------------------------------------------------

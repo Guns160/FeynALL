@@ -32,6 +32,7 @@ from typing import Any, Mapping, Sequence
 
 from feynall_mcp._amflow_cpp_series import (
     _is_exact_int,
+    _require_laurent_kinematics,
     apply_msbar_factor_to_series as apply_msbar_factor_to_series,
     convert_amflow_cpp_output as convert_amflow_cpp_output,
 )
@@ -198,7 +199,12 @@ def _replace_centerdot_for_amflow_cpp(expr: str) -> str:
             fa = a if _SIMPLE_IDENT_RE.fullmatch(a) else f"({a})"
             fb = b if _SIMPLE_IDENT_RE.fullmatch(b) else f"({b})"
             rep = f"{fa}*{fb}"
-        expr = expr[:start] + rep + expr[i + 1 :]
+        # A scalar product is one operand. Keep it grouped in denominators
+        # and powers, preserving the usual k^2 - m^2 form for propagators.
+        before, after = expr[:start], expr[i + 1 :]
+        if re.search(r"(?:[/^]|\*\*)[+\s-]*$", before) or after.lstrip().startswith(("^", "**")):
+            rep = f"({rep})"
+        expr = before + rep + after
     return expr
 
 
@@ -498,6 +504,7 @@ def _validate_and_build_core(
         _sanitize_symbol(k, "numeric kinematic parameter"): _normalize_real_numeric_value(str(k), v)
         for k, v in (numeric_point or {}).items()
     }
+    _require_laurent_kinematics(numeric_values)
 
     # 6. Compute eps_order = target_max_eps_order + 2 * L and precision parameters.
     eps_order = target_max_eps_order + 2 * n_loops
