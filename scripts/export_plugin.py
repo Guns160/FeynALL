@@ -232,6 +232,8 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
             errors.append(f"[{target}] Forbidden path present in bundle: {forbidden}")
 
     required_common = ["README.md", "LICENSE", "assets/icon.png", "skills",
+                       "templates/_blade_default.wl", "mcp_server/src/feynall_mcp/blade_check.wl",
+                       "mcp_server/src/feynall_mcp/hyperflint_check.wl",
                        "scripts/build_amflow_blade_macos.sh", "skills/feynall-run/scripts/masters.py",
                        "skills/feynall-run/scripts/masters.wl", "skills/feynall-run/scripts/local_jobs.py"]
     required_by_target = {

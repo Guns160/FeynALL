@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 
 import pytest
 
@@ -248,6 +249,73 @@ If[SubTropica`stHyperFormBinary[] === Environment["EXPECTED_FORM"], Print["FORM_
 
 
 @pytest.mark.skipif(WOLFRAM_KERNEL is None or os.name == "nt", reason="needs a POSIX Wolfram kernel")
+@pytest.mark.parametrize(("system_id", "build", "override", "expected"), [
+    ("MacOSX-ARM64", "apple-silicon/blade", None, "apple-silicon/blade"),
+    ("Linux-x86-64", "linux/blade", None, "linux/blade"),
+    ("Linux-ARM64", "linux", None, "linux"),
+    ("MacOSX-x86-64", ".", None, "."),
+    ("Linux-x86-64", "apple-silicon/blade", None, None),
+    ("MacOSX-ARM64", "linux/blade", None, None),
+    ("MacOSX-x86-64", "apple-silicon/blade", None, None),
+    ("MacOSX-ARM64", "apple-silicon/blade", "custom build", "custom build"),
+    ("MacOSX-ARM64", "apple-silicon/blade", "", None),
+    ("MacOSX-ARM64", "apple-silicon/blade", "incomplete", None),
+    ("Linux-x86-64", "incomplete", None, None),
+    ("Linux-x86-64", "Applications/Blade", None, "Applications/Blade"),
+])
+def test_doctor_blade_discovery(tmp_path, monkeypatch, system_id, build, override, expected):
+    from feynall_mcp import doctor
+
+    home = tmp_path / "home"
+    root = home / ".feynall/engines/blade"
+    paths = {
+        "Applications/Blade": home / "Applications/Blade",
+        "incomplete": home / "unbuilt",
+        "custom build": tmp_path / "custom build",
+    }
+
+    def build_path(name):
+        return paths.get(name, root / name)
+
+    for name in (build, override):
+        if not name:
+            continue
+        directory = build_path(name)
+        directory.mkdir(parents=True, exist_ok=True)
+        # Discovery must never execute code from a candidate.
+        (directory / "Blade.wl").write_text("Exit[9];")
+        if name != "incomplete":
+            (directory / "install.m").write_text("Exit[9];")
+    monkeypatch.delenv("FEYNALL_BLADE_DIR", raising=False)
+    if override is not None:
+        monkeypatch.setenv("FEYNALL_BLADE_DIR", str(build_path(override)) if override else "")
+    monkeypatch.setenv("DOCTOR_TEST_HOME", str(home))
+    os_name = "MacOSX" if system_id.startswith("MacOSX") else "Unix"
+    monkeypatch.delenv("FEYNALL_LITERED_DIR", raising=False)
+    if os_name == "MacOSX":
+        litered = home / "Library/Mathematica/Applications/LiteRed2/Source/LiteRed2026.m"
+    else:
+        litered = home / "Applications/LiteRed/LiteRed.m"
+    litered.parent.mkdir(parents=True)
+    litered.write_text("Exit[9];")
+    (litered.parent / "LiteRedExample.m").touch()
+    prefix = ('With[{$UserBaseDirectory=Environment["DOCTOR_TEST_HOME"],'
+              '$BaseDirectory=Environment["DOCTOR_TEST_HOME"],$HomeDirectory=Environment["DOCTOR_TEST_HOME"],'
+              f'$SystemID="{system_id}",$OperatingSystem="{os_name}"}},\n')
+    isolated = doctor._run_isolated_subprocess
+
+    def probe(argv, **kwargs):
+        return isolated([*argv[:-1], prefix + argv[-1] + "]"], **kwargs)
+
+    monkeypatch.setattr(doctor, "_run_isolated_subprocess", probe)
+    result = doctor._probe_hep_packages_in_wolfram({"path": WOLFRAM_KERNEL, "kind": "kernel"})
+    assert result["Blade"] is (expected is not None)
+    assert result["BladePath"] == (str(build_path(expected)) if expected else "")
+    assert (result["Blade"] and result["BladeLegacy"]) is (build == "Applications/Blade")
+    assert result["LiteRed"] and result["LiteRedPath"] == str(litered)
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None or os.name == "nt", reason="needs a POSIX Wolfram kernel")
 def test_wl_installer_and_doctor_agree_on_addons(tmp_path, monkeypatch):
     from feynall_mcp import doctor
 
@@ -441,6 +509,7 @@ def test_blade_template_fallback_cut_slot_threads_and_ascii(tmp_path: Path) -> N
         },
     )
     assert direct.isascii()
+    assert 'If[explicit =!= "" || StringQ[override],' in direct
     assert "BLNthreads = 1;" in direct
     assert '"threads" -> BLNthreads,' in direct
     assert "{}, ConstantArray[0, Length[{k1^2 - m^2, (k1 + p1)^2}]], {1, -1}" in direct
@@ -451,6 +520,38 @@ def test_blade_template_fallback_cut_slot_threads_and_ascii(tmp_path: Path) -> N
 # ---------------------------------------------------------------------------
 # Live Wolfram Engine execution tests
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(WOLFRAM_KERNEL is None or os.name == "nt", reason="needs a POSIX Wolfram kernel")
+def test_amflow_child_ignores_init_and_returns_stderr_tail(tmp_path):
+    base = tmp_path / "user base"
+    (base / "Kernel").mkdir(parents=True)
+    marker = base / "unexpected-init"
+    (base / "Kernel/init.m").write_text(
+        'Put[$CommandLine, FileNameJoin[{$UserBaseDirectory, "unexpected-init"}]]; Exit[86];'
+    )
+    # Exercise a real generated AMFlow child. Empty masters use the trivial
+    # solution path and need neither a numerical solver nor an IBP installation.
+    script = tmp_path / "child.wl"
+    script.write_text(r'''
+Get[FileNameJoin[{Environment["TEST_AMFLOW"], "AMFlow.m"}]];
+AMFlowInfo["NThread"] = 1;
+Put[{{}, {j[tad, 1] -> 0}}, "reduction"];
+Put[{{}, {}, {}}, "diffeq"];
+Put[{{}, {1, 2}, {}}, "boundary"];
+If[AMFlow`Private`ExpandGaugeX[Directory[]] =!= {j[tad, 1] -> {0, 0}}, Exit[3]];
+res = AMFlow`Private`RunProcessWithLog[{Environment["TEST_PYTHON"], "-c",
+    "import sys; sys.stderr.write('x'*9000 + 'end-marker'); sys.exit(17)"}, "example.log"];
+If[res["ExitCode"] =!= 17 || StringLength[res["StandardError"]] =!= 4096 ||
+   !StringEndsQ[res["StandardError"], "end-marker"], Exit[4]];
+Print["CHILD_TEST_OK"];
+''')
+    proc = _run_wl(script, tmp_path, env_updates={
+        "MATHEMATICA_USERBASE": str(base), "TEST_AMFLOW": str(BUNDLED_AMFLOW), "TEST_PYTHON": sys.executable,
+    })
+    assert not marker.exists(), marker.read_text()
+    assert proc.returncode == 0 and "CHILD_TEST_OK" in proc.stdout, proc.stdout + proc.stderr
+    assert (tmp_path / "example.log.err").read_text() == "x" * 9000 + "end-marker"
 
 
 @pytest.mark.skipif(WOLFRAM_KERNEL is None, reason="requires local WolframKernel")

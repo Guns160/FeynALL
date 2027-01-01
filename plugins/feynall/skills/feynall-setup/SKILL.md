@@ -16,6 +16,13 @@ Use this skill to verify the user's HEP toolchain, configure `~/.feynall/profile
    - Windows 10/11 PowerShell: `.\scripts\setup_deps.ps1 -DryRun` then `.\scripts\setup_deps.ps1 -Profile full -WithWL`
    - Mathematica packages only: `FEYNALL_WL_DRY_RUN=1 wolframscript -file scripts/install_wl_packages.wl dry-run`
 
+### Blade, external checkouts and nested kernels
+
+- Check `tools.blade.path` and `tools.litered.path` in verify mode. For a trusted build, `env_doctor(mode="verify", verify_blade=True)` checks two exact bubble identities and the master integral in a temporary directory. Allow up to 120 seconds. Report a successful reduction only if `tools.blade.functional_probe.verified` is true.
+- An empty `FEYNALL_BLADE_DIR` disables discovery. Unset it for automatic selection, or point it at the worker directory containing `Blade.wl` and `install.m`. Blade's private FiniteFlow installation does not provide LiteIBP. If Kira needs Fermat, set `FERMATPATH` to `fer64` or select a working Blade installation.
+- Check `accel_profile(action="status")` for an external engine overriding the bundle. If a child reads `Kernel/init.m` and starts a second MCP service, use the bundled `engines/amflow` via `options.amflow_dir` or update the external fork to `feynall-v2.0-r3` or later. Regenerate the job. For older engines, guard interactive server startup with `If[$FrontEnd =!= Null, …]` and inspect the worker's `.err` file.
+- When `tools.hyperflint` reports an incompatible library, compare `version` and `required_version`. From the FeynALL source checkout, preview `bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint --dry-run`. Confirm it targets the selected checkout before rebuilding without `--dry-run`. Recheck `STVersionInfo[]` in a fresh kernel.
+
 ## Step 2: Apply OS-Specific Guardrails
 - **Windows 10/11 (primary target)**: See `references/windows-wsl2.md`.
   - Never use `MathKernel.exe` or `WolframKernel.exe` for stdio streams; `feynall-mcp` selects `wolframscript.exe` (or `math.exe -noprompt`).
