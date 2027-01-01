@@ -342,9 +342,24 @@ def _generate_physics_invariants(
     inv_opts["output_json_path"] = out_json_resolved
 
     ctx = build_invariants_context(inv_opts, ws)
-    rendered = render_template(INVARIANTS_TEMPLATE_NAME, ctx, templates_dir=templates_dir)
     fname = opts.get("output_filename") or "run_physics_invariants.wl"
     entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    if len({spec_file, entry_script, out_json_resolved}) != 3:
+        raise ValueError("Invariant script, specification and result must be distinct files")
+    # Bind both the conventions and the exact generated checks, including
+    # expressions supplied inline, so editing/regenerating them invalidates PASS.
+    for path in (spec_file, entry_script):
+        rel = normalize_posix_path(path.relative_to(ws))
+        key = encode_wl_string(rel, quote=True)
+        if any(pf["key_wl"] == key for pf in ctx["provenance_files"]):
+            if path == entry_script:
+                raise ValueError("Invariant script would overwrite its expression input")
+            continue
+        record = {"key_wl": key, "path_wl": encode_wl_path(path, quote=True)}
+        if path == spec_file:
+            record["expected_sha256"] = hashlib.sha256(spec_file.read_bytes()).hexdigest()
+        ctx["provenance_files"].append(record)
+    rendered = render_template(INVARIANTS_TEMPLATE_NAME, ctx, templates_dir=templates_dir)
     entry_script.write_text(rendered, encoding="utf-8")
 
     checks_enabled = [

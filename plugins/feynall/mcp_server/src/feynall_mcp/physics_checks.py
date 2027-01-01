@@ -575,7 +575,13 @@ def _normalize_kinematics(raw: Any, field_name: str) -> list[str]:
         items = raw
     else:
         raise WLValidationError(f"{field_name} must be a rule string or list of rule strings")
-    return [validate_wl_expression(str(item), field_name, allow_rule=True) for item in items]
+    result = []
+    for item in items:
+        rule = validate_wl_expression(str(item), field_name, allow_rule=True)
+        if rule.count("->") != 1 or not all(side.strip() for side in rule.split("->")):
+            raise WLValidationError(f"{field_name} must contain lhs -> rhs rules")
+        result.append(rule)
+    return result
 
 
 def _resolve_check_source(
@@ -761,6 +767,10 @@ def build_invariants_context(opts: Mapping[str, Any], ws: Path) -> dict[str, Any
             raise WLValidationError("gauge_xi.test_points must contain two distinct rational values")
 
         gxi_kin = _normalize_kinematics(gxi_opts.get("kinematics_wl"), "gauge_xi.kinematics_wl")
+        for symbol in validated_syms:
+            name = symbol.split("[", 1)[0]
+            if any(re.search(rf"(?<![\w$]){re.escape(name)}(?![\w$])", rule) for rule in gxi_kin):
+                raise WLValidationError("Gauge independence cannot be checked by fixing the gauge in kinematics")
         fc_detect_samples.extend(gxi_kin)
 
         gauge_xi_ctx = {
@@ -819,6 +829,10 @@ def build_invariants_context(opts: Mapping[str, Any], ws: Path) -> dict[str, Any
                 p_mom, p_idx = pair[0], pair[1]
             else:
                 raise WLValidationError(f"Each transverse_drops entry must be [momentum, index], got {pair!r}")
+            if not isinstance(p_mom, str) or not isinstance(p_idx, str):
+                raise WLValidationError("Both momentum and index are required in transverse_drops")
+            if p_idx.strip() == idx:
+                raise WLValidationError("Cannot drop the longitudinal index being tested")
             drops_wl.append(
                 {
                     "momentum_wl": encode_wl_string(
@@ -848,6 +862,8 @@ def build_invariants_context(opts: Mapping[str, Any], ws: Path) -> dict[str, Any
     else:
         use_feyncalc = any(_detect_feyncalc_heads(s) for s in fc_detect_samples if s)
 
+    if out_resolved in provenance_map.values():
+        raise WLValidationError("Invariant output must not overwrite a source expression")
     provenance_files = [
         {
             "key_wl": encode_wl_string(rel_key, quote=True),
@@ -894,8 +910,10 @@ def load_current_invariants_report(
     """
     ws_resolved = Path(ws).expanduser().resolve()
     report_path = ws_resolved / "06_report" / INVARIANTS_REPORT_NAME
-    if not report_path.is_file():
+    if not report_path.exists() and not report_path.is_symlink():
         return {}, None
+    if not report_path.is_file() or not report_path.resolve().is_relative_to(ws_resolved):
+        return {}, f"{INVARIANTS_REPORT_NAME} is not a file inside the workspace"
 
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -923,11 +941,47 @@ def load_current_invariants_report(
     if not isinstance(checks, dict) or not checks:
         return {}, f"{INVARIANTS_REPORT_NAME} has missing or empty checks section"
 
+    states = set()
+    for name, check in checks.items():
+        if name not in ("ward", "gauge_xi") or not isinstance(check, dict):
+            return {}, f"{INVARIANTS_REPORT_NAME} contains an invalid check {name!r}"
+        status = check.get("status")
+        if not isinstance(status, str) or status not in INVARIANTS_VALID_VERDICTS:
+            return {}, f"{INVARIANTS_REPORT_NAME} contains an invalid {name} status"
+        states.add(status)
+        if name == "ward" and "orders" in check:
+            rows = check["orders"]
+            if not isinstance(rows, list) or not rows or not all(
+                isinstance(row, dict) and type(row.get("vanishes")) is bool for row in rows
+            ):
+                return {}, f"{INVARIANTS_REPORT_NAME} contains invalid Ward orders"
+            if status == "ok" and not all(row["vanishes"] for row in rows):
+                return {}, f"{INVARIANTS_REPORT_NAME} contradicts the Ward residuals"
+        if name == "gauge_xi" and "symbols" in check:
+            symbols = check["symbols"]
+            if not isinstance(symbols, dict) or bool(symbols) != (status != "not_applicable"):
+                return {}, f"{INVARIANTS_REPORT_NAME} has inconsistent gauge symbol coverage"
+            for detail in symbols.values():
+                if not isinstance(detail, dict) or type(detail.get("passed")) is not bool:
+                    return {}, f"{INVARIANTS_REPORT_NAME} contains invalid gauge diagnostics"
+                rows = detail.get("orders")
+                if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+                    return {}, f"{INVARIANTS_REPORT_NAME} contains invalid gauge orders"
+                passed = detail.get("full_symbolic_derivative_zero") is True and all(
+                    row.get("passed") is True and row.get("symbolic_derivative_zero") is True
+                    and row.get("spot_check_diff_zero") is True for row in rows
+                )
+                if detail["passed"] != passed or (status == "ok" and not passed):
+                    return {}, f"{INVARIANTS_REPORT_NAME} contradicts the gauge residuals"
+    derived = "failed" if "failed" in states else "ok" if "ok" in states else "not_applicable"
+    if verdict != derived:
+        return {}, f"{INVARIANTS_REPORT_NAME} verdict disagrees with individual checks"
+
     prov = report.get("provenance")
     if not isinstance(prov, dict):
         return {}, f"{INVARIANTS_REPORT_NAME} is missing provenance object"
     input_digests = prov.get("input_sha256")
-    if not isinstance(input_digests, dict):
+    if not isinstance(input_digests, dict) or not input_digests:
         return {}, f"{INVARIANTS_REPORT_NAME} is missing provenance.input_sha256 mapping"
 
     raw_recorded: dict[str, str] = {}
@@ -949,7 +1003,12 @@ def load_current_invariants_report(
         if not resolved.is_file():
             return {}, f"{INVARIANTS_REPORT_NAME} references a missing input file: {raw_path!r}"
 
-        actual_sha = sha256_file(resolved)
+        if resolved == report_path.resolve():
+            return {}, f"{INVARIANTS_REPORT_NAME} cannot be its own input"
+        try:
+            actual_sha = sha256_file(resolved)
+        except OSError as exc:
+            return {}, f"{INVARIANTS_REPORT_NAME} cannot read {raw_path!r}: {exc}"
         if actual_sha != norm_sha:
             return {}, f"{INVARIANTS_REPORT_NAME} is stale: digest mismatch for {raw_path!r}"
 

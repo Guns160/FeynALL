@@ -534,8 +534,13 @@ def _extract_analytic_series(
 
 def _binding(report: dict[str, Any], project: dict[str, Any]) -> str:
     params = {k: report.get(k) for k in ("kin_point", "measure_ratio_applied", "target_digits")}
+    # A summary boolean alone cannot prove agreement. Bind the decision and
+    # every order diagnostic as well as the inputs and calculation parameters.
+    for key in ("passed", "checks", "integrals"):
+        params[key] = report.get(key)
     params["conventions"] = project.get("conventions", {})
     params["project_kin_point"] = project.get("kin_point")
+    params["project_target_order"] = project.get("target_max_eps_order")
     provenance = report.get("provenance", {})
     for key in ("analytic_sha256", "numeric_sha256"):
         params[key] = provenance.get(key)
@@ -593,9 +598,13 @@ def compare_series_order_by_order(
     absolute_uncertainty: Mapping[int, mpmath.mpf] | None = None,
 ) -> dict[str, Any]:
     """Compare two complex Laurent series order-by-order in eps."""
+    if type(target_digits) is not int or target_digits < 1 or type(dps) is not int or dps < target_digits:
+        raise ValueError("Precision must satisfy 1 <= target_digits <= dps")
     error = _coverage_error(analytic_series, numeric_series)
     if error:
         return _failed_comparison(error)
+    if absolute_uncertainty is not None and absolute_uncertainty.keys() != numeric_series.keys():
+        return _failed_comparison("Incomplete uncertainty coverage")
     common_orders = sorted(analytic_series)
 
     orders_out: list[dict[str, Any]] = []
@@ -707,12 +716,16 @@ def _coerce_mpc(val: Any, dps: int) -> mpmath.mpc:
         raise ValueError(f"Unsupported series coefficient type: {type(val).__name__}")
 
 
+def _exact_eps_order(raw: Any) -> int:
+    if type(raw) is int or (isinstance(raw, str) and re.fullmatch(r"[+-]?[0-9]+", raw)):
+        return int(raw)
+    raise ValueError(f"Invalid epsilon order key: {raw!r}")
+
+
 def _normalize_int_keyed_map(mapping: Mapping[Any, Any]) -> dict[int, Any]:
     out: dict[int, Any] = {}
     for raw_k, v in mapping.items():
-        if isinstance(raw_k, bool):
-            raise ValueError(f"Invalid epsilon order key: {raw_k!r}")
-        k = int(raw_k)
+        k = _exact_eps_order(raw_k)
         if k in out:
             raise ValueError(f"Duplicate epsilon order key: {k}")
         out[k] = v
@@ -755,9 +768,11 @@ def _unpack_deepening_input(series: Any, eval_dps: int) -> tuple[str, Any, str |
         for row in raw_orders:
             if not isinstance(row, Mapping) or "eps_power" not in row or "matching_digits" not in row:
                 return "comparison", {}, "Malformed order entry in comparison report"
-            k = int(row["eps_power"])
+            k = _exact_eps_order(row["eps_power"])
+            if isinstance(row["matching_digits"], bool):
+                return "comparison", {}, f"Invalid matching digits at eps^{k}"
             d = float(row["matching_digits"])
-            if k in digits_map or not math.isfinite(d):
+            if k in digits_map or not math.isfinite(d) or d < 0:
                 return "comparison", {}, f"Invalid or duplicate order diagnostics at eps^{k}"
             digits_map[k] = d
         return "comparison", digits_map, None
@@ -1036,6 +1051,8 @@ def compare_numeric_files(
     output_report_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Compare analytic and numeric JSON files and emit verification_report.json."""
+    if type(target_digits) is not int or target_digits < 1:
+        raise ValueError("target_digits must be a positive integer")
     a_path = Path(analytic_path)
     n_path = Path(numeric_path)
     if workspace_dir is not None:
@@ -1167,23 +1184,33 @@ def export_calculation_report(
     if proj_file.exists():
         proj = json.loads(proj_file.read_text(encoding="utf-8"))
 
+    invalidation_reasons: list[str] = []
     verif: dict[str, Any] = {}
     verif_file = report_dir / "verification_report.json"
     if verif_file.exists():
-        verif = json.loads(verif_file.read_text(encoding="utf-8"))
+        try:
+            candidate = json.loads(verif_file.read_bytes())
+            if (not isinstance(candidate, dict) or type(candidate.get("passed")) is not bool
+                    or not isinstance(candidate.get("provenance"), dict)
+                    or not isinstance(candidate.get("integrals"), list) or not candidate["integrals"]):
+                raise ValueError("Missing or invalid comparison diagnostics")
+            verif = candidate
+        except (ValueError, OSError) as exc:
+            invalidation_reasons.append(f"verification_report.json is incomplete: {exc}")
 
     analytic: dict[str, Any] = {}
     digests = {}
+    input_digests = {}
     for kind in ("analytic", "numeric"):
         folder = ws / f"05_{kind}"
         for cand in (folder / f"master_integrals_{kind}.json", folder / "summary.json"):
             if cand.is_file():
                 raw = cand.read_bytes()
                 digests[kind + "_sha256"] = hashlib.sha256(raw).hexdigest()
+                input_digests[cand.relative_to(ws).as_posix()] = digests[kind + "_sha256"]
                 if kind == "analytic":
                     analytic = json.loads(raw)
                 break
-    invalidation_reasons: list[str] = []
     provenance = verif.get("provenance", {})
     if verif:
         if len(digests) != 2 or any(provenance.get(k) != v for k, v in digests.items()):
@@ -1192,7 +1219,12 @@ def export_calculation_report(
         elif provenance.get("binding") != _binding(verif, proj):
             invalidation_reasons.append("verification_report.json provenance binding does not match current project.json/report parameters")
             verif = {}
-    status = "PASS" if verif.get("passed") else "PENDING/CHECK"
+    comparison_disagrees = any(
+        item.get("passed") is False and not item.get("error") for item in verif.get("integrals", [])
+    )
+    if verif and any(item.get("error") for item in verif["integrals"]):
+        invalidation_reasons.append("verification_report.json has incomplete or invalid comparison inputs")
+    status = "PASS" if verif.get("passed") is True and not invalidation_reasons else "PENDING/CHECK"
 
     ibp: dict[str, Any] = {}
     ibp_file = ws / "04_ibp" / "ibp_reduction.json"
@@ -1200,6 +1232,7 @@ def export_calculation_report(
         raw = ibp_file.read_bytes()
         ibp = json.loads(raw)
         digests["ibp_sha256"] = hashlib.sha256(raw).hexdigest()
+        input_digests[ibp_file.relative_to(ws).as_posix()] = digests["ibp_sha256"]
     assembly = {}
     assembly_file = report_dir / "assembled_summary.json"
     if assembly_file.is_file():
@@ -1233,10 +1266,12 @@ def export_calculation_report(
     # Optional physical invariant checks (Ward identity / GaugeXi cancellation): blocks PASS if failed or stale.
     try:
         from feynall_mcp.physics_checks import load_current_invariants_report
-    except ImportError:
+    except ImportError as exc:
         inv_report, inv_invalid = {}, None
+        if (report_dir / "physics_invariants.json").exists():
+            inv_invalid = f"Cannot validate physics_invariants.json: {exc}"
     else:
-        inv_report, inv_invalid = load_current_invariants_report(ws, expected_digests=digests)
+        inv_report, inv_invalid = load_current_invariants_report(ws, expected_digests=input_digests)
 
     invariants_status = "stale" if inv_invalid else str(inv_report.get("verdict", "not_run"))
     if inv_invalid:
@@ -1252,7 +1287,7 @@ def export_calculation_report(
     if status == "PASS":
         verification_tier = "DUAL_BACKEND_VERIFIED"
     elif (
-        (verif and verif.get("passed") is False)
+        comparison_disagrees
         or auxiliary_status == "inconsistent"
         or invariants_status == "failed"
     ):

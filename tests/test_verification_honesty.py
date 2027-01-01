@@ -651,3 +651,45 @@ def test_verification_tier_single_backend_unverified_and_import_fallback(
     assert out_fb["verification_status"] == "PASS"
     assert out_fb["verification_tier"] == "DUAL_BACKEND_VERIFIED"
     assert out_fb["invariants_status"] == "not_run"
+
+
+@pytest.mark.parametrize("edit", ["summary", "checks", "invalid", "wrong_type", "order"])
+def test_report_invalidates_modified_decisions(tmp_path: Path, edit: str) -> None:
+    _write_dual_workspace(tmp_path)
+    path = tmp_path / "06_report/verification_report.json"
+    data = json.loads(path.read_text())
+    if edit == "summary":
+        data["passed"] = False
+    elif edit == "checks":
+        data["integrals"][0]["passed"] = False
+    elif edit == "wrong_type":
+        data["passed"] = "false"
+    elif edit == "order":
+        data["integrals"][0]["orders"][0]["passed"] = False
+    path.write_text("{" if edit == "invalid" else json.dumps(data))
+    result = export_calculation_report(tmp_path, formats=["markdown"])
+    assert result["verification_status"] != "PASS"
+    assert result["verification_tier"] == "STALE_OR_INCOMPLETE"
+
+
+def test_invariant_report_cannot_claim_pass_over_failed_checks(tmp_path: Path, monkeypatch) -> None:
+    a_path, _, _ = _write_dual_workspace(tmp_path)
+    path = _write_invariants_report(tmp_path, verdict="ok", input_file=a_path,
+                                    checks={"ward": {"status": "failed"}})
+    assert export_calculation_report(tmp_path, formats=["markdown"])["invariants_status"] == "stale"
+    doc = json.loads(path.read_text())
+    doc["checks"]["ward"] = {"status": "ok", "orders": [{"vanishes": False}]}
+    path.write_text(json.dumps(doc))
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_tier"] == "STALE_OR_INCOMPLETE"
+    monkeypatch.setitem(sys.modules, "feynall_mcp.physics_checks", None)
+    assert export_calculation_report(tmp_path, formats=["markdown"])["verification_status"] != "PASS"
+
+
+def test_invalid_precision_targets_and_fractional_orders_never_pass(tmp_path: Path) -> None:
+    a, n, _ = _write_dual_workspace(tmp_path)
+    for target in (True, 0, -1, 1.5):
+        with pytest.raises(ValueError):
+            compare_numeric_files(a, n, target_digits=target)
+    with pytest.raises(ValueError, match="epsilon order"):
+        check_precision_deepening({0.5: 1}, {0: 1}, low_dps=15, high_dps=30)
+    assert not compare_series_order_by_order({0: mpmath.inf}, {0: mpmath.inf})["passed"]

@@ -385,7 +385,8 @@ def test_load_current_invariants_report_lifecycle_and_tamper_checks(tmp_path: Pa
     assert err_bad_exp and "expected" in err_bad_exp.lower()
 
     # Valid failed report preserves blocks_pass=True
-    _write_report(tmp_path, {**base_report, "verdict": "failed", "blocks_pass": True})
+    _write_report(tmp_path, {**base_report, "verdict": "failed", "blocks_pass": True,
+                             "checks": {"gauge_xi": {"status": "failed"}}})
     rep_fail, err_fail = load_current_invariants_report(tmp_path)
     assert err_fail is None
     assert rep_fail["verdict"] == "failed"
@@ -682,3 +683,40 @@ def test_generate_script_stage_physics_invariants_end_to_end(tmp_path: Path) -> 
     assert entry.name == "run_physics_invariants.wl"
     assert "$CharacterEncoding = \"UTF-8\";" in entry.read_text(encoding="utf-8")
 
+
+
+def test_reject_vacuous_invariant_settings(tmp_path: Path) -> None:
+    for options in (
+        {"gauge_xi": {"expression_wl": "GaugeXi+1", "kinematics_wl": ["GaugeXi -> 1"]}},
+        {"gauge_xi": {"expression_wl": "GaugeXi+1", "kinematics_wl": ["a"]}},
+        {"ward": {"expression_wl": "q[mu]", "momentum": "q", "index": "mu",
+                  "transverse_drops": [["q", "mu"]]}},
+        {"ward": {"expression_wl": "q[mu]", "momentum": "q", "index": "mu",
+                  "transverse_drops": [{"momentum": "q"}]}},
+    ):
+        with pytest.raises(ValueError):
+            build_invariants_context(options, tmp_path)
+
+
+@pytest.mark.skipif(WOLFRAM_SCRIPT is None, reason="wolframscript not installed")
+def test_inline_check_is_bound_to_generated_script_and_specification(tmp_path: Path) -> None:
+    from feynall_mcp.templates import generate_stage_scripts
+
+    source = tmp_path / "project.json"
+    source.write_text('{"conventions":{"dimension":"4 - 2*eps"}}')
+    gen = generate_stage_scripts(
+        stage="physics_invariants", workspace_dir=tmp_path, spec_path=source,
+        options={"gauge_xi": {"expression_wl": "1/eps + (GaugeXi - GaugeXi)*x"}},
+    )
+    entry = Path(gen["entry_script_path"])
+    command = [WOLFRAM_SCRIPT, "-file", str(entry)]
+    subprocess.run(command, check=True, timeout=60, cwd=tmp_path)
+    report, reason = load_current_invariants_report(tmp_path)
+    assert reason is None and report["verdict"] == "ok"
+    original = entry.read_bytes()
+    entry.write_bytes(original + b"\n")
+    assert "stale" in load_current_invariants_report(tmp_path)[1]
+    entry.write_bytes(original)
+    source.write_text('{"conventions":{"dimension":"6 - 2*eps"}}')
+    assert "stale" in load_current_invariants_report(tmp_path)[1]
+    assert subprocess.run(command, timeout=60, cwd=tmp_path).returncode != 0

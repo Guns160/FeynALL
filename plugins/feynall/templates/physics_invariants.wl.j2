@@ -184,7 +184,7 @@ Module[{tStart = AbsoluteTime[], outJson, wsRoot, epsSym, dimExpr, explicitMaxOr
 
   provFiles = {
     {% for pf in provenance_files | default([]) %}
-    { {{ wl_str(pf.key_wl) }}, {{ wl_str(pf.path_wl) }} }{% if not loop.last %},{% endif %}
+    { {{ wl_str(pf.key_wl) }}, {{ wl_str(pf.path_wl) }}, "{{ pf.expected_sha256 | default('') }}" }{% if not loop.last %},{% endif %}
     {% endfor %}
   };
   inputShaMap = <||>;
@@ -192,10 +192,17 @@ Module[{tStart = AbsoluteTime[], outJson, wsRoot, epsSym, dimExpr, explicitMaxOr
     Module[{pkey = pf[[1]], ppath = pf[[2]]},
       If[!FileExistsQ[ppath], fail["Missing provenance input file: " <> ppath]];
       inputShaMap[pkey] = ToLowerCase[FileHash[ppath, "SHA256", "HexString"]];
+      If[pf[[3]] =!= "" && pf[[3]] =!= inputShaMap[pkey],
+        fail["Specification changed since script generation. Regenerate the invariant script."]
+      ];
     ],
     {pf, provFiles}
   ];
 
+  (* For directly rendered inline checks the script itself is the input. *)
+  If[Length[inputShaMap] === 0 && StringQ[$InputFileName] && FileExistsQ[$InputFileName],
+    inputShaMap[ExpandFileName[$InputFileName]] = ToLowerCase[FileHash[$InputFileName, "SHA256", "HexString"]]
+  ];
   checksAssoc = <||>;
 
   {% if enable_gauge_xi | default(false) %}
