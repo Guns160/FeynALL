@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -132,6 +133,28 @@ def test_job_license_exhaustion_classified_as_no_license_seat(tmp_path: Path) ->
 # ---------------------------------------------------------------------------
 # 2. Memory limit kill
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX ps")
+def test_supervisor_samples_only_numeric_process_fields(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the frequent memory poll independent of command names and date formatting."""
+    real_ps = shutil.which("ps")
+    assert real_ps
+    log = tmp_path / "ps.log"
+    proxy = tmp_path / "ps"
+    proxy.write_text('#!/bin/sh\necho "$*" >>"$PS_LOG"\nexec "$REAL_PS" "$@"\n', encoding="utf-8")
+    proxy.chmod(0o700)
+    monkeypatch.setenv("REAL_PS", real_ps)
+    monkeypatch.setenv("PS_LOG", str(log))
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    ws = tmp_path / "workspace"
+    entry = ws / "06_report" / "worker.py"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("import time\ntime.sleep(0.4)\n", encoding="utf-8")
+    sub = submit_job(workspace_dir=ws, stage="custom_wl", entry_script_or_config=entry)
+    status = poll_job_status(workspace_dir=ws, job_id=sub["job_id"], wait_seconds=10)
+    assert status["state"] == "SUCCEEDED" and status["memory_mb"] > 0
+    assert "-e -o pid=,ppid=,pgid=,rss=" in log.read_text().splitlines()
 
 
 @pytest.mark.skipif(platform.system().lower() == "windows", reason="POSIX memory RSS test")

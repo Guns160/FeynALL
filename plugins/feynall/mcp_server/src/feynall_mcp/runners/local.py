@@ -285,8 +285,10 @@ def _snapshot_process_table():
     ps_env = dict(os.environ)
     ps_env["LC_ALL"] = "C"
     try:
+        # This poll runs roughly five times a second during long reductions. Only
+        # the separate PID identity checks need a formatted start time and name.
         proc = subprocess.run(
-            ["ps", "-e", "-o", "pid=,ppid=,pgid=,rss=,lstart=,comm="],
+            ["ps", "-e", "-o", "pid=,ppid=,pgid=,rss="],
             env=ps_env,
             capture_output=True,
             text=True,
@@ -301,11 +303,8 @@ def _snapshot_process_table():
         return {}
     table = {}
     for raw_line in proc.stdout.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        parts = line.split(None, 9)
-        if len(parts) < 9:
+        parts = raw_line.split()
+        if len(parts) != 4:
             continue
         try:
             pid = int(parts[0])
@@ -1116,6 +1115,13 @@ class LocalRunner(ExecutionRunner):
             env_extra["FEYNALL_JOB_WORKSPACE"] = str(workspace_dir.resolve())
             if needs_ascii_stage:
                 env_extra["FEYNALL_AMFLOW_CPP_STAGING"] = "local"
+        elif stage == "ibp_kira":
+            # Fermat 6.5 locates its data relative to the first symlink target.
+            fermat = env_extra.get("FERMATPATH") or os.environ.get("FERMATPATH")
+            if fermat and strict_paths:
+                env_extra["FERMATPATH"] = str(validate_trusted_executable_path(fermat, workspace_dir=workspace_dir))
+            elif fermat and os.path.isabs(fermat):
+                env_extra["FERMATPATH"] = os.path.realpath(fermat)
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)

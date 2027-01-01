@@ -24,6 +24,15 @@ The `solve_integrals` driver uses Kira for IBP. Install Kira on the worker. Kira
 
 Use full executable paths. `amflow_cli` normally lives at `~/.feynall/engines/amflow-cpp/bin/amflow_cli`. The doctor checks the configured engine root, the plugin data directory, the standard home directory and the executable search path. It also looks for `fflowcli` in the platform-specific Blade installation, including `~/.feynall/engines/blade/apple-silicon/blade/bin`.
 
+For a manual or offline Fermat installation, unpack a trusted distribution for the worker's platform and keep its initialization files beside `fer64`. Set `FERMATPATH` to the executable. For example, with the Linux 6.5 distribution under `$HOME/opt/ferl6`, check that `$HOME/opt/ferl6/BACKWARD/chdat` exists and run
+
+```bash
+export FERMATPATH="$HOME/opt/ferl6/fer64"
+printf '&(J=x);\n(x^2-1)/(x-1);\n&q;\n' | "$FERMATPATH"
+```
+
+The result should include `x + 1`. Fermat 6.5 follows only one symlink when locating `BACKWARD`. If it reports missing `chdat` or `Qerrs`, check the directory layout and try the executable directly. The generated driver resolves the final Fermat path on the worker after its trust checks. For staged jobs, install the complete distribution on the worker and use an absolute path. Staging a relative executable alone leaves its data files behind.
+
 `env_doctor(mode="quick")` inspects paths and permissions. `env_doctor(mode="verify")` asks `amflow_cli` to solve a constant differential equation and `fflowcli` to read the first FiniteFlow prime. Each result describes just that executable. The `amflow_cpp` driver uses Kira independently of the optional FiniteFlow command-line tools. To check a Wolfram Blade installation, use `env_doctor(mode="verify", verify_blade=True)` on a trusted build.
 
 ## One-loop example
@@ -84,8 +93,19 @@ Call `job_fetch_outputs` after a successful job and read the files for that job 
 - The tested native JSON driver prints up to 30 significant digits for Arb components. FeynALL propagates reported radii to `eps_absolute_uncertainty` and accounts for them in `compare_numeric`. Requested precision is a goal. Check the returned `precision_digits` and compare against independent analytic coefficients before relying on additional digits.
 - `compare_pysecdec_aux` provides an optional independent numerical check. For each component the AMFlow interval must fit inside the pySecDec tolerance band. Partial overlap is inconclusive. Only a matching analytic and numeric comparison with current evidence can receive `DUAL_BACKEND_VERIFIED`.
 
-## Reproducing the adapter test
+## Testing the native calculation
 
-Set `FEYNALL_TEST_AMFLOW_CLI` to the absolute path of the CLI and run `pytest tests/test_nowolfram_backend.py -k live_amflow_cpp` in the MCP development environment. The test supplies analytic one-loop IBP identities in place of the external reducer. It exercises the real C++ differential equation and Laurent fit, the generated standalone driver and the comparison through `eps^2`. Run the example above with Kira and Fermat to exercise the separate reducer installation.
+With `amflow_cli`, Kira 3.1 and Fermat on the worker's `PATH` or configured through the environment variables above, run this from the repository root in the MCP development environment.
+
+```bash
+FEYNALL_LIVE_KIRA_FERMAT=1 python -m pytest -q tests/test_live_kira_fermat.py
+```
+
+Each test submits a fresh local job, verifies the fetched files and checks Kira's log and reduction table. The tests compare five normalized Laurent series through `eps^2` at 25 digits and fail if a dependency is missing.
+
+- For the massless one-loop bubble at `s = -1`, the integrals with indices `[2, 1]` and `[3, 1]` reduce to `(1 - 2*eps)` and `-eps*(1 - 2*eps)` times the master `[1, 1]`.
+- For the massless two-loop sunrise at the same point, the ratio of `[2, 1, 1, 0, 0]` to `[1, 1, 1, 0, 0]` is `(3*d^2 - 17*d + 24)/(d - 4)`. The extra pole in the ratio produces a double pole in the raised integral.
+
+To test just the C++ adapter with analytic IBP tables, set `FEYNALL_TEST_AMFLOW_CLI` to the absolute path of the CLI and run `python -m pytest -q tests/test_nowolfram_backend.py -k live_amflow_cpp`.
 
 See [third-party notices](../THIRD_PARTY_NOTICES.md) for external engine licenses and [Liu and Ma, Comput. Phys. Commun. 283 (2023) 108565](https://arxiv.org/abs/2201.11669) for AMFlow.

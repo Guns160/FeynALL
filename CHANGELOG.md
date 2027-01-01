@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.1] - 2027-01-01
+
+### Changed
+
+- Quick environment discovery defers Wolfram user directory and macOS quarantine checks to `env_doctor(mode="verify")`. The full check reports quarantine on a rejected HyperFLINT library without changing its attributes.
+- Local jobs sample only process IDs, parent IDs, process groups and memory usage during routine monitoring. Separate identity checks still verify the process name and start time.
+
+### Fixed
+
+- The AMFlow.cpp driver and local Kira jobs resolve chained Fermat symlinks on the worker so Fermat 6.5 can find its `BACKWARD` data. [Native regression tests](docs/nowolfram-backend.md#testing-the-native-calculation) check Kira reductions and Laurent coefficients through `eps^2` for a one-loop bubble and a two-loop sunrise.
+- Kira YAML generation now preserves `CenterDot[p, q]` kinematic rules, including squares and vanishing scalar products.
+- HyperFLINT verification detects host-specific `dist` libraries and Git LFS pointers, runs a native one-loop check and reports FiniteFlow/SPQR separately. The [managed repair command](docs/installation.md#repairing-an-external-subtropica-installation) rebuilds the pinned SubTropica fork and restores the previous installation if verification fails.
+
 ## [0.8.0] - 2027-01-01
 
 This release combines [#23](https://github.com/Guns160/FeynALL/pull/23) and [#24](https://github.com/Guns160/FeynALL/pull/24).
@@ -218,7 +231,8 @@ This release combines [#23](https://github.com/Guns160/FeynALL/pull/23) and [#24
 - Eight portable skills (`feynall-setup`, `feynall-run`, `feynrules-model`, `feynarts-feyncalc`, `ibp-reduction`, `subtropica-analytic`, `amflow-numeric`, `loop-verify-report`) with progressive-disclosure references.
 - Local stdio MCP server (`feynall-mcp`) with local, WSL2, SSH, and Slurm runners, deterministic convention translation, high-precision `mpmath` verifier, 13 Wolfram/Kira/Slurm Jinja2 templates, 5 published-paper benchmarks, and manifest/conventions/protocol/runtime test suites.
 
-[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Guns160/FeynALL/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Guns160/FeynALL/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Guns160/FeynALL/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Guns160/FeynALL/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Guns160/FeynALL/compare/v0.5.0...v0.6.0

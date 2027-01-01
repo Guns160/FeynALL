@@ -982,3 +982,32 @@ def test_live_bundled_subtropica_tadpole_eliminates_polygamma(tmp_path: Path) ->
     assert "PolyGamma" not in row["expression_wl"]
     assert "PolyGamma" not in row["eps_coefficients_symbolic"]["2"]
     assert "Zeta[3]" in row["eps_coefficients_symbolic"]["2"]
+
+
+@pytest.mark.skipif(
+    not os.getenv("FEYNALL_TEST_HYPERFLINT"),
+    reason="set FEYNALL_TEST_HYPERFLINT to a trusted SubTropica checkout built with LibraryLink",
+)
+def test_live_subtropica_native_lr_orders(tmp_path: Path) -> None:
+    checkout = Path(os.environ["FEYNALL_TEST_HYPERFLINT"]).expanduser().resolve(strict=True)
+    probe = tmp_path / "native_lr.wl"
+    probe.write_text(
+        r"""
+root = Environment["FEYNALL_TEST_HYPERFLINT"];
+If[Get[FileNameJoin[{root, "Kernel", "init.m"}]] === $Failed, Exit[1]];
+info = SubTropica`STVersionInfo[];
+If[!TrueQ[info["UseLibraryLink"]] || !TrueQ[info["LibraryVersionMatch"]], Exit[2]];
+Print["LIBRARY|", info["HyperFlintLibraryPath"]];
+SubTropica`Private`$STHyperFlintAllowCLI = False;
+vars = {x1, x2, x3};
+box = SubTropica`STFindLROrdersHF[{1+x1+x2+x3, x1*x3+2*x2}, vars, "Threads" -> 1];
+If[!MatchQ[box, {_List, _?NumericQ}] || Sort[First[box]] =!= vars, Exit[3]];
+conic = SubTropica`STFindLROrdersHF[{1+x1^2+x2^2}, {x1, x2}, "Threads" -> 1];
+If[!MatchQ[conic, {_, Infinity}], Exit[4]];
+WriteString["stdout", "\nNATIVE_LR_OK\n"];
+""", encoding="utf-8")
+    proc = _run_wl(probe, tmp_path, env_updates={"FEYNALL_TEST_HYPERFLINT": str(checkout)}, timeout=90)
+    log = proc.stdout + proc.stderr
+    assert proc.returncode == 0 and "NATIVE_LR_OK" in log, log
+    assert "General::stnsleak" not in log and "no usable library" not in log
+    assert str(checkout / "HyperFLINT") in log

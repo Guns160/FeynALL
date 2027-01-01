@@ -322,6 +322,11 @@ def translate_family_to_kira(
         if sq_m:
             v = (sq_m.group(1) or sq_m.group(2) or "").strip()
             sp_rules.append([v, v, rhs])
+        elif lhs.startswith("CenterDot") and (dot := re.fullmatch(r"CenterDot\s*\[(.*)\]", lhs)):
+            momenta = [arg.strip() for arg in dot[1].split(",")]
+            if len(momenta) != 2 or not all(momenta):
+                raise ValueError(f"Expected two momenta in Kira scalar product: {lhs!r}")
+            sp_rules.append([*momenta, rhs])
         elif "*" in lhs:
             parts = [p.strip() for p in lhs.split("*", 1)]
             sp_rules.append([parts[0], parts[1], rhs])

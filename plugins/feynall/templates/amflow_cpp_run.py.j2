@@ -271,7 +271,9 @@ def main():
     ):
         found = resolve_optional_executable(variable, blackbox.get(key) or configured, name, paths)
         if found:
-            blackbox[key] = found
+            # Fermat 6.5 follows only one symlink when locating BACKWARD.
+            # Resolve on the worker, after checking the configured path for trust.
+            blackbox[key] = os.path.realpath(found) if key == "fermat_executable" else found
         elif not args.check and os.environ.get("FEYNALL_STRICT_TRUSTED_PATHS", "").strip() == "1":
             fail(f"Strict path checking requires an explicit or discoverable {name} executable")
         elif key == "fermat_executable":

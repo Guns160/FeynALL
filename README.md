@@ -288,7 +288,7 @@ Pre-registered 10-task stratified ablation (`5 strata × 2 tasks` spanning 1/2/3
 | [benchmarks/README.md](benchmarks/README.md) | Running offline and live published-paper benchmarks and HQET `J9` verification |
 | [evals/README.md](evals/README.md) | Zero-history blind agent evaluation harness (12 objective checks) |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Verbatim MIT copyright/license texts for bundled engines and full external dependency license table |
-| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.8.0` and `[Unreleased]` |
+| [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` through `v0.8.1` and `[Unreleased]` |
 | [CITATION.cff](CITATION.cff) & [CITATIONS.bib](CITATIONS.bib) | GitHub software citation metadata (CFF v1.2.0) and complete BibTeX entries for upstream packages |
 
 ---

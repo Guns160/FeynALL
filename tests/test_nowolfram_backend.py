@@ -1228,7 +1228,10 @@ def test_cpp_generation_preserves_target_ids_rejects_missing_values_and_unsafe_w
             generate({**options, **extra})
 
 
-def test_local_cpp_profile_and_strict_secondary_executables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("variable", ["FEYNALL_KIRA_EXECUTABLE", "FERMATPATH"])
+def test_local_cpp_profile_and_strict_secondary_executables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str,
+) -> None:
     from feynall_mcp.runners.local import auto_extras_env, build_stage_command_argv
 
     tools = {"amflow_cli": "/opt/cli", "kira": "/opt/kira", "fermat": "/opt/fer64", "python": "/opt/python"}
@@ -1237,8 +1240,12 @@ def test_local_cpp_profile_and_strict_secondary_executables(tmp_path: Path, monk
     }
     assert build_stage_command_argv("amflow_cpp", Path("run.py"), {"tools": tools}) == ["/opt/python", "run.py"]
     untrusted = tmp_path / "local_command"
-    untrusted.write_text("#!/bin/sh\nexit 0\n")
-    untrusted.chmod(0o755)
+    if variable == "FERMATPATH" and os.name != "nt":
+        # A workspace link is untrusted even if it points to a trusted binary.
+        untrusted.symlink_to(sys.executable)
+    else:
+        untrusted.write_text("#!/bin/sh\nexit 0\n")
+        untrusted.chmod(0o755)
     script = tmp_path / "run.py"
     ctx = build_amflow_cpp_template_context(
         build_amflow_cpp_spec(BUBBLE_FAMILY, [[1, 1]], {"psq": "-1"}),
@@ -1247,9 +1254,52 @@ def test_local_cpp_profile_and_strict_secondary_executables(tmp_path: Path, monk
     script.write_text(render_template(AMFLOW_CPP_TEMPLATE_NAME, ctx))
     monkeypatch.setenv("FEYNALL_STRICT_TRUSTED_PATHS", "1")
     monkeypatch.setenv("FEYNALL_JOB_WORKSPACE", str(tmp_path))
-    monkeypatch.setenv("FEYNALL_KIRA_EXECUTABLE", str(untrusted))
+    monkeypatch.setenv(variable, str(untrusted))
     proc = subprocess.run([sys.executable, str(script), "--check"], text=True, capture_output=True)
     assert proc.returncode != 0 and "untrusted executable" in proc.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses Unix worker symlinks")
+@pytest.mark.parametrize("source", ["environment", "configured", "discovery"])
+def test_cpp_resolves_fermat_chain_on_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str,
+) -> None:
+    """Fermat 6.5 looks for BACKWARD beside the first symlink target."""
+    from feynall_mcp.templates import generate_stage_scripts
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("FEYNALL_STRICT_TRUSTED_PATHS", raising=False)
+    family = tmp_path / "bubble.json"
+    family.write_text(json.dumps(BUBBLE_FAMILY))
+    link = tmp_path / (".feynall" if source == "discovery" else source) / "bin/fer64"
+    options = {
+        "numeric_point": {"psq": "-1"}, "amflow_cli": sys.executable,
+        "kira_executable": sys.executable,
+    }
+    if source == "configured":
+        options["fermat_executable"] = str(link)
+    script = generate_stage_scripts(
+        stage="amflow_cpp", workspace_dir=tmp_path, spec_path=family, options=options,
+    )
+
+    # Only the worker can see the installation. Follow both a relative and an absolute link.
+    actual = tmp_path / "Fermat installation/fer64"
+    actual.parent.mkdir()
+    actual.write_text("#!/bin/sh\nexit 1\n")
+    actual.chmod(0o755)
+    link.parent.mkdir(parents=True)
+    (link.parent.parent / "fer64").symlink_to(actual)
+    link.symlink_to("../fer64")
+    if source == "environment":
+        monkeypatch.setenv("FERMATPATH", str(link))
+    proc = subprocess.run(
+        [sys.executable, script["entry_script_path"], "--check"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=15,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    request = json.loads(Path(script["request_json_path"]).read_text())
+    assert request["amf_options"]["blackbox"]["fermat_executable"] == str(actual.resolve())
+    assert not Path(script["output_json_path"]).exists()
 
 
 @pytest.mark.skipif(not os.getenv("FEYNALL_TEST_AMFLOW_CLI"), reason="requires native amflow_cli")

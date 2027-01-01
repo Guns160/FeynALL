@@ -327,6 +327,50 @@ def test_wl_hep_probe_includes_extras_with_fixed_paths():
 
 
 # ------------------------------------------------------------------ runner env
+@pytest.mark.skipif(os.name == "nt", reason="uses Unix worker symlinks")
+def test_local_kira_receives_fermat_installation_path(fake_home, tmp_path, monkeypatch):
+    from feynall_mcp import server
+
+    monkeypatch.delenv("FEYNALL_STRICT_TRUSTED_PATHS", raising=False)
+    (fake_home / "link").symlink_to("fer64")
+    (fake_home / "second").symlink_to("link")
+    monkeypatch.setenv("FERMATPATH", str(fake_home / "second"))
+    kira = fake_home / "kira"
+    kira.write_text('#!/bin/sh\nprintf "%s" "$FERMATPATH" > fermat-path\n')
+    kira.chmod(0o755)
+    ws = tmp_path / "bubble"
+    entry = ws / "04_ibp/jobs.yaml"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("jobs: []\n")
+    job = server.submit_job(str(ws), "ibp_kira", str(entry), profile="local", resources={"stage_inputs": True})
+    status = server.job_status(str(ws), job["job_id"], wait_seconds=15)
+    assert status["state"] == "SUCCEEDED", status
+    path = Path(job["staged_dir"]) / "work/fermat-path"
+    assert path.read_text() == str((fake_home / "fer64").resolve())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses Unix worker symlinks")
+def test_local_kira_checks_configured_fermat_link_before_resolution(tmp_path, monkeypatch):
+    from feynall_mcp.runners.local import LocalRunner
+    from feynall_mcp.wl_guard import WLSecurityError
+
+    monkeypatch.setenv("FEYNALL_STRICT_TRUSTED_PATHS", "1")
+    monkeypatch.delenv("FEYNALL_ALLOW_UNSAFE_LOCATIONS", raising=False)
+    ws = tmp_path / "workspace"
+    entry = ws / "04_ibp/jobs.yaml"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("jobs: []\n")
+    link = ws / "fer64"
+    link.symlink_to("/bin/true")
+    runner = LocalRunner({
+        "type": "local", "ascii_scratch_root": str(tmp_path / "scratch"),
+        "tools": {"kira": "/bin/true", "fermat": str(link)},
+    })
+    with pytest.raises(WLSecurityError, match="inside workspace"):
+        runner.submit(job_id="untrusted_link", stage="ibp_kira", entry_path=entry,
+                      workspace_dir=ws, stage_input_dir=entry.parent)
+
+
 def test_runner_auto_extras_env(fake_home, monkeypatch):
     from feynall_mcp.doctor import augmented_search_path
     from feynall_mcp.runners.local import auto_extras_env

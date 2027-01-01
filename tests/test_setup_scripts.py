@@ -45,13 +45,17 @@ def test_setup_deps_sh_syntax_dry_run_and_issue1_guards():
     assert 'GMP_LDFLAGS="-L${BREW_PREFIX}/lib"' in text
 
     # Issue #1.3: HyperFLINT builds hyperflint-cli + hyperflint_librarylink with static FLINT, libomp, mimalloc & symbol gate
-    assert "targets=(hyperflint-cli)" in text
-    assert "targets+=(hyperflint_librarylink)" in text
-    assert "HF_FLINT_STATIC_ARCHIVE" in text
-    assert "OpenMP_omp_LIBRARY" in text
-    assert "CMAKE_PREFIX_PATH" in text
-    assert "build_librarylink_dylib.sh" in text
-    assert "--gate-only" in text
+    assert 'source "${SCRIPT_DIR}/build_hyperflint.sh"' in text
+    hf_script = SCRIPTS / "build_hyperflint.sh"
+    subprocess.run(["bash", "-n", str(hf_script)], check=True)
+    hf = hf_script.read_text(encoding="utf-8")
+    assert "targets=(hyperflint-cli)" in hf
+    assert "targets+=(hyperflint_librarylink)" in hf
+    assert "HF_FLINT_STATIC_ARCHIVE" in hf
+    assert "OpenMP_omp_LIBRARY" in hf
+    assert "CMAKE_PREFIX_PATH" in hf
+    assert "build_librarylink_dylib.sh" in hf
+    assert "--gate-only" in hf
 
     # Issue #1.4: AMFlow desolver overrides Linux config paths and Apple Clang -Xpreprocessor -fopenmp
     assert "AMFLOW_GMP_INCLUDE=" in text
@@ -543,6 +547,7 @@ exit 0
     assert f"-DHF_FLINT_STATIC_ARCHIVE={sb['hf_dir']}/third_party/macos-arm64/lib/libflint.a" in cmake_text
     assert "--target hyperflint-cli hyperflint_librarylink" in cmake_text
     assert "-DHF_VERSION:STRING=2.0.0" in cmake_text
+    assert "-DHF_BUILD_VARIANT=build-release" in cmake_text
     assert "-DHF_LIBRARYLINK=ON" in cmake_text
 
     gate_text = gate_log.read_text(encoding="utf-8")
@@ -571,6 +576,25 @@ exit 0
     repaired = subprocess.run([*repair, "--yes"], capture_output=True, text=True, env=base_env)
     assert repaired.returncode == 0 and library.read_text() == "macho"
     assert "--clean-first" in cmake_log.read_text()
+
+    # A staged repair neither publishes its temporary CLI nor links an LFS pointer as libflint.a.
+    (sb["hf_dir"] / "CMakeLists.txt").touch()
+    archive = sb["hf_dir"] / "third_party/macos-arm64/lib/libflint.a"
+    archive.write_text("version https://git-lfs.github.com/spec/v1\n")
+    user_cli = sb["home"] / ".feynall/bin/hyperflint"
+    user_cli.unlink()
+    user_cli.write_text("existing CLI")
+    only = ["bash", str(SCRIPTS / "build_hyperflint.sh"), str(sb["st_dir"])]
+    staged = subprocess.run(only, env=base_env, capture_output=True, text=True)
+    assert staged.returncode == 0, staged.stderr
+    assert archive.read_bytes().startswith(b"!<arch>")
+    assert user_cli.read_text() == "existing CLI"
+    assert "AMFlow" not in staged.stdout and "polymake" not in staged.stdout
+    assert "Cleaning intermediate HyperFLINT" in staged.stdout
+    kept = subprocess.run(only, env=dict(base_env, FEYNALL_KEEP_HYPERFLINT_BUILD="1"),
+                          capture_output=True, text=True)
+    assert kept.returncode == 0, kept.stderr
+    assert "Cleaning intermediate HyperFLINT" not in kept.stdout
 
     # Pass 2: Remove built binaries and simulate LibraryLink symbol gate failure + desolver make failure
     library.unlink()

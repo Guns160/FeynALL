@@ -15,6 +15,10 @@ on:
     paths:
       - ".github/workflows/macos-arm64-verify.yml"
       - "scripts/setup_deps.sh"
+      - "scripts/build_hyperflint.sh"
+      - "scripts/repair_hyperflint.py"
+      - "plugins/feynall/engines/subtropica/PATCH_VERSION.json"
+      - "plugins/feynall/mcp_server/src/feynall_mcp/hyperflint_check.wl"
       - "scripts/build_polymake_macos.sh"
       - "scripts/verify_hyperflint_librarylink.cpp"
 
@@ -46,17 +50,16 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install cmake ninja pkgconf gmp mpfr flint libomp mimalloc
+          brew install cmake ninja pkgconf gmp mpfr flint libomp
 
-      - name: Clone Guns160/SubTropica@feynall-v2.0.0-r2
+      - name: Fetch and verify the pinned SubTropica sources without LFS binaries
         run: |
-          git clone --depth 1 --branch feynall-v2.0.0-r2 https://github.com/Guns160/SubTropica.git "$RUNNER_TEMP/SubTropica"
-          git -C "$RUNNER_TEMP/SubTropica" rev-parse HEAD
-
-      - name: Build static libflint.a for Mach-O LibraryLink ABI isolation
-        run: |
-          bash "$RUNNER_TEMP/SubTropica/HyperFLINT/scripts/build_static_flint.sh" \
-            "$RUNNER_TEMP/flint-static" "$(brew --prefix)"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.repair_hyperflint import MANIFEST, fetch_pinned
+          fetch_pinned(Path(os.environ["RUNNER_TEMP"]) / "SubTropica", json.loads(MANIFEST.read_text()), None)
+          PY
 
       - name: Generate clean C-ABI WolframLibrary.h test header in RUNNER_TEMP
         run: |
@@ -102,36 +105,21 @@ jobs:
           typedef struct st_WolframLibraryData* WolframLibraryData;
           EOF
 
-      - name: Configure and build HyperFLINT (CLI + LibraryLink dylib + CTests)
+      - name: Build and gate the same CLI and LibraryLink pair as the repair tool
+        env:
+          CMAKE_GENERATOR: Ninja
+          FEYNALL_KEEP_HYPERFLINT_BUILD: "1"
         run: |
-          BREW_PREFIX="$(brew --prefix)"
-          LIBOMP_PREFIX="$(brew --prefix libomp)"
-          cmake -S "$RUNNER_TEMP/SubTropica/HyperFLINT" -B "$RUNNER_TEMP/build-release" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DHF_BUILD_VARIANT=build-release \
-            -DHF_OPENMP=ON \
-            -DHF_MIMALLOC=OFF \
-            -DHF_BUILD_TESTS=ON \
-            -DHF_LIBRARYLINK=ON \
-            -DHF_LIBRARYLINK_STATIC_DEPS=ON \
-            -DHF_FLINT_STATIC_ARCHIVE="$RUNNER_TEMP/flint-static/lib/libflint.a" \
-            -DHF_GMP_STATIC_ARCHIVE="${BREW_PREFIX}/lib/libgmp.a" \
-            -DHF_MPFR_STATIC_ARCHIVE="${BREW_PREFIX}/lib/libmpfr.a" \
-            -DWOLFRAM_LIBRARY_INCLUDE_DIR="$RUNNER_TEMP/wl_inc" \
-            -DOpenMP_CXX_FLAGS="-Xclang -fopenmp" \
-            -DOpenMP_CXX_LIB_NAMES=libomp \
-            -DOpenMP_libomp_LIBRARY="${LIBOMP_PREFIX}/lib/libomp.dylib" \
-            -DOpenMP_CXX_INCLUDE_DIR="${LIBOMP_PREFIX}/include"
-          cmake --build "$RUNNER_TEMP/build-release" -j "$(sysctl -n hw.ncpu)"
-
-      - name: Enforce Mach-O LibraryLink ABI & OpenMP symbol gates
-        run: |
-          bash "$RUNNER_TEMP/SubTropica/HyperFLINT/scripts/build_librarylink_dylib.sh" \
-            --gate-only "$RUNNER_TEMP/build-release/libhyperflint_librarylink.dylib"
+          export WOLFRAM_LIBRARY_INCLUDE_DIR="$RUNNER_TEMP/wl_inc"
+          bash scripts/build_hyperflint.sh "$RUNNER_TEMP/SubTropica"
+          HF="$RUNNER_TEMP/SubTropica/HyperFLINT"
+          test "$HF/bin/libhyperflint_librarylink.dylib" -ef "$HF/build-release/libhyperflint_librarylink.dylib"
+          "$HF/bin/hyperflint" --version
+          cmake --build "$HF/build-release" -j "$(sysctl -n hw.ncpu)"
 
       - name: Run full HyperFLINT CTest suite on Apple Silicon
         run: |
-          ctest --test-dir "$RUNNER_TEMP/build-release" --output-on-failure \
+          ctest --test-dir "$RUNNER_TEMP/SubTropica/HyperFLINT/build-release" --output-on-failure \
             -LE '^wl$' \
             -E '^(st-.*|hf-euler-chi|hf-euler-filter|hf-env-flag-registry-coverage|hf-cache-registry-coverage|omp-e2e-determinism|rec1-mpz-pool-probe)$' \
             -j "$(sysctl -n hw.ncpu)"
@@ -144,7 +132,7 @@ jobs:
             -L"${LIBOMP_PREFIX}/lib" -lomp -Wl,-rpath,"${LIBOMP_PREFIX}/lib" \
             -o "$RUNNER_TEMP/verify_hf_ll"
           "$RUNNER_TEMP/verify_hf_ll" \
-            "$RUNNER_TEMP/build-release/libhyperflint_librarylink.dylib" \
+            "$RUNNER_TEMP/SubTropica/HyperFLINT/bin/libhyperflint_librarylink.dylib" \
             "$RUNNER_TEMP/SubTropica/HyperFLINT/data/mzv_reductions.json"
 
   setup-deps-and-polymake-arm64:

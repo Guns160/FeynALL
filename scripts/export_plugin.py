@@ -188,8 +188,8 @@ def export_target(target: str, out_root: Path, make_zip: bool) -> dict[str, Path
                 raise ValueError(f'Missing or linked runtime source: {rel}')
             _copy_entry(source, plugin_dst / rel)
     # 只分发构建脚本，不随导出执行它或复制本机依赖。
-    _copy_entry(REPO_ROOT / 'scripts/build_amflow_blade_macos.sh',
-                plugin_dst / 'scripts/build_amflow_blade_macos.sh')
+    for script in ("build_amflow_blade_macos.sh", "build_hyperflint.sh", "repair_hyperflint.py"):
+        _copy_entry(REPO_ROOT / "scripts" / script, plugin_dst / "scripts" / script)
 
     artifacts: dict[str, Path] = {"plugin_dir": plugin_dst}
 
@@ -234,7 +234,8 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
     required_common = ["README.md", "LICENSE", "assets/icon.png", "skills",
                        "templates/_blade_default.wl", "mcp_server/src/feynall_mcp/blade_check.wl",
                        "mcp_server/src/feynall_mcp/hyperflint_check.wl",
-                       "scripts/build_amflow_blade_macos.sh", "skills/feynall-run/scripts/masters.py",
+                       "scripts/build_amflow_blade_macos.sh", "scripts/build_hyperflint.sh",
+                       "scripts/repair_hyperflint.py", "skills/feynall-run/scripts/masters.py",
                        "skills/feynall-run/scripts/masters.wl", "skills/feynall-run/scripts/local_jobs.py"]
     required_by_target = {
         "antigravity": ["plugin.json", "mcp_config.json", "rules/AGENTS.md"],

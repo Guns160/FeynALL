@@ -41,10 +41,8 @@ def augmented_search_path() -> str:
     sys_name = platform.system().lower()
     machine = platform.machine().lower()
 
-    user_bins = [
-        str(Path.home() / ".feynall" / "bin"),
-        str(Path.home() / ".local" / "bin"),
-    ]
+    home = Path.home()
+    user_bins = [str(home / ".feynall" / "bin"), str(home / ".local" / "bin")]
     extra: list[str] = []
     if sys_name == "darwin":
         if machine in ("arm64", "aarch64"):
@@ -97,8 +95,7 @@ def discover_wolfram_candidates(sys_override: str | None = None, *, search_path:
 
     def _add(path_str: str, kind: str, source: str) -> None:
         norm = normalize_posix_path(path_str)
-        low_name = Path(norm).name.lower()
-        if sys_name == "windows" and low_name in WINDOWS_FORBIDDEN_STDIO_KERNELS:
+        if sys_name == "windows" and Path(norm).name.lower() in WINDOWS_FORBIDDEN_STDIO_KERNELS:
             return
         if norm and norm not in seen:
             seen.add(norm)
@@ -510,30 +507,37 @@ def check_user_base_dir_split(active_user_base: str | None = None) -> list[str]:
     return warnings
 
 
+def _has_macos_quarantine(path: Path) -> bool:
+    """Report a confirmed attribute without changing Gatekeeper state."""
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(path.absolute())],
+            capture_output=True, timeout=3, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
 def check_macos_hyperflint_quarantine(paclets_dir: str | None = None) -> list[str]:
     """Detect macOS Gatekeeper quarantine xattrs on HyperFLINT dylibs."""
     if platform.system().lower() != "darwin":
         return []
+    home = Path.home()
     bases = [
         Path(paclets_dir) / "Repository" if paclets_dir else None,
-        Path.home() / "Library/Wolfram/Paclets/Repository",
-        Path.home() / "Library/Mathematica/Paclets/Repository",
+        home / "Library/Wolfram/Paclets/Repository",
+        home / "Library/Mathematica/Paclets/Repository",
     ]
     alerts: list[str] = []
-    for base in bases:
+    for base in dict.fromkeys(bases):
         if not base or not base.exists():
             continue
         for hf_dir in base.glob("HyperFLINT*"):
-            proc = subprocess.run(
-                ["xattr", "-p", "com.apple.quarantine", str(hf_dir)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
+            if _has_macos_quarantine(hf_dir):
                 alerts.append(
-                    f"HyperFLINT paclet at {hf_dir} has macOS Gatekeeper quarantine attribute. "
-                    f"Fix: xattr -dr com.apple.quarantine {hf_dir}"
+                    f"HyperFLINT paclet at {hf_dir} has the macOS quarantine attribute. "
+                    "Verify its source and reinstall a trusted build."
                 )
     return alerts
 
@@ -860,33 +864,82 @@ def _blade_finiteflow(blade_dir: Path) -> dict[str, str] | None:
     return None
 
 
-def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[str, Any] | None:
-    """Ask SubTropica which local LibraryLink candidate passed its version gate."""
+def _hyperflint_candidates(checkout: Path) -> list[Path]:
+    system = platform.system()
     name = {"Darwin": "libhyperflint_librarylink.dylib", "Windows": "hyperflint_librarylink.dll"}.get(
-        platform.system(), "libhyperflint_librarylink.so"
+        system, "libhyperflint_librarylink.so"
     )
+    dirs = ["build-release", "build-release/bundle", "bin", "bin/bundle", ""]
+    # Mirror stHFArchDir[] without picking up a dist build for a different host.
+    os_dir = {"Darwin": "macos", "Linux": "linux"}.get(system)
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(
+        platform.machine().lower()
+    )
+    if os_dir and arch:
+        dirs.append(f"dist/{os_dir}-{arch}")
     root = checkout / "HyperFLINT"
-    if not any((root / d / name).is_file() for d in ("build-release", "build-release/bundle", "bin", "")):
+    return [path for d in dirs if (path := root / d / name).is_file()]
+
+
+def _is_lfs_pointer(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            return f.readline(64).rstrip() == b"version https://git-lfs.github.com/spec/v1"
+    except OSError:
+        return False
+
+
+def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[str, Any] | None:
+    """Check the library SubTropica actually selected, including its native LR call."""
+    candidates = _hyperflint_candidates(checkout)
+    if not candidates:
         return None
-    env = dict(os.environ, FEYNALL_CHECK_SUBTROPICA=str(checkout))
+    env = dict(os.environ, FEYNALL_CHECK_SUBTROPICA=str(checkout), OMP_NUM_THREADS="1")
     result = {"backend": "librarylink", "status": "degraded"}
     try:
-        rc, stdout, _, timed_out = _run_wolfram_check(wolfram, "hyperflint_check.wl", env, 30)
-        if rc == 0 and not timed_out:
+        rc, stdout, stderr, timed_out = _run_wolfram_check(wolfram, "hyperflint_check.wl", env, 60)
+        if "General::stnsleak" in stdout + stderr:
+            result["namespace_leak"] = True
+        if timed_out:
+            return {**result, "note": "The HyperFLINT LibraryLink check timed out."}
+        if rc == 0:
             for line in stdout.splitlines():
                 if not line.startswith("FEYNALL_HF|"):
                     continue
                 info = json.loads(line.split("|", 1)[1])
                 required, found = info["required_version"], info["version"]
                 result.update(path=normalize_posix_path(info["path"]), version=found, required_version=required)
-                if info["matched"] is True and required and found == required:
-                    return {**result, "status": "ok"}
+                if info.get("namespace_leak") is True:
+                    result["namespace_leak"] = True
+                if isinstance(info.get("spqr"), bool):
+                    result["partial_fractions"] = {
+                        "backend": "SPQR" if info["spqr"] else "PolynomialQuotient",
+                        "verified": info.get("spqr_verified") is True,
+                    }
+                if info["matched"] is True and required and found == required and result["path"]:
+                    if info.get("verified") is True:
+                        return {**result, "status": "ok", "verified": True}
+                    return {**result, "note": "HyperFLINT loaded but its native hf_find_lr_orders check failed."}
                 if found and required and found != required:
                     result["note"] = f"HyperFLINT hf_version {found} does not match SubTropica {required}."
                     return result
+                break
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    result["note"] = "SubTropica could not confirm a compatible HyperFLINT LibraryLink library."
+    binaries = [path for path in candidates if not _is_lfs_pointer(path)]
+    if not binaries:
+        result.update(path=normalize_posix_path(candidates[0]), lfs_pointer=True)
+        result["note"] = f"HyperFLINT has only Git LFS pointers in this checkout. No native library at {result['path']}."
+    else:
+        result["note"] = "HyperFLINT LibraryLink failed to load or verify. Check the library architecture and dependencies."
+        if platform.system() == "Darwin":
+            flagged = [normalize_posix_path(path) for path in binaries if _has_macos_quarantine(path)]
+            if flagged:
+                result["quarantined_paths"] = flagged
+                result["note"] = (
+                    "HyperFLINT LibraryLink failed to load or verify. macOS quarantine detected on "
+                    + ", ".join(flagged) + ". Verify the source and rebuild locally."
+                )
     return result
 
 
@@ -1268,8 +1321,11 @@ def run_doctor(
             "warnings": [],
             "skipped_candidates": skipped_wl,
         }
-        warnings.extend(check_user_base_dir_split(active_wl.get("user_base_directory")))
-        warnings.extend(check_macos_hyperflint_quarantine(active_wl.get("user_base_paclets_directory")))
+        # Quick discovery has no kernel-provided base directories and must not
+        # launch an xattr process for every installed HyperFLINT paclet.
+        if mode == "verify":
+            warnings.extend(check_user_base_dir_split(active_wl.get("user_base_directory")))
+            warnings.extend(check_macos_hyperflint_quarantine(active_wl.get("user_base_paclets_directory")))
     else:
         tools["wolfram"] = {
             "status": "missing",
@@ -1385,11 +1441,29 @@ def run_doctor(
             )
 
     if mode == "verify" and active_wl and engine_info["subtropica"]["configured_available"]:
-        hf = _probe_hyperflint_library(active_wl, Path(engine_info["subtropica"]["configured_path"]))
+        checkout = Path(engine_info["subtropica"]["configured_path"])
+        hf = _probe_hyperflint_library(active_wl, checkout)
         if hf:
+            partial = hf.pop("partial_fractions", {})
+            if partial:
+                tools["subtropica"]["partial_fractions"] = partial
+                if partial["backend"] == "SPQR" and not partial["verified"]:
+                    warnings.append("SubTropica enabled SPQR but its exact polynomial division check failed.")
             tools["hyperflint"] = hf
+            if hf.get("namespace_leak"):
+                warnings.append("SubTropica emitted General::stnsleak. Update the external SubTropica sources.")
             if hf["status"] != "ok":
                 warnings.append(hf["note"])
+            stale = hf.get("namespace_leak") or hf.get("lfs_pointer") or (
+                hf["status"] != "ok" and hf.get("required_version") == "1.2.16"
+            )
+            if stale and checkout.parts[-2:] == ("subtropica", "feynall-fast"):
+                fix_commands.append(
+                    "To replace an outdated feynall-fast installation, run 'python3 scripts/repair_hyperflint.py "
+                    "--dry-run'. Check the target directory, then rerun without --dry-run to back up and repair it. "
+                    "Add --with-spqr to enable partial fractions with Blade's paired FiniteFlow."
+                )
+            elif hf["status"] != "ok":
                 fix_commands.append(
                     "Rebuild the selected SubTropica checkout with the Wolfram SDK using "
                     "'bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint', then run STVersionInfo[]."

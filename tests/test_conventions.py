@@ -81,6 +81,25 @@ def test_centerdot_translation() -> None:
     assert "CenterDot[n, p] -> pn" in kin_cd
 
 
+def test_kira_yaml_preserves_centerdot_kinematics(tmp_path: Path) -> None:
+    family = dict(N11_FAMILY, kinematics_wl=[
+        "CenterDot[p,p] -> mb^2", "CenterDot[ n, n ] -> 0", "CenterDot[p, n] -> pn",
+    ])
+    spec = tmp_path / "family.json"
+    spec.write_text(json.dumps(family))
+    generate_stage_scripts(stage="ibp_kira", workspace_dir=tmp_path, spec_path=spec)
+    path = tmp_path / "04_ibp/config/kinematics.yaml"
+    rules = yaml.safe_load(path.read_text())["kinematics"]["scalarproduct_rules"]
+    assert rules == [[["p", "p"], "mb^2"], [["n", "n"], 0], [["p", "n"], "pn"]]
+
+
+@pytest.mark.parametrize("lhs", ["CenterDot[p]", "CenterDot[p, ]", "CenterDot[p, n, p]"])
+def test_kira_rejects_incomplete_scalar_products(lhs: str) -> None:
+    family = dict(N11_FAMILY, kinematics_wl=[f"{lhs} -> pn"])
+    with pytest.raises(ValueError, match="two momenta"):
+        convert_conventions(family, "feyncalc", "kira", [[1, 1, 1, 0, 2, 0, 0]])
+
+
 def test_linear_propagator_and_amflow_guards() -> None:
     lin = detect_linear_propagators(N11_FAMILY["propagators_wl"], N11_FAMILY["loops"])
     assert lin == [6, 7]

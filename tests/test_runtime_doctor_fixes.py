@@ -390,6 +390,19 @@ def test_quick_doctor_cache_round_trip(tmp_path, monkeypatch):
     assert doctor.load_cached_doctor() == report
 
 
+def test_quick_doctor_avoids_wolfram_user_base_and_gatekeeper_probes(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {})
+    calls = []
+    monkeypatch.setattr(doctor, "check_user_base_dir_split", lambda _: calls.append("base") or [])
+    monkeypatch.setattr(doctor, "check_macos_hyperflint_quarantine", lambda _: calls.append("xattr") or [])
+    run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert calls == []
+    run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert calls == ["base", "xattr"]
+
+
 def test_doctor_reports_blade_directory_without_claiming_a_reduction(tmp_path, monkeypatch):
     from feynall_mcp import doctor
 
@@ -449,7 +462,8 @@ def test_doctor_checks_hyperflint_abi_only_for_selected_library(tmp_path, monkey
         assert env["FEYNALL_CHECK_SUBTROPICA"] == checkout.as_posix()
         if version is None:
             return 134, "", "library failed to load", False
-        info = {"matched": version == "2.0.0", "version": version,
+        info = {"matched": version == "2.0.0", "verified": version == "2.0.0", "version": version,
+                "spqr": False, "spqr_verified": False,
                 "required_version": "2.0.0", "path": lib.as_posix()}
         return 0, "startup\nFEYNALL_HF|" + json.dumps(info), "", False
 
@@ -463,12 +477,115 @@ def test_doctor_checks_hyperflint_abi_only_for_selected_library(tmp_path, monkey
     result = report["tools"]["hyperflint"]
     good = version == "2.0.0"
     assert result["status"] == ("ok" if good else "degraded")
+    if good:
+        assert result["verified"]
+        assert report["tools"]["subtropica"]["partial_fractions"]["backend"] == "PolynomialQuotient"
     assert any("--rebuild-hyperflint" in cmd for cmd in report["fix_commands"]) == (not good)
     if version:
         assert result["version"] == version and result["required_version"] == "2.0.0"
         assert result["path"] == lib.as_posix()
     if version == "1.2.16":
         assert any("1.2.16" in w and "2.0.0" in w for w in report["warnings"])
+
+
+def test_hyperflint_macos_dist_lfs_and_old_namespace_warning(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {})
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    checkout = tmp_path / "feynall_data/engines/subtropica/feynall-fast"
+    lib = checkout / "HyperFLINT/dist/macos-arm64/libhyperflint_librarylink.dylib"
+    lib.parent.mkdir(parents=True)
+    (checkout / "SubTropica.wl").touch()
+    lib.write_text("version https://git-lfs.github.com/spec/v1\noid sha256:" + "0" * 64 + "\nsize 14536144\n")
+    calls = []
+
+    def check(wolfram, filename, env, timeout):
+        calls.append(filename)
+        info = {"matched": False, "verified": False, "version": "", "required_version": "1.2.16",
+                "spqr": True, "spqr_verified": True,
+                "path": lib.as_posix(), "namespace_leak": True}
+        return 0, "FEYNALL_HF|" + json.dumps(info), "", False
+
+    monkeypatch.setattr(doctor, "_run_wolfram_check", check)
+    run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert not calls
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert calls == ["hyperflint_check.wl"]
+    hf = report["tools"]["hyperflint"]
+    assert hf["status"] == "degraded" and hf["path"] == lib.as_posix()
+    assert hf["lfs_pointer"] and "Git LFS" in hf["note"]
+    assert report["tools"]["subtropica"]["partial_fractions"] == {"backend": "SPQR", "verified": True}
+    assert any("General::stnsleak" in note for note in report["warnings"])
+    assert any("repair_hyperflint.py" in cmd for cmd in report["fix_commands"])
+    lib.write_bytes(b"\xcf\xfa\xed\xfe" + b"bad binary")
+    broken = doctor._probe_hyperflint_library({}, checkout)
+    assert broken["status"] == "degraded" and "failed to load" in broken["note"]
+    assert "Git LFS" not in broken["note"]
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    assert doctor._probe_hyperflint_library({}, checkout) is None
+
+
+def test_failed_macos_library_reports_quarantine_without_removing_it(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    checkout = tmp_path / "custom checkout"
+    lib = checkout / "HyperFLINT/dist/macos-arm64/libhyperflint_librarylink.dylib"
+    lib.parent.mkdir(parents=True)
+    lib.write_bytes(b"bad binary")
+    monkeypatch.setattr(doctor, "_run_wolfram_check", lambda *_: (1, "", "failed to load", False))
+    calls = []
+
+    def xattr(command, **kwargs):
+        assert command[:3] == ["/usr/bin/xattr", "-p", "com.apple.quarantine"]
+        assert kwargs.get("timeout") and not kwargs.get("shell")
+        calls.append(command[3])
+        return subprocess.CompletedProcess(command, 0, stdout=b"0081;...", stderr=b"")
+
+    monkeypatch.setattr(doctor.subprocess, "run", xattr)
+    report = doctor._probe_hyperflint_library({}, checkout)
+    assert report["status"] == "degraded" and report["quarantined_paths"] == [lib.as_posix()]
+    assert "quarantine" in report["note"] and "xattr -d" not in report["note"]
+    assert calls == [str(lib)]
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    paclets = tmp_path / "Library/Wolfram/Paclets"
+    paclet = paclets / "Repository/HyperFLINT-1.2.16"
+    paclet.mkdir(parents=True)
+    alerts = doctor.check_macos_hyperflint_quarantine(str(paclets))
+    assert len(alerts) == 1 and str(paclet) in alerts[0] and "xattr -d" not in alerts[0]
+    assert calls == [str(lib), str(paclet)]
+
+    def missing_xattr(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(doctor.subprocess, "run", missing_xattr)
+    assert "quarantined_paths" not in doctor._probe_hyperflint_library({}, checkout)
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_hyperflint_native_call_takes_precedence_over_unused_lfs_pointer(tmp_path, monkeypatch, verified):
+    from feynall_mcp import doctor
+
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(platform, "machine", lambda: "aarch64")
+    dist = tmp_path / "HyperFLINT/dist/linux-arm64/libhyperflint_librarylink.so"
+    dist.parent.mkdir(parents=True)
+    dist.write_text("version https://git-lfs.github.com/spec/v1\n")
+    built = tmp_path / "HyperFLINT/build-release" / dist.name
+    built.parent.mkdir()
+    built.write_bytes(b"\x7fELF")
+    info = {"matched": True, "verified": verified, "version": "2.0.0", "required_version": "2.0.0",
+            "path": built.as_posix()}
+    monkeypatch.setattr(doctor, "_run_wolfram_check", lambda *_: (0, "FEYNALL_HF|" + json.dumps(info), "", False))
+    result = doctor._probe_hyperflint_library({}, tmp_path)
+    assert result["path"] == built.as_posix() and "lfs_pointer" not in result
+    assert result["status"] == ("ok" if verified else "degraded")
+    if not verified:
+        assert "hf_find_lr_orders" in result["note"]
 
 
 def test_doctor_warns_if_old_external_amflow_overrides_bundled_fix(tmp_path, monkeypatch):
