@@ -24,7 +24,7 @@ import math
 import os
 import platform
 import re
-import shutil
+from functools import lru_cache
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -37,7 +37,7 @@ from feynall_mcp._amflow_cpp_series import (
 )
 
 from feynall_mcp.conventions import detect_linear_propagators
-from feynall_mcp.encoding import normalize_posix_path, resolve_data_dir
+from feynall_mcp.encoding import find_on_path, normalize_posix_path, resolve_data_dir
 
 AMFLOW_CPP_OUTPUT_NAME = "master_integrals_numeric.json"
 AMFLOW_CPP_REQUEST_NAME = "amflow_cpp_request.json"
@@ -87,33 +87,43 @@ def _lookup_cli(
     explicit = _expand_path_str(override) or _expand_path_str(os.environ.get(env_var))
     if explicit:
         return explicit
-    data = data_dir or resolve_data_dir()
-    home = Path.home()
-    engines = (os.environ.get("FEYNALL_ENGINES_DIR") or os.environ.get("FEYNALL_ENGINES_ROOT") or "").strip()
+    candidates = _cli_candidates(
+        binary, engine, str(data_dir or resolve_data_dir()), str(Path.home()),
+        (os.environ.get("FEYNALL_ENGINES_DIR") or os.environ.get("FEYNALL_ENGINES_ROOT") or "").strip(),
+        os.environ.get("FEYNALL_BLADE_DIR", "").strip(), platform.system(), platform.machine().lower(),
+    )
+    for candidate in candidates:
+        if os.access(candidate, os.X_OK) and os.path.isfile(candidate):
+            return candidate
+    return find_on_path(binary, search_path)
+
+
+@lru_cache(maxsize=16)
+def _cli_candidates(
+    binary: str, engine: str, data: str, home: str, engines: str,
+    blade_env: str, system: str, arch: str,
+) -> tuple[str, ...]:
+    """Cache path construction alone. File existence is always checked live."""
+    dotdir = Path(home) / ".feynall"
     roots = [Path(engines).expanduser()] if engines else []
-    roots.extend((data / "engines", home / ".feynall" / "engines"))
-    bins = [base / engine / "bin" for base in dict.fromkeys(roots)]
+    roots.extend((Path(data) / "engines", dotdir / "engines"))
+    roots = list(dict.fromkeys(roots))
+    bins = [base / engine / "bin" for base in roots]
     if engine == "blade-cli":
-        blade_env = os.environ.get("FEYNALL_BLADE_DIR", "").strip()
         if blade_env:
             bins.append(Path(blade_env).expanduser() / "bin")
-        system = platform.system()
         platform_dir = None
         if system == "Linux":
             platform_dir = "linux"
-        elif system == "Darwin" and platform.machine().lower() in {"arm64", "aarch64"}:
+        elif system == "Darwin" and arch in {"arm64", "aarch64"}:
             platform_dir = "apple-silicon"
-        for root in dict.fromkeys(roots):
+        for root in roots:
             blade = root / "blade"
             bins.append(blade / "bin")
             if platform_dir:
                 bins.extend((blade / platform_dir / "blade" / "bin", blade / platform_dir / "bin"))
-    bins.extend((data / "bin", home / ".feynall" / "bin", home / ".local" / "bin"))
-    for folder in dict.fromkeys(bins):
-        candidate = folder / binary
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return shutil.which(binary, path=search_path)
+    bins.extend((Path(data) / "bin", dotdir / "bin", Path(home) / ".local" / "bin"))
+    return tuple(str(folder / binary) for folder in dict.fromkeys(bins))
 
 
 def resolve_amflow_cpp_cli(

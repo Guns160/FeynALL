@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
+from functools import lru_cache
 import tempfile
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -45,6 +47,24 @@ def resolve_data_dir() -> Path:
     default_dir = Path.home() / ".feynall"
     default_dir.mkdir(parents=True, exist_ok=True)
     return default_dir.resolve()
+
+
+@lru_cache(maxsize=16)
+def _search_prefixes(search_path: str) -> tuple[str, ...]:
+    # Cache only string manipulation. An install, permission change or removal
+    # must be visible on the next call even if the PATH did not change.
+    return tuple(os.path.join(directory, "") for directory in dict.fromkeys(search_path.split(os.pathsep)))
+
+
+def find_on_path(name: str, search_path: str | None = None) -> str | None:
+    """Check a bare POSIX command against a shared PATH, preserving Windows PATHEXT."""
+    if os.name != "posix" or "/" in name or not search_path:
+        return shutil.which(name, path=search_path)
+    for prefix in _search_prefixes(search_path):
+        candidate = prefix + name
+        if os.access(candidate, os.X_OK) and os.path.isfile(candidate):
+            return candidate
+    return None
 
 
 def normalize_posix_path(path: str | Path) -> str:

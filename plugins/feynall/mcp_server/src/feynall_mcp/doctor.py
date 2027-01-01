@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from feynall_mcp.encoding import (
+    find_on_path,
     get_ascii_scratch_root,
     has_non_ascii,
     normalize_posix_path,
@@ -65,7 +66,7 @@ def augmented_search_path() -> str:
 
 def which_augmented(executable: str, search_path: str | None = None) -> str | None:
     """Locate an executable using the OS-augmented search PATH."""
-    return shutil.which(executable, path=search_path if search_path is not None else augmented_search_path())
+    return find_on_path(executable, search_path if search_path is not None else augmented_search_path())
 
 
 # Fixed system locations checked before PATH fallback when WOLFRAMSCRIPT_PATH/FEYNALL_WOLFRAMSCRIPT are unset.
@@ -1092,7 +1093,7 @@ def _probe_extras(mode: str, search_path: str | None = None) -> dict[str, dict[s
     for key, names, role in _CLI_EXTRAS:
         found = None
         for name in names:
-            found = shutil.which(name, path=search)
+            found = find_on_path(name, search)
             if found:
                 break
         entry: dict[str, Any] = {
@@ -1104,7 +1105,7 @@ def _probe_extras(mode: str, search_path: str | None = None) -> dict[str, dict[s
             "install_hint": _EXTRAS_HINT,
         }
         if key == "looptools":
-            mlink = shutil.which("LoopTools", path=search)
+            mlink = find_on_path("LoopTools", search)
             if mlink:
                 entry["mathlink_exe"] = mlink
         if found and mode == "verify":
@@ -1548,8 +1549,9 @@ def run_doctor(
     # 5d. Optional Wolfram-free C++ tools (amflow_cli / blade_cli); zero subprocesses in quick mode
     cfg = load_profiles(workspace_dir)
     local = cfg["profiles"].get(profile or cfg.get("default_profile", "local"), {})
+    data_dir = resolve_data_dir()
     tools.update(_probe_nowolfram_tools(
-        mode, search_path, workspace_dir=workspace_dir,
+        mode, search_path, workspace_dir=workspace_dir, data_dir=data_dir,
         profile_tools=local.get("tools") if local.get("type", "local") == "local" else None,
     ))
 
@@ -1598,7 +1600,7 @@ def run_doctor(
         "fix_commands": fix_commands,
     }
 
-    cache_path = resolve_data_dir() / "doctor_cache.json"
+    cache_path = data_dir / "doctor_cache.json"
     # Keep the machine-readable cache compact on the quick discovery path.
     cache_path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return report
