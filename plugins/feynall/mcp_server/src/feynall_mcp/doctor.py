@@ -41,10 +41,8 @@ def augmented_search_path() -> str:
     sys_name = platform.system().lower()
     machine = platform.machine().lower()
 
-    user_bins = [
-        str(Path.home() / ".feynall" / "bin"),
-        str(Path.home() / ".local" / "bin"),
-    ]
+    home = Path.home()
+    user_bins = [str(home / ".feynall" / "bin"), str(home / ".local" / "bin")]
     extra: list[str] = []
     if sys_name == "darwin":
         if machine in ("arm64", "aarch64"):
@@ -97,8 +95,7 @@ def discover_wolfram_candidates(sys_override: str | None = None, *, search_path:
 
     def _add(path_str: str, kind: str, source: str) -> None:
         norm = normalize_posix_path(path_str)
-        low_name = Path(norm).name.lower()
-        if sys_name == "windows" and low_name in WINDOWS_FORBIDDEN_STDIO_KERNELS:
+        if sys_name == "windows" and Path(norm).name.lower() in WINDOWS_FORBIDDEN_STDIO_KERNELS:
             return
         if norm and norm not in seen:
             seen.add(norm)
@@ -510,30 +507,37 @@ def check_user_base_dir_split(active_user_base: str | None = None) -> list[str]:
     return warnings
 
 
+def _has_macos_quarantine(path: Path) -> bool:
+    """Report a confirmed attribute without changing Gatekeeper state."""
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(path.absolute())],
+            capture_output=True, timeout=3, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
 def check_macos_hyperflint_quarantine(paclets_dir: str | None = None) -> list[str]:
     """Detect macOS Gatekeeper quarantine xattrs on HyperFLINT dylibs."""
     if platform.system().lower() != "darwin":
         return []
+    home = Path.home()
     bases = [
         Path(paclets_dir) / "Repository" if paclets_dir else None,
-        Path.home() / "Library/Wolfram/Paclets/Repository",
-        Path.home() / "Library/Mathematica/Paclets/Repository",
+        home / "Library/Wolfram/Paclets/Repository",
+        home / "Library/Mathematica/Paclets/Repository",
     ]
     alerts: list[str] = []
-    for base in bases:
+    for base in dict.fromkeys(bases):
         if not base or not base.exists():
             continue
         for hf_dir in base.glob("HyperFLINT*"):
-            proc = subprocess.run(
-                ["xattr", "-p", "com.apple.quarantine", str(hf_dir)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
+            if _has_macos_quarantine(hf_dir):
                 alerts.append(
-                    f"HyperFLINT paclet at {hf_dir} has macOS Gatekeeper quarantine attribute. "
-                    f"Fix: xattr -dr com.apple.quarantine {hf_dir}"
+                    f"HyperFLINT paclet at {hf_dir} has the macOS quarantine attribute. "
+                    "Verify its source and reinstall a trusted build."
                 )
     return alerts
 
@@ -922,11 +926,20 @@ def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[s
                 break
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    if all(_is_lfs_pointer(path) for path in candidates):
+    binaries = [path for path in candidates if not _is_lfs_pointer(path)]
+    if not binaries:
         result.update(path=normalize_posix_path(candidates[0]), lfs_pointer=True)
         result["note"] = f"HyperFLINT has only Git LFS pointers in this checkout. No native library at {result['path']}."
     else:
         result["note"] = "HyperFLINT LibraryLink failed to load or verify. Check the library architecture and dependencies."
+        if platform.system() == "Darwin":
+            flagged = [normalize_posix_path(path) for path in binaries if _has_macos_quarantine(path)]
+            if flagged:
+                result["quarantined_paths"] = flagged
+                result["note"] = (
+                    "HyperFLINT LibraryLink failed to load or verify. macOS quarantine detected on "
+                    + ", ".join(flagged) + ". Verify the source and rebuild locally."
+                )
     return result
 
 
@@ -1308,8 +1321,11 @@ def run_doctor(
             "warnings": [],
             "skipped_candidates": skipped_wl,
         }
-        warnings.extend(check_user_base_dir_split(active_wl.get("user_base_directory")))
-        warnings.extend(check_macos_hyperflint_quarantine(active_wl.get("user_base_paclets_directory")))
+        # Quick discovery has no kernel-provided base directories and must not
+        # launch an xattr process for every installed HyperFLINT paclet.
+        if mode == "verify":
+            warnings.extend(check_user_base_dir_split(active_wl.get("user_base_directory")))
+            warnings.extend(check_macos_hyperflint_quarantine(active_wl.get("user_base_paclets_directory")))
     else:
         tools["wolfram"] = {
             "status": "missing",

@@ -390,6 +390,19 @@ def test_quick_doctor_cache_round_trip(tmp_path, monkeypatch):
     assert doctor.load_cached_doctor() == report
 
 
+def test_quick_doctor_avoids_wolfram_user_base_and_gatekeeper_probes(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {})
+    calls = []
+    monkeypatch.setattr(doctor, "check_user_base_dir_split", lambda _: calls.append("base") or [])
+    monkeypatch.setattr(doctor, "check_macos_hyperflint_quarantine", lambda _: calls.append("xattr") or [])
+    run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert calls == []
+    run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert calls == ["base", "xattr"]
+
+
 def test_doctor_reports_blade_directory_without_claiming_a_reduction(tmp_path, monkeypatch):
     from feynall_mcp import doctor
 
@@ -512,6 +525,45 @@ def test_hyperflint_macos_dist_lfs_and_old_namespace_warning(tmp_path, monkeypat
     assert "Git LFS" not in broken["note"]
     monkeypatch.setattr(platform, "machine", lambda: "x86_64")
     assert doctor._probe_hyperflint_library({}, checkout) is None
+
+
+def test_failed_macos_library_reports_quarantine_without_removing_it(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    checkout = tmp_path / "custom checkout"
+    lib = checkout / "HyperFLINT/dist/macos-arm64/libhyperflint_librarylink.dylib"
+    lib.parent.mkdir(parents=True)
+    lib.write_bytes(b"bad binary")
+    monkeypatch.setattr(doctor, "_run_wolfram_check", lambda *_: (1, "", "failed to load", False))
+    calls = []
+
+    def xattr(command, **kwargs):
+        assert command[:3] == ["/usr/bin/xattr", "-p", "com.apple.quarantine"]
+        assert kwargs.get("timeout") and not kwargs.get("shell")
+        calls.append(command[3])
+        return subprocess.CompletedProcess(command, 0, stdout=b"0081;...", stderr=b"")
+
+    monkeypatch.setattr(doctor.subprocess, "run", xattr)
+    report = doctor._probe_hyperflint_library({}, checkout)
+    assert report["status"] == "degraded" and report["quarantined_paths"] == [lib.as_posix()]
+    assert "quarantine" in report["note"] and "xattr -d" not in report["note"]
+    assert calls == [str(lib)]
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    paclets = tmp_path / "Library/Wolfram/Paclets"
+    paclet = paclets / "Repository/HyperFLINT-1.2.16"
+    paclet.mkdir(parents=True)
+    alerts = doctor.check_macos_hyperflint_quarantine(str(paclets))
+    assert len(alerts) == 1 and str(paclet) in alerts[0] and "xattr -d" not in alerts[0]
+    assert calls == [str(lib), str(paclet)]
+
+    def missing_xattr(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(doctor.subprocess, "run", missing_xattr)
+    assert "quarantined_paths" not in doctor._probe_hyperflint_library({}, checkout)
 
 
 @pytest.mark.parametrize("verified", [True, False])

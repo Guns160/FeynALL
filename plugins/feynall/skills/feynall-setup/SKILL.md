@@ -39,7 +39,7 @@ Use this skill to verify the user's HEP toolchain, configure `~/.feynall/profile
   - Check `/Applications/Wolfram.app` (14.1–15+) vs `/Applications/Mathematica.app` (≤14.0) and flag any `~/Library/Mathematica` vs `~/Library/Wolfram` package split.
   - On macOS 26/27 (Apple Clang 21 / libc++ 21), `polymake` & `mpsolve` are absent from Homebrew core and `polymake 4.15` fails under Apple Clang 21; direct users to `./scripts/build_polymake_macos.sh --yes` (patched Homebrew GCC / `llvm@19` build) or a Linux SSH/Slurm profile.
   - Inspect `unsafe_alerts`: if unpatched Kira 3.1 on `arm64` fails the 8-identity arithmetic probe (`status == "UNSAFE_ARITHMETIC"`), warn the user clearly and route IBP to patched Kira, FIRE7, Blade, or a remote Linux profile.
-  - Check `HyperFLINT` Gatekeeper quarantine and give the exact `xattr -dr com.apple.quarantine` fix if flagged.
+  - In verify mode, check `tools.hyperflint.quarantined_paths` and paclet warnings. For flagged files, verify their source and use a trusted local build. Keep Gatekeeper enabled.
 - **Remote Linux SSH / Slurm HPC Clusters**: See `references/ssh-slurm-profiles.md`.
   - Configure non-interactive OpenSSH keys (`~/.ssh/config` + `BatchMode=yes`), never asking for passwords or private keys in chat.
   - Test connectivity via `profile_manage(action="test", profile_name="<name>")` and set stage routing with `profile_manage(action="set_routing", stage_routing={...})`.

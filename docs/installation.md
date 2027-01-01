@@ -245,6 +245,10 @@ The probe checks the ABI version and calls the native `hf_find_lr_orders`
 entry point on a one-loop box. It includes the host's `HyperFLINT/dist/<platform>`
 directory. A small text file beginning with `version https://git-lfs.github.com/spec/v1`
 is a Git LFS pointer. It cannot be loaded as a dynamic library.
+On macOS the verify probe also checks rejected binaries for the quarantine
+attribute and reports confirmed paths under `tools.hyperflint.quarantined_paths`.
+This check leaves Gatekeeper settings unchanged. Quick mode does no LibraryLink
+or quarantine probing.
 
 For an old managed checkout such as `~/.feynall/engines/subtropica/feynall-fast`
 at 1.2.16, a missing native library, or `General::stnsleak`, use the repair
