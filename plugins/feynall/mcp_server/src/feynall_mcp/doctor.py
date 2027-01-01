@@ -1495,7 +1495,8 @@ def run_doctor(
     }
 
     cache_path = resolve_data_dir() / "doctor_cache.json"
-    cache_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    # Keep the machine-readable cache compact on the quick discovery path.
+    cache_path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return report
 
 

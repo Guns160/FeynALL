@@ -379,6 +379,17 @@ def test_standalone_feynhelpers_warns_without_masking_full_package_x(tmp_path, m
     assert "feynhelpersstandalone" not in tools and "packagexfull" not in tools
 
 
+def test_quick_doctor_cache_round_trip(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {})
+    report = run_doctor(mode="quick", workspace_dir=tmp_path / "计算")
+    cache = tmp_path / "feynall_data/doctor_cache.json"
+    assert len(cache.read_text(encoding="utf-8").splitlines()) == 1
+    monkeypatch.setattr(doctor, "run_doctor", lambda **kw: pytest.fail("cache unexpectedly recomputed"))
+    assert doctor.load_cached_doctor() == report
+
+
 def test_doctor_reports_blade_directory_without_claiming_a_reduction(tmp_path, monkeypatch):
     from feynall_mcp import doctor
 
@@ -406,6 +417,7 @@ def test_doctor_reports_blade_directory_without_claiming_a_reduction(tmp_path, m
     run_doctor(mode="quick", workspace_dir=tmp_path)
     assert not calls
     report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert doctor.load_cached_doctor() == report
     assert len(calls) == 1
     assert not {"bladepath", "bladelegacy", "literedpath"} & report["tools"].keys()
     assert report["tools"]["litered"]["path"] == litered
