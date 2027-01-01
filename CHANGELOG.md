@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The AMFlow.cpp driver and local Kira jobs resolve chained Fermat symlinks on the worker so Fermat 6.5 can find its `BACKWARD` data. [Native regression tests](docs/nowolfram-backend.md#testing-the-native-calculation) check Kira reductions and Laurent coefficients through `eps^2` for a one-loop bubble and a two-loop sunrise.
+- Kira YAML generation now preserves `CenterDot[p, q]` kinematic rules, including squares and vanishing scalar products.
+
 ## [0.8.0] - 2027-01-01
 
 This release combines [#23](https://github.com/Guns160/FeynALL/pull/23) and [#24](https://github.com/Guns160/FeynALL/pull/24).

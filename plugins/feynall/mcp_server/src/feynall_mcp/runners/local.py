@@ -1116,6 +1116,13 @@ class LocalRunner(ExecutionRunner):
             env_extra["FEYNALL_JOB_WORKSPACE"] = str(workspace_dir.resolve())
             if needs_ascii_stage:
                 env_extra["FEYNALL_AMFLOW_CPP_STAGING"] = "local"
+        elif stage == "ibp_kira":
+            # Fermat 6.5 locates its data relative to the first symlink target.
+            fermat = env_extra.get("FERMATPATH") or os.environ.get("FERMATPATH")
+            if fermat and strict_paths:
+                env_extra["FERMATPATH"] = str(validate_trusted_executable_path(fermat, workspace_dir=workspace_dir))
+            elif fermat and os.path.isabs(fermat):
+                env_extra["FERMATPATH"] = os.path.realpath(fermat)
         polymake_bin = tools.get("polymake")
         if polymake_bin:
             env_extra["FEYNALL_POLYMAKE_PATH"] = str(polymake_bin)
