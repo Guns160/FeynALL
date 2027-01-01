@@ -63,6 +63,20 @@ def test_worker_environment_is_not_baked_in(tmp_path, monkeypatch):
     assert 'reducer = "FiniteFlow+LiteRed"' in explicit
 
 
+def test_all_amflow_script_workers_skip_user_init():
+    engine = PLUGIN / "engines/amflow"
+    scripts = {}
+    for source in engine.rglob("*.m"):
+        calls = [line for line in source.read_text().splitlines() if '"-script"' in line]
+        if calls:
+            scripts[source.relative_to(engine).as_posix()] = calls
+        for call in calls:
+            assert '"-noinit", "-noprompt", "-script"' in call, (source, call)
+    assert "AMFlow.m" in scripts
+    for reducer in ("Blade", "Kira", "FIRE+LiteRed", "FiniteFlow+LiteRed"):
+        assert f"ibp_interface/{reducer}/interface.m" in scripts
+
+
 @pytest.mark.parametrize("options", [
     {"ibp_reducer": "../Blade"}, {"ibp_reducer": "Kira", "blade_dir": "/wrong"},
     {"de_solver": "unknown"},
@@ -103,6 +117,15 @@ def check_numeric(directory, gauge):
     else:
         table = directory / "cache/faMass_amflow/0/results/table"
         assert "j[faMass,2]->(1-eps)*j[faMass,1]" in "".join(table.read_text().split())
+
+
+@pytest.mark.skipif(os.getenv("FEYNALL_LIVE_AMFLOW") != "1", reason="requires real local Wolfram and Blade")
+def test_live_doctor_blade_bubble(tmp_path):
+    report = server.env_doctor(mode="verify", profile="local", workspace_dir=str(tmp_path), verify_blade=True)
+    blade = report["tools"]["blade"]
+    assert Path(blade["path"]).resolve() == Path(os.environ["FEYNALL_BLADE_DIR"]).resolve()
+    assert blade["status"] == "ok" and blade["functional_probe"]["verified"], blade
+    assert not any("no IBP reducer" in warning for warning in report["warnings"])
 
 
 @pytest.mark.skipif(os.getenv("FEYNALL_LIVE_AMFLOW") != "1", reason="requires real local Wolfram and Blade")

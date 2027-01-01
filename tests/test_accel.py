@@ -466,6 +466,67 @@ def test_upstream_forks_manager_and_license_isolation(tmp_path: Path, monkeypatc
     assert get_accel_status(ws)["accel"]["mode"] == "baseline"
 
 
+@pytest.mark.parametrize("root_key", [None, "FEYNALL_ENGINES_ROOT", "FEYNALL_ENGINES_DIR"])
+def test_accel_and_doctor_find_setup_engines_outside_plugin_data(tmp_path, monkeypatch, root_key):
+    from feynall_mcp import doctor, server
+
+    data = tmp_path / "plugin-data"
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(data))
+    monkeypatch.delenv("FEYNALL_ENGINES_ROOT", raising=False)
+    monkeypatch.delenv("FEYNALL_ENGINES_DIR", raising=False)
+    root = home / ".feynall/engines"
+    if root_key:
+        root = tmp_path / "other engines"
+        monkeypatch.setenv(root_key, str(root))
+    paths = {}
+    for engine, entry in (("subtropica", "SubTropica.wl"), ("amflow", "AMFlow.m")):
+        path = root / engine / "feynall-fast"
+        path.mkdir(parents=True)
+        (path / entry).touch()
+        paths[engine] = path.as_posix()
+    monkeypatch.setattr(doctor, "discover_wolfram_candidates", lambda **kw: [])
+    status = server.accel_profile(action="status")
+    report = doctor.run_doctor(mode="quick")
+    for engine, path in paths.items():
+        active = status["resolved_paths"][engine]
+        assert active["installed"] and active["path"] == path
+        installed = status["installed"][engine]["feynall-fast"]
+        assert installed["auto_discovered"] and installed["path"] == path
+        assert report["tools"][engine]["path"] == path
+    assert not (data / "engines.yaml").exists()
+    (root / "amflow/feynall-fast/AMFlow.m").unlink()
+    updated = get_accel_status()
+    assert not updated["resolved_paths"]["amflow"]["installed"]
+    assert "feynall-fast" not in updated["installed"]["amflow"]
+
+
+@pytest.mark.parametrize("engine,marker", [("amflow", "AMFlow.m"), ("subtropica", "SubTropica.wl")])
+def test_single_stage_looks_up_one_engine_and_resolves_data_once(tmp_path, monkeypatch, engine, marker):
+    from feynall_mcp.accel import upstream_forks as forks
+
+    data = tmp_path / "data"
+    checkout = data / "engines" / engine / "feynall-fast"
+    checkout.mkdir(parents=True)
+    (checkout / marker).touch()
+    calls = []
+    probes = []
+    is_file = Path.is_file
+
+    def record_probe(path):
+        if path.name in {"AMFlow.m", "SubTropica.wl"}:
+            probes.append(path.name)
+        return is_file(path)
+
+    monkeypatch.setattr(forks, "resolve_data_dir", lambda: calls.append(data) or data)
+    monkeypatch.setattr(Path, "is_file", record_probe)
+    assert forks.resolve_engine_path(engine, tmp_path) == checkout.as_posix()
+    assert calls == [data]
+    assert probes == [marker]
+
+
 def test_resolve_engine_paths_autodiscovers_setup_deps_fast_engines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """After setup_deps.sh installs into ~/.feynall/engines/*/feynall-fast, default runs auto-use them without engines.yaml."""
     from feynall_mcp.accel.upstream_forks import resolve_engine_paths

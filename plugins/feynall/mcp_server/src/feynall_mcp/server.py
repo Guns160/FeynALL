@@ -121,13 +121,19 @@ def env_doctor(
     profile: str | None = None,
     install_wsl_shims: bool = False,
     workspace_dir: str | None = None,
+    verify_blade: bool = False,
 ) -> dict[str, Any]:
-    """Inspect local OS, Wolfram kernels, HEP packages, Apple Silicon Kira safety, WSL2 shims, and SSH/Slurm profiles."""
+    """Inspect local OS, Wolfram kernels, HEP packages, Apple Silicon Kira safety, WSL2 and remote profiles.
+
+    With mode="verify", set verify_blade=True to run a trusted Blade installation on two one-loop
+    bubble identities (up to 120 seconds). Otherwise Blade discovery checks installation files only.
+    """
     return run_doctor(
         mode=mode,
         profile=profile,
         install_wsl_shims=install_wsl_shims,
         workspace_dir=workspace_dir,
+        verify_blade=verify_blade,
     )
 
 

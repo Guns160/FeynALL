@@ -34,6 +34,11 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1] / "plugins" / "feynall"
 
 @pytest.fixture(autouse=True)
 def _isolate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The setup script installs under HOME independently of plugin data.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("FEYNALL_ENGINES_DIR", raising=False)
+    monkeypatch.delenv("FEYNALL_ENGINES_ROOT", raising=False)
     monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "feynall_data"))
     monkeypatch.setenv("FEYNALL_PLUGIN_ROOT", str(PLUGIN_ROOT))
     monkeypatch.delenv("WOLFRAMSCRIPT_KERNELPATH", raising=False)
@@ -334,7 +339,7 @@ def test_local_runner_supervisor_sigsegv_fallback_succeeds(tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 
 
-def _mock_wolfram_verify(monkeypatch: pytest.MonkeyPatch, pkg_map: dict[str, bool], cli_bins: dict[str, str] | None = None) -> None:
+def _mock_wolfram_verify(monkeypatch: pytest.MonkeyPatch, pkg_map: dict[str, bool | str], cli_bins: dict[str, str] | None = None) -> None:
     bins = cli_bins or {}
     monkeypatch.setattr(
         "feynall_mcp.doctor.discover_wolfram_candidates",
@@ -372,6 +377,157 @@ def test_standalone_feynhelpers_warns_without_masking_full_package_x(tmp_path, m
     assert tools["packagex"]["status"] == ("ok" if full_x else "degraded")
     assert any("--with-wl" in warning and "FeynCalc/AddOns" in warning for warning in report["warnings"])
     assert "feynhelpersstandalone" not in tools and "packagexfull" not in tools
+
+
+def test_quick_doctor_cache_round_trip(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {})
+    report = run_doctor(mode="quick", workspace_dir=tmp_path / "计算")
+    cache = tmp_path / "feynall_data/doctor_cache.json"
+    assert len(cache.read_text(encoding="utf-8").splitlines()) == 1
+    monkeypatch.setattr(doctor, "run_doctor", lambda **kw: pytest.fail("cache unexpectedly recomputed"))
+    assert doctor.load_cached_doctor() == report
+
+
+def test_doctor_reports_blade_directory_without_claiming_a_reduction(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {}, cli_bins={"kira": "/opt/kira"})
+    monkeypatch.delenv("FERMATPATH", raising=False)
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(doctor, "run_kira_arm64_correctness_probe",
+                        lambda *_: {"verified": False, "status": "degraded", "detail": "Fermat missing"})
+    root = tmp_path / ".feynall/engines/blade/apple-silicon"
+    path = (root / "blade").as_posix()
+    (root / "dep/mathlink").mkdir(parents=True)
+    (root / "dep/mathlink/FiniteFlow.m").touch()
+    (root / "dep/fflowmlink.dylib").touch()
+    litered = "/Users/test/Library/Mathematica/Applications/LiteRed2/Source/LiteRed2026.m"
+    calls = []
+
+    def probe(wolfram):
+        calls.append(wolfram)
+        return {"AMFlow": True, "Blade": True, "BladePath": path, "BladeLegacy": False,
+                "LiteRed": True, "LiteRedPath": litered, "FiniteFlow": False}
+
+    monkeypatch.setattr(doctor, "_probe_hep_packages_in_wolfram", probe)
+    monkeypatch.setattr(doctor, "run_blade_correctness_probe", lambda *_: pytest.fail("unexpected live reduction"))
+    run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert not calls
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert doctor.load_cached_doctor() == report
+    assert len(calls) == 1
+    assert not {"bladepath", "bladelegacy", "literedpath"} & report["tools"].keys()
+    assert report["tools"]["litered"]["path"] == litered
+    blade = report["tools"]["blade"]
+    assert blade["status"] == "ok" and blade["path"] == path
+    assert blade["finiteflow"] == {"package": (root / "dep/mathlink/FiniteFlow.m").as_posix(),
+                                   "library": (root / "dep/fflowmlink.dylib").as_posix()}
+    assert report["tools"]["finiteflow"]["status"] == "missing"
+    assert report["tools"]["kira"]["status"] == "degraded"
+    assert blade["functional_probe"] == {"verified": False, "status": "not_run"}
+    assert not any("no IBP reducer" in w for w in report["warnings"])
+    assert any("FERMATPATH" in cmd and "fer64" in cmd and "Blade" in cmd for cmd in report["fix_commands"])
+
+
+@pytest.mark.parametrize("version", ["1.2.16", "2.0.0", None])
+def test_doctor_checks_hyperflint_abi_only_for_selected_library(tmp_path, monkeypatch, version):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {"HyperFLINT": False})
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    checkout = tmp_path / "feynall_data/engines/subtropica/feynall-fast"
+    lib = checkout / "HyperFLINT/bin/libhyperflint_librarylink.dylib"
+    lib.parent.mkdir(parents=True)
+    (checkout / "SubTropica.wl").touch()
+    calls = []
+
+    def check(wolfram, filename, env, timeout):
+        calls.append(filename)
+        assert env["FEYNALL_CHECK_SUBTROPICA"] == checkout.as_posix()
+        if version is None:
+            return 134, "", "library failed to load", False
+        info = {"matched": version == "2.0.0", "version": version,
+                "required_version": "2.0.0", "path": lib.as_posix()}
+        return 0, "startup\nFEYNALL_HF|" + json.dumps(info), "", False
+
+    monkeypatch.setattr(doctor, "_run_wolfram_check", check)
+    run_doctor(mode="verify", workspace_dir=tmp_path)
+    lib.touch()
+    run_doctor(mode="quick", workspace_dir=tmp_path)
+    assert not calls
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert calls == ["hyperflint_check.wl"]
+    result = report["tools"]["hyperflint"]
+    good = version == "2.0.0"
+    assert result["status"] == ("ok" if good else "degraded")
+    assert any("--rebuild-hyperflint" in cmd for cmd in report["fix_commands"]) == (not good)
+    if version:
+        assert result["version"] == version and result["required_version"] == "2.0.0"
+        assert result["path"] == lib.as_posix()
+    if version == "1.2.16":
+        assert any("1.2.16" in w and "2.0.0" in w for w in report["warnings"])
+
+
+def test_doctor_warns_if_old_external_amflow_overrides_bundled_fix(tmp_path, monkeypatch):
+    _mock_wolfram_verify(monkeypatch, {})
+    src = tmp_path / "feynall_data/engines/amflow/feynall-fast/AMFlow.m"
+    src.parent.mkdir(parents=True)
+    src.write_text('RunCommand[{$WolframPath, "-noprompt", "-script", name}];')
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert "Kernel/init.m" in report["tools"]["amflow"]["note"]
+    assert any("amflow_dir" in cmd and "feynall-v2.0-r3" in cmd for cmd in report["fix_commands"])
+    src.write_text('RunCommand[{$WolframPath, "-noinit", "-noprompt", "-script", name}];')
+    report = run_doctor(mode="verify", workspace_dir=tmp_path)
+    assert not any("Kernel/init.m" in w for w in report["warnings"])
+
+
+@pytest.mark.parametrize(("rc", "output", "timeout", "expected"), [
+    (0, "FEYNALL_BLADE_OK", False, "ok"),
+    (0, "", False, "degraded"),
+    (2, "FEYNALL_BLADE_OK", False, "degraded"),
+    (3, "FEYNALL_BLADE_MISMATCH", False, "unsafe"),
+    (0, "FEYNALL_BLADE_OK", True, "degraded"),
+])
+def test_opt_in_blade_probe_validates_identity_and_warns_on_failure(
+    tmp_path, monkeypatch, rc, output, timeout, expected,
+):
+    from feynall_mcp import doctor, server
+
+    path = str(tmp_path / "Blade with spaces")
+    _mock_wolfram_verify(monkeypatch, {"AMFlow": True, "Blade": True, "BladePath": path})
+    monkeypatch.setattr(doctor, "resolve_direct_wolfram_kernel", lambda _: "/fake/WolframKernel")
+    workdirs = []
+
+    def run(argv, *, cwd, env, timeout_sec):
+        assert argv[:-1] == ["/fake/WolframKernel", "-noinit", "-noprompt", "-script"]
+        assert env["FEYNALL_BLADE_DIR"] == path and timeout_sec == 120
+        assert Path(argv[-1]).parent == Path(cwd) and "BLReduce[" in Path(argv[-1]).read_text()
+        workdirs.append(Path(cwd))
+        return rc, output, "", timeout
+
+    monkeypatch.setattr(doctor, "_run_isolated_subprocess", run)
+    with pytest.raises(ValueError, match="verify"):
+        server.env_doctor(mode="quick", verify_blade=True)
+    report = server.env_doctor(mode="verify", workspace_dir=str(tmp_path), verify_blade=True)
+    assert len(workdirs) == 1 and not workdirs[0].exists()
+    blade = report["tools"]["blade"]
+    assert blade["status"] == blade["functional_probe"]["status"] == expected
+    assert blade["functional_probe"]["verified"] is (expected == "ok")
+    assert any("no IBP reducer" in w for w in report["warnings"]) is (expected != "ok")
+    assert bool(report["unsafe_alerts"]) is (expected == "unsafe")
+
+
+def test_legacy_blade_search_never_executes_an_unconfigured_checkout(tmp_path, monkeypatch):
+    from feynall_mcp import doctor
+
+    _mock_wolfram_verify(monkeypatch, {"Blade": True, "BladePath": str(tmp_path), "BladeLegacy": True})
+    monkeypatch.setattr(doctor, "run_blade_correctness_probe", lambda *_: pytest.fail("unexpected execution"))
+    report = run_doctor(mode="verify", verify_blade=True)
+    assert report["tools"]["blade"]["functional_probe"]["status"] == "not_run"
+    assert any("FEYNALL_BLADE_DIR" in warning for warning in report["warnings"])
 
 
 def test_doctor_detects_bundled_subtropica_and_amflow_and_warns_missing_ibp_reducer(

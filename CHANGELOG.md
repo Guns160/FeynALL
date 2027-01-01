@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- [#22](https://github.com/Guns160/FeynALL/issues/22) — The doctor and generated jobs share the Apple Silicon and Linux Blade search paths. Verify mode recognizes year-stamped LiteRed2 sources and identifies Blade's private FiniteFlow files. When Kira lacks Fermat, the report explains how to set `FERMATPATH` or select Blade.
+- Bundled AMFlow 2.0 (`feynall-v2.0-r3`) and its IBP adapters launch nested Wolfram workers with `-noinit`. Failed workers expose their stderr tail and log path. The doctor flags older external workers that still load user initialization code.
+- `accel_profile(action="status")` and the doctor agree on external installations even when plugin data lives outside `~/.feynall`. Verify mode checks the active SubTropica checkout's HyperFLINT library version. The installer refreshes stale CMake version stamps and supports `--rebuild-hyperflint` for a clean LibraryLink rebuild.
+
+### Added
+- `env_doctor(mode="verify", verify_blade=True)` runs a trusted Blade build on two exact one-loop bubble identities and checks its master integral. This calculation is opt-in.
+
 ## [0.7.0] - 2026-12-31
 
 ### Added

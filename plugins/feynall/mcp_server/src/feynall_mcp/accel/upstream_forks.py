@@ -124,8 +124,11 @@ def default_engines_config() -> dict[str, Any]:
 
 
 def load_engines_config(workspace_dir: str | Path | None = None) -> dict[str, Any]:
+    return _read_engines_config(engines_config_path(), workspace_dir)
+
+
+def _read_engines_config(epath: Path, workspace_dir: str | Path | None) -> dict[str, Any]:
     cfg = default_engines_config()
-    epath = engines_config_path()
     if epath.is_file():
         raw = yaml.safe_load(epath.read_text(encoding="utf-8")) or {}
         if isinstance(raw, dict):
@@ -331,44 +334,66 @@ def configure_accel(
     return {"saved_to": saved_to, "accel": cfg["accel"], "resolved_paths": resolve_engine_paths(workspace_dir)}
 
 
-def _autodiscover_engine_record(engine: EngineName, channel: str) -> dict[str, Any] | None:
-    """Auto-discover a locally installed engine checkout (e.g. from setup_deps.sh) without requiring engines.yaml."""
-    spec = FORK_REGISTRY.get(engine, {}).get(channel)
-    if not spec:
-        return None
-    roots: list[Path] = [resolve_data_dir() / "engines"]
-    extra_root = (os.environ.get("FEYNALL_ENGINES_ROOT") or "").strip()
-    if extra_root:
-        roots.append(Path(extra_root).expanduser().resolve())
-    marker_name = spec["entry_marker"]
-    for root in roots:
-        cand = root / engine / channel
-        if (cand / marker_name).is_file():
-            desolver_bin = None
+def _engine_inventory(
+    workspace_dir: str | Path | None, *, active_only: bool, selected: EngineName | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Resolve registered and setup-script installations without writing engines.yaml."""
+    config_path = engines_config_path()
+    cfg = _read_engines_config(config_path, workspace_dir)
+    roots = [config_path.parent / "engines"]
+    for key in ("FEYNALL_ENGINES_DIR", "FEYNALL_ENGINES_ROOT"):
+        extra = os.environ.get(key, "").strip()
+        if extra:
+            roots.append(Path(extra).expanduser().resolve())
+    # Plugin hosts may put state in PLUGIN_DATA while setup_deps.sh installs in HOME.
+    roots.append(Path.home() / ".feynall" / "engines")
+    roots = list(dict.fromkeys(roots))
+    installed: dict[str, Any] = {}
+    for engine, channels in FORK_REGISTRY.items():
+        if selected is not None and engine != selected:
+            continue
+        installed[engine] = {}
+        for channel, spec in channels.items():
+            if active_only and channel != cfg["accel"][f"{engine}_channel"]:
+                continue
+            record = cfg["installed"][engine].get(channel) or {}
+            marker = spec["entry_marker"]
+            if record.get("path") and (Path(record["path"]) / marker).is_file():
+                path = Path(record["path"])
+                record = dict(record)
+            else:
+                for root in roots:
+                    path = root / engine / channel
+                    if (path / marker).is_file():
+                        break
+                else:
+                    continue
+                record = {"path": normalize_posix_path(path), "commit_sha": None, "auto_discovered": True}
             if engine == "amflow":
-                ds = cand / "diffeq_solver" / "desolver"
-                if ds.is_file():
-                    desolver_bin = normalize_posix_path(ds)
-            return {
-                "path": normalize_posix_path(cand),
-                "commit_sha": None,
-                "desolver_bin": desolver_bin,
-                "auto_discovered": True,
-            }
-    return None
+                solver = path / "diffeq_solver" / "desolver"
+                record["desolver_bin"] = normalize_posix_path(solver) if solver.is_file() else None
+            installed[engine][channel] = record
+    return cfg, installed
+
+
+def resolve_engine_path(engine: EngineName, workspace_dir: str | Path | None = None) -> str | None:
+    """Resolve just the requested stage without probing unrelated engines or building load headers."""
+    cfg, installed = _engine_inventory(workspace_dir, active_only=True, selected=engine)
+    channel = cfg["accel"][f"{engine}_channel"]
+    return installed[engine].get(channel, {}).get("path")
 
 
 def resolve_engine_paths(workspace_dir: str | Path | None = None) -> dict[str, Any]:
     """Resolve active SubTropica & AMFlow paths and Mathematica load snippets for generate_script."""
-    cfg = load_engines_config(workspace_dir)
-    st_ch = cfg["accel"].get("subtropica_channel", "feynall-fast")
-    amf_ch = cfg["accel"].get("amflow_channel", "feynall-fast")
-    st_rec = cfg["installed"]["subtropica"].get(st_ch)
-    if not st_rec or not st_rec.get("path") or not (Path(st_rec["path"]) / "SubTropica.wl").is_file():
-        st_rec = _autodiscover_engine_record("subtropica", st_ch) or st_rec
-    amf_rec = cfg["installed"]["amflow"].get(amf_ch)
-    if not amf_rec or not amf_rec.get("path") or not (Path(amf_rec["path"]) / "AMFlow.m").is_file():
-        amf_rec = _autodiscover_engine_record("amflow", amf_ch) or amf_rec
+    cfg, installed = _engine_inventory(workspace_dir, active_only=True)
+    return _active_paths(cfg["accel"], installed)
+
+
+def _active_paths(accel: dict[str, Any], installed: dict[str, Any]) -> dict[str, Any]:
+    st_ch = accel["subtropica_channel"]
+    amf_ch = accel["amflow_channel"]
+    st_rec = installed["subtropica"].get(st_ch)
+    amf_rec = installed["amflow"].get(amf_ch)
 
     st_header = (
         f'PacletDirectoryLoad[{encode_wl_path(st_rec["path"])}]; Needs["SubTropica`"];'
@@ -401,10 +426,10 @@ def resolve_engine_paths(workspace_dir: str | Path | None = None) -> dict[str, A
 
 
 def get_accel_status(workspace_dir: str | Path | None = None) -> dict[str, Any]:
-    cfg = load_engines_config(workspace_dir)
+    cfg, installed = _engine_inventory(workspace_dir, active_only=False)
     return {
         "accel": cfg["accel"],
         "fork_registry": FORK_REGISTRY,
-        "installed": cfg["installed"],
-        "resolved_paths": resolve_engine_paths(workspace_dir),
+        "installed": installed,
+        "resolved_paths": _active_paths(cfg["accel"], installed),
     }

@@ -422,7 +422,12 @@ def test_bundled_subtropica_binary_and_polymake_guards():
     assert 'RegularExpression["MAXIMAL_CONES\\\\s+\\\\{\\\\s*\\\\d+"]' in st_wl
 
 
-def test_amflow_default_solver_follows_binary_availability_and_allows_zero_top_order(tmp_path):
+def test_amflow_default_solver_follows_binary_availability_and_allows_zero_top_order(tmp_path, monkeypatch):
+    # Start without any external solver, including a real setup_deps.sh installation.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("FEYNALL_ENGINES_DIR", raising=False)
+    monkeypatch.delenv("FEYNALL_ENGINES_ROOT", raising=False)
     spec = tmp_path / "family.json"
     spec.write_text(json.dumps({
         "family_id": "tad1",

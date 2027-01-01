@@ -724,6 +724,10 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
     """Query installed Mathematica HEP packages/paclets in one quick kernel invocation."""
     exe = wolfram_info["path"]
     kind = wolfram_info.get("kind", "wolframscript")
+    # This expression is also inlined by the AMFlow and standalone Blade
+    # templates. Evaluate it on the Wolfram host, never on the generator.
+    defaults = resolve_plugin_root() / "templates" / "_blade_default.wl"
+    blade_default = defaults.read_text(encoding="ascii").strip() if defaults.is_file() else '""'
     wl_code = (
         # Keep the same root order as install_wl_packages.wl, including the
         # modern/legacy user directory split. No additional kernel or tree walk.
@@ -741,6 +745,28 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
         'FileExistsQ[FileNameJoin[{#, "FeynHelpers.m"}]]&, None]]; '
         'fullX = AnyTrue[appDirs, DirectoryQ[FileNameJoin[{#, "X"}]] || '
         'FileExistsQ[FileNameJoin[{#, "X.m"}]]&]; '
+        # One bounded traversal for legacy package layouts. Only the explicit
+        # or default Blade location is eligible for the optional live probe.
+        'hepFiles = Quiet[FileNames[{"AMFlow.m", "Blade.wl", "FiniteFlow.m", "LiteRed*.m"}, '
+        '{$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]]; '
+        'hepNames = FileNameTake /@ hepFiles; '
+        'bladeEnv = Environment["FEYNALL_BLADE_DIR"]; '
+        'bladeBuiltQ[d_] := StringQ[d] && StringTrim[d] =!= "" && '
+        'AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{d, #}]] === File &]; '
+        'bladeDir = Quiet[If[StringQ[bladeEnv], '
+        'If[bladeBuiltQ[bladeEnv], ExpandFileName[bladeEnv], ""], '
+        f'{blade_default}]]; '
+        'bladeLegacy = !StringQ[bladeEnv] && bladeDir === ""; '
+        'If[bladeLegacy, bladeDir = SelectFirst[FileNameDrop[#, -1]& /@ '
+        'Select[hepFiles, FileNameTake[#] === "Blade.wl"&], bladeBuiltQ, ""]]; '
+        # LiteRed2 also ships year-stamped entry points under Source/.
+        'lrDirs = Select[Join[{Environment["FEYNALL_LITERED_DIR"]}, '
+        'Flatten[Table[FileNameJoin[{app, name}], {app, appDirs}, {name, {"LiteRed", "LiteRed2"}}]]], '
+        'StringQ[#] && # =!= "" && DirectoryQ[#]&]; '
+        'lrFiles = Quiet[FileNames["LiteRed*.m", lrDirs, 2]]; '
+        'lrFile = SelectFirst[Join[lrFiles, hepFiles], '
+        'StringMatchQ[FileNameTake[#], RegularExpression["LiteRed(2|[0-9]{4})?[.]m"]] && '
+        'FileType[#] === File &, ""]; '
         'pkgs = <|'
         '"FeynCalc" -> (FileExistsQ[FileNameJoin[{fcDir, "FeynCalc", "FeynCalc.m"}]] || '
         'FileExistsQ[FileNameJoin[{fcDir, "FeynCalc.m"}]]),'
@@ -750,10 +776,11 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
         '"FeynHelpersStandalone" -> (fhStandalone && StringQ[fhDir]),'
         '"SubTropica" -> (PacletFind["SubTropica"] =!= {}),'
         '"HyperFLINT" -> (PacletFind["HyperFLINT"] =!= {}),'
-        '"AMFlow" -> Quiet[Length[FileNames["AMFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
-        '"Blade" -> Quiet[Length[FileNames["Blade.wl", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
-        '"FiniteFlow" -> (PacletFind["FiniteFlow"] =!= {} || Quiet[Length[FileNames["FiniteFlow.m", {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0]),'
-        '"LiteRed" -> Quiet[Length[FileNames[{"LiteRed.m", "LiteRed2.m"}, {$UserBaseDirectory, $BaseDirectory, $HomeDirectory}, 4]] > 0],'
+        '"AMFlow" -> MemberQ[hepNames, "AMFlow.m"],'
+        '"Blade" -> (bladeDir =!= ""), "BladePath" -> bladeDir, "BladeLegacy" -> bladeLegacy,'
+        '"FiniteFlow" -> (PacletFind["FiniteFlow"] =!= {} || MemberQ[hepNames, "FiniteFlow.m"]),'
+        '"LiteRed" -> (lrFile =!= "" || PacletFind["LiteRed"] =!= {} || PacletFind["LiteRed2"] =!= {}),'
+        '"LiteRedPath" -> lrFile,'
         # Optional extras: fixed-path checks only (O(1) stat calls, no recursive scan).
         '"PackageXFull" -> fullX,'
         '"PackageX" -> (fullX || (StringQ[fhDir] && '
@@ -789,6 +816,77 @@ def _probe_hep_packages_in_wolfram(wolfram_info: dict[str, Any]) -> dict[str, An
     except Exception:
         pass
     return {}
+
+
+def _run_wolfram_check(
+    wolfram: dict[str, Any], filename: str, env: dict[str, str], timeout: int,
+) -> tuple[int, str, str, bool]:
+    """Isolate native libraries and caches from the package search and install tree."""
+    exe = wolfram["path"]
+    kernel = exe if wolfram.get("kind") == "kernel" else resolve_direct_wolfram_kernel(exe)
+    with tempfile.TemporaryDirectory(prefix="feynall_check_") as tmp:
+        script = Path(tmp) / filename
+        shutil.copyfile(Path(__file__).with_name(filename), script)
+        argv = ([kernel, "-noinit", "-noprompt", "-script", str(script)] if kernel
+                else [exe, "-file", str(script)])
+        return _run_isolated_subprocess(argv, cwd=tmp, env=env, timeout_sec=timeout)
+
+
+def run_blade_correctness_probe(wolfram: dict[str, Any], blade_dir: str) -> dict[str, Any]:
+    """Check two exact massless bubble identities in a disposable worker."""
+    env = dict(os.environ, FEYNALL_BLADE_DIR=blade_dir, OMP_NUM_THREADS="1")
+    try:
+        rc, stdout, stderr, timed_out = _run_wolfram_check(wolfram, "blade_check.wl", env, 120)
+    except OSError as exc:
+        return {"verified": False, "status": "degraded", "detail": f"Blade probe failed to run: {exc}"}
+    if not timed_out and rc == 0 and "FEYNALL_BLADE_OK" in stdout.splitlines():
+        return {"verified": True, "status": "ok", "detail": "Blade passed both exact one-loop bubble identities."}
+    if not timed_out and rc == 3 and "FEYNALL_BLADE_MISMATCH" in stdout.splitlines():
+        return {"verified": False, "status": "unsafe", "detail": "Blade returned incorrect one-loop bubble identities."}
+    reason = "timed out after 120 s" if timed_out else f"failed (exit {rc})"
+    detail = (stderr.strip() or stdout.strip())[-400:]
+    return {"verified": False, "status": "degraded", "detail": f"Blade probe {reason}. {detail}".strip()}
+
+
+def _blade_finiteflow(blade_dir: Path) -> dict[str, str] | None:
+    """Identify Blade's private dependency without qualifying a standalone IBP adapter."""
+    suffix = {"Darwin": ".dylib", "Windows": ".dll"}.get(platform.system(), ".so")
+    for dep in (blade_dir.parent / "dep", blade_dir / "dep"):
+        package = dep / "mathlink" / "FiniteFlow.m"
+        library = dep / f"fflowmlink{suffix}"
+        if package.is_file() and library.is_file():
+            return {"package": normalize_posix_path(package), "library": normalize_posix_path(library)}
+    return None
+
+
+def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[str, Any] | None:
+    """Ask SubTropica which local LibraryLink candidate passed its version gate."""
+    name = {"Darwin": "libhyperflint_librarylink.dylib", "Windows": "hyperflint_librarylink.dll"}.get(
+        platform.system(), "libhyperflint_librarylink.so"
+    )
+    root = checkout / "HyperFLINT"
+    if not any((root / d / name).is_file() for d in ("build-release", "build-release/bundle", "bin", "")):
+        return None
+    env = dict(os.environ, FEYNALL_CHECK_SUBTROPICA=str(checkout))
+    result = {"backend": "librarylink", "status": "degraded"}
+    try:
+        rc, stdout, _, timed_out = _run_wolfram_check(wolfram, "hyperflint_check.wl", env, 30)
+        if rc == 0 and not timed_out:
+            for line in stdout.splitlines():
+                if not line.startswith("FEYNALL_HF|"):
+                    continue
+                info = json.loads(line.split("|", 1)[1])
+                required, found = info["required_version"], info["version"]
+                result.update(path=normalize_posix_path(info["path"]), version=found, required_version=required)
+                if info["matched"] is True and required and found == required:
+                    return {**result, "status": "ok"}
+                if found and required and found != required:
+                    result["note"] = f"HyperFLINT hf_version {found} does not match SubTropica {required}."
+                    return result
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    result["note"] = "SubTropica could not confirm a compatible HyperFLINT LibraryLink library."
+    return result
 
 
 def _resolve_bundled_and_configured_engines(
@@ -1023,8 +1121,11 @@ def run_doctor(
     profile: str | None = None,
     install_wsl_shims: bool = False,
     workspace_dir: str | Path | None = None,
+    verify_blade: bool = False,
 ) -> dict[str, Any]:
     """Run Cross-OS FeynALL Environment Doctor and persist report to doctor_cache.json."""
+    if verify_blade and mode != "verify":
+        raise ValueError("verify_blade=True requires mode='verify'")
     sys_name = platform.system()
     sys_lower = sys_name.lower()
     arch = platform.machine().lower()
@@ -1087,11 +1188,33 @@ def run_doctor(
         hep_pkgs = _probe_hep_packages_in_wolfram(active_wl).copy()
         standalone = hep_pkgs.pop("FeynHelpersStandalone", False)
         full_x = hep_pkgs.pop("PackageXFull", False)
+        blade_path = hep_pkgs.pop("BladePath", "")
+        blade_legacy = hep_pkgs.pop("BladeLegacy", False)
+        litered_path = hep_pkgs.pop("LiteRedPath", "")
         for pkg_name, present in hep_pkgs.items():
             tools[pkg_name.lower()] = {
                 "status": "ok" if present else "missing",
                 "backend": "wolfram_native",
             }
+            if pkg_name == "Blade" and present and blade_path:
+                tools["blade"].update(
+                    path=normalize_posix_path(blade_path),
+                    functional_probe={"verified": False, "status": "not_run"},
+                )
+                finiteflow = _blade_finiteflow(Path(blade_path))
+                if finiteflow:
+                    tools["blade"]["finiteflow"] = finiteflow
+                if blade_legacy:
+                    tools["blade"]["note"] = "Set FEYNALL_BLADE_DIR to this directory to use it with AMFlow."
+                    if verify_blade:
+                        warnings.append("Blade probe skipped for a legacy search result. Set FEYNALL_BLADE_DIR to a trusted build.")
+                elif verify_blade:
+                    probe = run_blade_correctness_probe(active_wl, blade_path)
+                    tools["blade"].update(status=probe["status"], functional_probe=probe)
+                    if probe["status"] != "ok":
+                        (unsafe_alerts if probe["status"] == "unsafe" else warnings).append(probe["detail"])
+            if pkg_name == "LiteRed" and litered_path:
+                tools["litered"]["path"] = normalize_posix_path(litered_path)
             if pkg_name in _OPTIONAL_WL_EXTRAS:
                 tools[pkg_name.lower()].update(
                     {"optional": True, "role": _OPTIONAL_WL_EXTRAS[pkg_name], "install_hint": _EXTRAS_HINT}
@@ -1144,6 +1267,35 @@ def run_doctor(
                 "backend": "none",
                 "bundled_available": False,
             }
+
+    if mode == "verify" and engine_info["amflow"]["configured_available"]:
+        # A separate checkout takes precedence over the patched bundled runtime.
+        # Recognize older workers without loading or changing the user's engine.
+        amflow_file = Path(engine_info["amflow"]["configured_path"]) / "AMFlow.m"
+        try:
+            with amflow_file.open("rb") as source:
+                old_workers = any(re.search(rb'\$WolframPath,\s*"-noprompt",\s*"-script"', line) for line in source)
+        except OSError:
+            old_workers = False
+        if old_workers:
+            note = "External AMFlow workers may run Kernel/init.m because their launch commands omit -noinit."
+            tools["amflow"]["note"] = note
+            warnings.append(note)
+            fix_commands.append(
+                "Use the bundled AMFlow directory via options.amflow_dir or update the "
+                "feynall-fast checkout to feynall-v2.0-r3 or later."
+            )
+
+    if mode == "verify" and active_wl and engine_info["subtropica"]["configured_available"]:
+        hf = _probe_hyperflint_library(active_wl, Path(engine_info["subtropica"]["configured_path"]))
+        if hf:
+            tools["hyperflint"] = hf
+            if hf["status"] != "ok":
+                warnings.append(hf["note"])
+                fix_commands.append(
+                    "Rebuild the selected SubTropica checkout with the Wolfram SDK using "
+                    "'bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint', then run STVersionInfo[]."
+                )
 
     # 3. Native CLI tools (polymake, mpsolve, kira, fer64, FIRE7, docker, ssh, rsync, uv)
     for key, bin_names in (
@@ -1263,6 +1415,11 @@ def run_doctor(
             )
             fix_commands.append("Install WSL2 Ubuntu (`wsl --install -d Ubuntu`) or configure an SSH/Slurm profile.")
 
+    if (mode == "verify" and tools["kira"]["status"] in {"ok", "degraded"}
+            and tools["fermat"]["status"] == "missing"):
+        alternative = " Alternatively select Blade as the IBP reducer." if tools.get("blade", {}).get("status") == "ok" else ""
+        fix_commands.append("Install Fermat (fer64) or set FERMATPATH to its executable for Kira." + alternative)
+
     # 5b. AMFlow IBP reducer readiness check
     if tools.get("amflow", {}).get("status") == "ok":
         has_kira_fermat = (
@@ -1338,7 +1495,8 @@ def run_doctor(
     }
 
     cache_path = resolve_data_dir() / "doctor_cache.json"
-    cache_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    # Keep the machine-readable cache compact on the quick discovery path.
+    cache_path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return report
 
 

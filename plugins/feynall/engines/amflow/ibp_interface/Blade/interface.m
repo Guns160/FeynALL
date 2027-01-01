@@ -39,7 +39,7 @@ useSubkernelQ := !wslQ && $KernelID === 0 && IntegerQ[$MaxLicenseProcesses] && $
 RunBladeScript[dir_, scriptName_, logName_] := Module[
 	{scriptPath = FileNameJoin[{dir, scriptName}], k, res},
 	If[!TrueQ[useSubkernelQ],
-		RunCommand[{wsl, $WolframPath, "-noprompt", "-script", fileNameJoin[{dir, scriptName}]}, "log" -> FileNameJoin[{dir, logName}]];
+		RunCommand[{wsl, $WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, scriptName}]}, "log" -> FileNameJoin[{dir, logName}]];
 		Return[Null]
 	];
 	k = LaunchKernels[1];
@@ -121,7 +121,8 @@ BladeIntegrals[jint_]:=Symbol["Global`BL"][Family, FromJ[jint]];
 
 TopologyTemplate[dir_]:=Module[{template,rule},
 template = StringToTemplate[{
-"family = `fam`;
+"`kernelSetup`
+family = `fam`;
 dimension = 4-2eps;
 loop = `loop`;
 leg = `leg`;
@@ -137,6 +138,9 @@ BLFamilyDefine[family, dimension, propagator, loop, leg, conservation, replaceme
 }];
 
 rule = <|
+(* Blade 2024 invokes further Wolfram scripts. Extend its default argv only
+   inside this job's isolated worker, leaving custom launchers untouched. *)
+"kernelSetup" -> "If[Blade`Private`$WolframPath === First[$CommandLine], Blade`Private`$WolframPath := Sequence[First[$CommandLine], \"-noinit\"]];",
 "fam" -> ToStringInput[Family],
 "loop" -> ToStringInput[Loop],
 "leg" -> ToStringInput[Leg],

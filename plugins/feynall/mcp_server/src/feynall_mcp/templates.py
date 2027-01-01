@@ -15,7 +15,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from feynall_mcp.accel.pak_canon import canonicalize_family_integrals
-from feynall_mcp.accel.upstream_forks import resolve_engine_paths
+from feynall_mcp.accel.upstream_forks import resolve_engine_path
 from feynall_mcp.conventions import (
     _format_wl_numeric_val,
     choose_amflow_recursion_mode,
@@ -614,7 +614,7 @@ def generate_stage_scripts(
             ascii_escaped = ascii_escaped or has_non_ascii(str(out_json_target))
         st_dir = opts.get("subtropica_dir")
         if not st_dir and not target_ws:
-            st_dir = resolve_engine_paths(ws)["subtropica"]["path"]
+            st_dir = resolve_engine_path("subtropica", ws)
         if not st_dir and not target_ws:
             bundled = resolve_plugin_root() / "engines" / "subtropica"
             if (bundled / "SubTropica.wl").is_file():
@@ -674,7 +674,7 @@ def generate_stage_scripts(
 
         amflow_dir = opts.get("amflow_dir")
         if not amflow_dir and not opts.get("target_workspace_root"):
-            amflow_dir = resolve_engine_paths(ws)["amflow"]["path"]
+            amflow_dir = resolve_engine_path("amflow", ws)
         if not amflow_dir and not opts.get("target_workspace_root"):
             bundled = resolve_plugin_root() / "engines" / "amflow"
             if (bundled / "AMFlow.m").is_file():

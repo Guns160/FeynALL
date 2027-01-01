@@ -190,6 +190,63 @@ Open a chat in your physics workspace and invoke the onboarding skill:
 
 This runs `env_doctor(mode="verify")`, configures `~/.feynall/profiles.yaml`, installs the Windows WSL2 `polymake` shim if needed, checks Apple Silicon Kira arithmetic, and helps connect Wolfram's official MCP servers.
 
+### Blade and LiteRed discovery
+
+Verify mode checks for both `Blade.wl` and the generated `install.m` in
+`~/.feynall/engines/blade`, then in `apple-silicon/blade` and `apple-silicon` on
+Apple Silicon or `linux/blade` and `linux` on Linux. The same paths are used by
+generated jobs on the worker. Unset `FEYNALL_BLADE_DIR` to use these defaults.
+An explicit path takes priority and an empty value disables discovery.
+For a trusted build, run `env_doctor(mode="verify", verify_blade=True)`.
+The optional test checks two one-loop bubble reductions and their unique
+master in a temporary directory. Check `tools.blade.functional_probe.verified`
+before reporting successful reduction. Default checks skip this calculation.
+
+The doctor also recognizes LiteRed2 entries such as
+`~/Library/Mathematica/Applications/LiteRed2/Source/LiteRed2026.m`.
+`tools.blade.finiteflow` describes Blade's own dependency. An independent
+`FiniteFlow+LiteRed` adapter also needs LiteIBP and compatible package paths.
+Use Blade directly if Kira is missing Fermat, or set `FERMATPATH` to the full
+path of the `fer64` executable.
+
+### Upgrading external engines
+
+Check `accel_profile(action="status")` → `resolved_paths` for the active checkout.
+Registered paths have priority. Discovery also checks the plugin data directory,
+`FEYNALL_ENGINES_DIR`, `FEYNALL_ENGINES_ROOT` and `~/.feynall/engines`.
+Upgrading a plugin ZIP leaves existing external checkouts intact.
+
+**AMFlow** starts nested kernels with `-noinit` in the bundled runtime. If an
+external checkout still starts a second MCP server or reports “Address already
+in use”, set `options.amflow_dir` to the plugin's `engines/amflow` directory and
+regenerate the job. To keep a clean accelerated checkout of `Guns160/AMFlow`
+on an older integration revision, update it with a fast-forward.
+
+```bash
+amflow="$HOME/.feynall/engines/amflow/feynall-fast"
+git -C "$amflow" fetch origin tag feynall-v2.0-r3
+git -C "$amflow" merge --ff-only feynall-v2.0-r3
+```
+
+For older workers that must load `Kernel/init.m`, guard interactive server
+startup with ``If[$FrontEnd =!= Null, MathematicaMCP`StartMCPServer[]]``.
+To diagnose a failed job, inspect the reported `.err` log and rerun its script
+with `WolframKernel -noinit -noprompt -script /absolute/path/to/solution.wl`.
+
+**HyperFLINT** must match the selected SubTropica version. When verify mode
+reports a mismatch (for example `1.2.16` versus `2.0.0`), run the following
+from the FeynALL source checkout with the Wolfram LibraryLink headers installed.
+Set `FEYNALL_ENGINES_DIR` to the parent of `subtropica/` for a custom engine root.
+Check the dry run targets the same checkout as `resolved_paths.subtropica.path`.
+
+```bash
+bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint --dry-run
+bash scripts/setup_deps.sh --profile analytic --rebuild-hyperflint
+```
+
+In a fresh kernel load SubTropica and confirm that `STVersionInfo[]["LibraryVersionMatch"]`
+is `True`. The rebuild keeps the macOS static dependency and symbol checks in place.
+
 ---
 
 ## 7. Hardened Supervisor (`feynall-mcp`) & Bundled SubTropica 2.0.0

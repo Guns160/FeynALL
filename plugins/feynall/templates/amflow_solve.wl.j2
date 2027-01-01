@@ -40,37 +40,11 @@ If[CheckAbort[Get[FileNameJoin[{ {{ wl_str(amflow_dir_wl) }}, "AMFlow.m"}]], $Fa
 (* Get must finish before the following expression is parsed: AMFlow exports
    its own symbols, and its initializer loads the default IBP adapter. *)
 Module[{reducer = {{ wl_str(ibp_reducer | default('', true)) }},
-        bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %},
-        bladeCandidates},
+        bladeDir = {% if blade_dir_wl | default('') %}{{ wl_str(blade_dir_wl) }}{% else %}Environment["FEYNALL_BLADE_DIR"]{% endif %}},
   (* Unset FEYNALL_BLADE_DIR ($Failed) auto-discovers ~/.feynall/engines/blade;
      explicit empty FEYNALL_BLADE_DIR="" disables auto-discovery. *)
   If[MemberQ[{"", "Blade"}, reducer] && !StringQ[bladeDir],
-    bladeCandidates = DeleteDuplicates @ Join[
-      {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
-      Switch[$SystemID,
-        "MacOSX-ARM64", {
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}],
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon"}]
-        },
-        "Linux-x86-64" | "Linux-ARM64", {
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
-        },
-        _, {}
-      ],
-      If[$OperatingSystem === "Unix",
-        {
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
-        },
-        {}
-      ]
-    ];
-    bladeDir = SelectFirst[
-      bladeCandidates,
-      Function[cand, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{cand, #}]] === File &]],
-      ""
-    ];
+    bladeDir = {% include "_blade_default.wl" %};
   ];
   If[reducer === "" && StringQ[bladeDir] && StringTrim[bladeDir] =!= "", reducer = "Blade"];
   If[reducer === "Blade" && StringQ[bladeDir] && StringTrim[bladeDir] =!= "",

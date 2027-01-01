@@ -511,6 +511,16 @@ exit 0
         "WOLFRAM_LIBRARY_INCLUDE_DIR": str(sb["wl_inc"]),
     }
 
+    # An old CLI must not hide a library built against the previous release.
+    (sb["st_dir"] / "SubTropica.wl").write_text('$SubTropicaVersion = "2.0.0";\n')
+    (sb["hf_dir"] / "bin").mkdir()
+    _make_executable(sb["hf_dir"] / "bin/hyperflint", "#!/bin/sh\nexit 0\n")
+    library = sb["hf_dir"] / "bin/libhyperflint_librarylink.dylib"
+    library.write_text("stale")
+    cache = sb["hf_dir"] / "build-release/CMakeCache.txt"
+    cache.parent.mkdir()
+    cache.write_text("HF_VERSION:STRING=1.2.16\n")
+
     # Pass 1: Everything succeeds, verify exact flags & symbol gate invocation
     ok_res = subprocess.run(
         ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "full", "--yes", "--no-extras"],
@@ -521,6 +531,9 @@ exit 0
     )
     assert ok_res.returncode == 0, f"STDOUT:\n{ok_res.stdout}\nSTDERR:\n{ok_res.stderr}"
     assert "[OK  ] HyperFLINT" in ok_res.stdout
+    assert "[REBUILD] HyperFLINT for SubTropica 2.0.0 (cached version 1.2.16)" in ok_res.stdout
+    assert library.read_text() == "macho"
+    assert library.samefile(cache.parent / library.name)
     assert "[OK  ] AMFlow desolver" in ok_res.stdout
 
     cmake_text = cmake_log.read_text(encoding="utf-8")
@@ -529,6 +542,8 @@ exit 0
     assert f"-DOpenMP_omp_LIBRARY={sb['brew_prefix']}/opt/libomp/lib/libomp.dylib" in cmake_text
     assert f"-DHF_FLINT_STATIC_ARCHIVE={sb['hf_dir']}/third_party/macos-arm64/lib/libflint.a" in cmake_text
     assert "--target hyperflint-cli hyperflint_librarylink" in cmake_text
+    assert "-DHF_VERSION:STRING=2.0.0" in cmake_text
+    assert "-DHF_LIBRARYLINK=ON" in cmake_text
 
     gate_text = gate_log.read_text(encoding="utf-8")
     assert f"--gate-only {sb['hf_dir']}/build-release/libhyperflint_librarylink.dylib" in gate_text
@@ -545,7 +560,21 @@ exit 0
     assert f"MPSOLVE={sb['fakebin']}/mpsolve" in make_text
     assert "-lmimalloc" in make_text and "-lomp" in make_text
 
+    # Force repair even if the cache is current but a stale dylib was copied into bin/.
+    cache.write_text("HF_VERSION:STRING=2.0.0\n")
+    library.unlink()
+    library.write_text("old")
+    repair = ["bash", str(SCRIPTS / "setup_deps.sh"), "--profile", "analytic", "--rebuild-hyperflint"]
+    dry = subprocess.run([*repair, "--dry-run"], capture_output=True, text=True, env=base_env)
+    assert dry.returncode == 0 and "[REBUILD] HyperFLINT" in dry.stdout
+    assert library.read_text() == "old" and cmake_log.read_text() == cmake_text
+    repaired = subprocess.run([*repair, "--yes"], capture_output=True, text=True, env=base_env)
+    assert repaired.returncode == 0 and library.read_text() == "macho"
+    assert "--clean-first" in cmake_log.read_text()
+
     # Pass 2: Remove built binaries and simulate LibraryLink symbol gate failure + desolver make failure
+    library.unlink()
+    library.write_text("preserved on failure")
     for p in (
         sb["hf_dir"] / "build-release" / "hyperflint",
         sb["hf_dir"] / "bin" / "hyperflint",
@@ -566,6 +595,7 @@ exit 0
     )
     assert fail_res.returncode == 1
     assert "[FAIL] HyperFLINT C++17 build failed" in fail_res.stdout
+    assert library.read_text() == "preserved on failure"
     assert "[FAIL] AMFlow desolver build failed" in fail_res.stdout
     assert not (sb["home"] / ".feynall" / "bin" / "desolver").is_symlink()
 
