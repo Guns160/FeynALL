@@ -269,7 +269,7 @@ rule = <|
 
 name = FileNameJoin[{dir, "fastrec"}];
 FileTemplateApply[template, rule, name <> ".wl"];
-runCommand[{First[$CommandLine], "-noprompt", "-script", name <> ".wl"}, "log" -> name <> ".log"]
+runCommand[{First[$CommandLine], "-noinit", "-noprompt", "-script", name <> ".wl"}, "log" -> name <> ".log"]
 ];
 
 

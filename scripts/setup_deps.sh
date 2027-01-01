@@ -30,7 +30,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 MCP_DIR="${REPO_ROOT}/plugins/feynall/mcp_server"
-ENGINES_DIR="${FEYNALL_ENGINES_DIR:-${HOME}/.feynall/engines}"
+ENGINES_DIR="${FEYNALL_ENGINES_DIR:-${FEYNALL_ENGINES_ROOT:-${HOME}/.feynall/engines}}"
 SRC_BASE="${FEYNALL_SRC_DIR:-${HOME}/.feynall/src}"
 
 PROFILE="full"          # minimal | analytic | full
@@ -45,6 +45,7 @@ AMFLOW_CPP_DIR="${ENGINES_DIR}/amflow-cpp"
 BLADE_CLI_DIR="${ENGINES_DIR}/blade-cli"
 KEEP_BUILD=0
 BUILD_POLYMAKE=0
+REBUILD_HYPERFLINT=0
 CHANNEL="feynall-fast"  # feynall-fast | upstream
 
 SUBTROPICA_REPO_FAST="https://github.com/Guns160/SubTropica.git"
@@ -91,6 +92,8 @@ Options:
                     FeynHelpers 2 (OneLoop.m); --with-wl additionally installs the full Package-X.
   --no-extras       Skip the optional extras even for --profile full.
   --build-polymake  On macOS, build polymake 4.15 from patched source via build_polymake_macos.sh
+  --rebuild-hyperflint
+                    Rebuild HyperFLINT for the selected SubTropica version (analytic/full)
   --dry-run         Detect installed vs missing components without modifying the system
   --yes, -y         Skip confirmation prompts
   --keep-build      Keep CMake/make intermediate build objects after compiling binaries
@@ -122,6 +125,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --build-polymake)
       BUILD_POLYMAKE=1
+      shift
+      ;;
+    --rebuild-hyperflint)
+      REBUILD_HYPERFLINT=1
       shift
       ;;
     --dry-run)
@@ -163,6 +170,11 @@ case "${PROFILE}" in
     exit 2
     ;;
 esac
+
+if [[ "${PROFILE}" == "minimal" && "${REBUILD_HYPERFLINT}" -eq 1 ]]; then
+  echo "--rebuild-hyperflint requires --profile analytic or full" >&2
+  exit 2
+fi
 
 # Optional extras (FORM / Fermat / GiNaC ginsh / LoopTools [+ Package-X via WL]):
 # on by default for the full profile, opt-in elsewhere. Install-time only --
@@ -392,6 +404,10 @@ find_hyperflint_bin() {
     fi
   done
   return 1
+}
+
+subtropica_version() {
+  sed -nE 's/^\$SubTropicaVersion[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' "$1/SubTropica.wl"
 }
 
 find_amflow_dir() {
@@ -693,7 +709,16 @@ if [[ "${PROFILE}" == "analytic" || "${PROFILE}" == "full" ]]; then
   if [[ -n "${ST_DIR}" ]]; then
     printf "  [FOUND  ] SubTropica repo  (%s)\n" "${ST_DIR}"
     HF_BIN="$(find_hyperflint_bin "${ST_DIR}" || true)"
-    if [[ -n "${HF_BIN}" ]]; then
+    HF_EXPECTED="$(subtropica_version "${ST_DIR}")"
+    HF_CACHE="${ST_DIR}/HyperFLINT/build-release/CMakeCache.txt"
+    HF_CACHED=""
+    if [[ -f "${HF_CACHE}" ]]; then
+      HF_CACHED="$(sed -n 's/^HF_VERSION:STRING=//p' "${HF_CACHE}")"
+    fi
+    if [[ "${REBUILD_HYPERFLINT}" -eq 1 || ( -n "${HF_EXPECTED}" && -n "${HF_CACHED}" && "${HF_CACHED}" != "${HF_EXPECTED}" ) ]]; then
+      printf "  [REBUILD] HyperFLINT for SubTropica %s (cached version %s)\n" "${HF_EXPECTED:-unknown}" "${HF_CACHED:-unknown}"
+      NEED_HYPERFLINT_BUILD=1
+    elif [[ -n "${HF_BIN}" ]]; then
       printf "  [FOUND  ] HyperFLINT bin   (%s)\n" "${HF_BIN}"
     else
       printf "  [MISSING] HyperFLINT bin   (~10 MB final) -> will compile hyperflint-cli%s\n" \
@@ -1163,8 +1188,15 @@ build_hyperflint() {
   local hf_build="${hf_dir}/build-release"
   local cmake_args=(-S "${hf_dir}" -B "${hf_build}" -DCMAKE_BUILD_TYPE=Release -DHF_BUILD_TESTS=OFF)
   local targets=(hyperflint-cli)
+  local hf_version hf_library=libhyperflint_librarylink.so
+  hf_version="$(subtropica_version "${ST_DIR}")" || return 1
+  # A reused CMake cache otherwise retains the previous checkout's ABI stamp.
+  if [[ -n "${hf_version}" ]]; then
+    cmake_args+=("-DHF_VERSION:STRING=${hf_version}")
+  fi
 
   if [[ "${OS_RAW}" == "Darwin" ]]; then
+    hf_library=libhyperflint_librarylink.dylib
     local libomp_prefix mimalloc_prefix prefix_paths gmp_static mpfr_static
     libomp_prefix="$(brew --prefix libomp 2>/dev/null || echo "${BREW_PREFIX}/opt/libomp")"
     mimalloc_prefix="$(brew --prefix mimalloc 2>/dev/null || echo "${BREW_PREFIX}/opt/mimalloc")"
@@ -1215,6 +1247,7 @@ build_hyperflint() {
         mpfr_static="${BREW_PREFIX}/lib/libmpfr.a"
         [[ -f "${mpfr_static}" ]] || mpfr_static="$(brew --prefix mpfr 2>/dev/null || echo "${BREW_PREFIX}/opt/mpfr")/lib/libmpfr.a"
         cmake_args+=(
+          "-DHF_LIBRARYLINK=ON" "-DHF_LIBRARYLINK_STATIC_DEPS=ON"
           "-DHF_FLINT_STATIC_ARCHIVE=${static_flint}"
           "-DHF_GMP_STATIC_ARCHIVE=${gmp_static}"
           "-DHF_MPFR_STATIC_ARCHIVE=${mpfr_static}"
@@ -1228,12 +1261,20 @@ build_hyperflint() {
       cmake_args+=("-DHF_LIBRARYLINK=OFF")
     fi
   elif [[ -n "${WOLFRAM_INC}" ]]; then
-    cmake_args+=("-DWOLFRAM_LIBRARY_INCLUDE_DIR=${WOLFRAM_INC}" "-DHF_LIBRARYLINK_STATIC_DEPS=OFF")
+    cmake_args+=("-DWOLFRAM_LIBRARY_INCLUDE_DIR=${WOLFRAM_INC}" "-DHF_LIBRARYLINK=ON" "-DHF_LIBRARYLINK_STATIC_DEPS=OFF")
     targets+=(hyperflint_librarylink)
   fi
 
+  local build_args=(--build "${hf_build}" --target "${targets[@]}" -j "${NCPU}")
+  if [[ "${REBUILD_HYPERFLINT}" -eq 1 ]]; then
+    if [[ "${#targets[@]}" -eq 1 ]]; then
+      echo "LibraryLink rebuild requires WolframLibrary.h and, on macOS, the static FLINT dependencies." >&2
+      return 1
+    fi
+    build_args+=(--clean-first)
+  fi
   cmake "${cmake_args[@]}" || return 1
-  cmake --build "${hf_build}" --target "${targets[@]}" -j "${NCPU}" || return 1
+  cmake "${build_args[@]}" || return 1
 
   if [[ "${OS_RAW}" == "Darwin" && -f "${hf_build}/libhyperflint_librarylink.dylib" && -f "${hf_dir}/scripts/build_librarylink_dylib.sh" ]]; then
     echo "==> Verifying macOS HyperFLINT LibraryLink ABI/OpenMP symbol gate..."
@@ -1248,6 +1289,12 @@ build_hyperflint() {
     built_cli="${hf_build}/hyperflint-cli"
   else
     return 1
+  fi
+  # The bundled package looks beside bin/hyperflint. Refresh the paired
+  # library only after the build and the macOS symbol gate have succeeded.
+  if [[ "${#targets[@]}" -gt 1 ]]; then
+    [[ -s "${hf_build}/${hf_library}" ]] || return 1
+    ln -sfn "../build-release/${hf_library}" "${hf_dir}/bin/${hf_library}" || return 1
   fi
   cp "${built_cli}" "${hf_dir}/bin/hyperflint" || return 1
   ln -sf "${hf_dir}/bin/hyperflint" "${HOME}/.feynall/bin/hyperflint" || return 1

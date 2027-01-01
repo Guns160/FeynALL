@@ -29,8 +29,11 @@ Pass `options={"blade_dir": "/absolute/path/to/blade", "threads": 1,
 in the worker environment before launching the job. The explicit path wins.
 Either path selects Blade unless an explicit `ibp_reducer` is supplied;
 `blade_dir` combined with a different reducer is an error. Without either,
-the generated script looks for `~/.feynall/engines/blade/apple-silicon/blade`
-on the worker. If no installation or explicit reducer is selected, AMFlow
+the script checks `~/.feynall/engines/blade` on the worker, then the matching
+`apple-silicon/blade` or `linux/blade` subdirectory and its platform parent.
+An explicitly empty `FEYNALL_BLADE_DIR` disables discovery. Run
+`env_doctor(mode="verify", verify_blade=True)` on the worker to test two
+exact bubble identities with a trusted build. If no installation or explicit reducer is selected, AMFlow
 retains its `FiniteFlow+LiteRed` default. The default adapter prints
 its own dependency checks at package initialization, even if switching to
 Blade immediately afterwards. Check the subsequent `[FeynALL][AMFlow]
@@ -48,6 +51,15 @@ Do not `Get` Blade into AMFlow's kernel: the adapter shares the `Blade` context
 and starts its own processes. Even `threads=1` limits concurrency, not total
 kernel launches. Use a fresh workspace for acceptance. Missing dependencies
 must not be worked around by enabling `SkipReduction`.
+
+## Nested Wolfram kernels
+
+The bundled `feynall-v2.0-r3` runtime starts solution and reduction workers with
+`-noinit`. Services in `Kernel/init.m` therefore stay in the interactive session.
+The parent prints the last 4096 characters of a failed worker's stderr and
+the path to its full `.err` log. An external installation selected by
+`accel_profile(action="status")` can override the bundle. Update that checkout
+or set `options.amflow_dir` to this directory and regenerate the job.
 
 ## Reproducible build and optional live checks (Apple Silicon)
 

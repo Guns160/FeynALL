@@ -405,11 +405,11 @@ FIREResult[dir];
 PutFile[{0, FromJ[#]}&/@preferred, FileNameJoin[{dir, "preferred"}]];
 PutFile[{0, FromJ[#]}&/@AMFlow`Private`SampleIntegrals[top, 1, 1], FileNameJoin[{dir, "target"}]];
 CreateDir[FileNameJoin[{dir, "results"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "FIRE_start.wl"}]}, "log" -> FileNameJoin[{dir, "FIRE_start.log"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "litered_start.wl"}]}, "log" -> FileNameJoin[{dir, "litered_start.log"}]];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "litered_cxx.wl"}]}, "log" -> FileNameJoin[{dir, "litered_cxx.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "FIRE_start.wl"}]}, "log" -> FileNameJoin[{dir, "FIRE_start.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "litered_start.wl"}]}, "log" -> FileNameJoin[{dir, "litered_start.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "litered_cxx.wl"}]}, "log" -> FileNameJoin[{dir, "litered_cxx.log"}]];
 RunCommand[{wsl,fireExecutable, "-c", fileNameJoin[{dir, ToStringInput[Family]}]}, "log" -> FileNameJoin[{dir, ToStringInput[Family]<>".config.log"}], ProcessDirectory -> dir];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "FIRE_result.wl"}]}, "log" -> FileNameJoin[{dir, "FIRE_result.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "FIRE_result.wl"}]}, "log" -> FileNameJoin[{dir, "FIRE_result.log"}]];
 masters = AMFlow`Private`IntegralsIn @ Values[GetFile[FileNameJoin[{dir, "results", "table"}]]];
 PutFile[masters, FileNameJoin[{dir, "results", "masters_mma"}]];
 masters
@@ -424,7 +424,7 @@ PutFile[{0, FromJ[#]}&/@DeleteDuplicates[Join[target, masters]], FileNameJoin[{d
 FIRECXX[dir];
 FIREResult[dir];
 RunCommand[{wsl,fireExecutable, "-c", fileNameJoin[{dir, ToStringInput[Family]}]}, "log" -> FileNameJoin[{dir, ToStringInput[Family]<>".config.log"}], ProcessDirectory -> dir];
-RunCommand[{wsl,$WolframPath, "-noprompt", "-script", fileNameJoin[{dir, "FIRE_result.wl"}]}, "log" -> FileNameJoin[{dir, "FIRE_result.log"}]];
+RunCommand[{wsl,$WolframPath, "-noinit", "-noprompt", "-script", fileNameJoin[{dir, "FIRE_result.wl"}]}, "log" -> FileNameJoin[{dir, "FIRE_result.log"}]];
 rule = GetFile[FileNameJoin[{dir, "results/table"}]];
 rule = Join[rule, Thread[masters -> masters]];
 {col, mat} = Normal[CoefficientArrays[Values[rule], masters]];

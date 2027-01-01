@@ -15,12 +15,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Added `check_precision_deepening()` / `check_candidate_precision_deepening()` using `mpmath` to verify that analytic/PSLQ candidates gain digits between lower- and higher-precision numerical points instead of stalling.
 - **Optional Wolfram-Free Stage 5 Backend (`nowolfram.py`, `templates/amflow_cpp_run.py.j2`, `docs/nowolfram-backend.md`)**:
   - Added opt-in `generate_script(stage="amflow_cpp")` targeting external MIT `amflow-cpp` (`amflow_cli`, `chang18/amflow-cpp`) for quadratic, uncut, `+i0` families at real rational/decimal kinematics, with arbitrary-precision `mpmath` `exp(L*EulerGamma*eps)` $\overline{\text{MS}}$ conversion into canonical `05_numeric/master_integrals_numeric.json`, local/WSL2/SSH/Slurm execution support, optional `env_doctor` `tools.amflow_cli` and `tools.blade_cli` probes, and opt-in `scripts/setup_deps.sh --with-nowolfram`.
+- `env_doctor(mode="verify", verify_blade=True)` runs a trusted Blade build on two exact one-loop bubble identities and checks its master integral. This calculation is opt-in.
 
 ### Security
 - **Wolfram Language Input Guard, Trusted Executable Checks & MCP Tool Annotations (`wl_guard.py`, `templates.py`, `server.py`, `runners/local.py`)**:
   - Added `validate_wl_math_expr()` and `sanitize_header_comment()` wired into `templates.py` to block WL execution/IO/system heads, statement separators, stream operators, unbalanced delimiters, and `(*`/`*)` comment breakouts across generated scripts.
   - Wired MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) across all 19 MCP tools (keeping tool count at 19).
   - Added `validate_trusted_executable_path()` (opt-in enforcement via `FEYNALL_STRICT_TRUSTED_PATHS=1`) and optional bounded `no_license_seat` backoff retries (`license_retry_max` / `FEYNALL_LICENSE_RETRY_MAX`, default `0`) in `runners/local.py`.
+
+### Fixed
+- [#22](https://github.com/Guns160/FeynALL/issues/22) — The doctor and generated jobs share the Apple Silicon and Linux Blade search paths. Verify mode recognizes year-stamped LiteRed2 sources and identifies Blade's private FiniteFlow files. When Kira lacks Fermat, the report explains how to set `FERMATPATH` or select Blade.
+- Bundled AMFlow 2.0 (`feynall-v2.0-r3`) and its IBP adapters launch nested Wolfram workers with `-noinit`. Failed workers expose their stderr tail and log path. The doctor flags older external workers that still load user initialization code.
+- `accel_profile(action="status")` and the doctor agree on external installations even when plugin data lives outside `~/.feynall`. Verify mode checks the active SubTropica checkout's HyperFLINT library version. The installer refreshes stale CMake version stamps and supports `--rebuild-hyperflint` for a clean LibraryLink rebuild.
 
 ## [0.7.0] - 2026-12-31
 

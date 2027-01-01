@@ -11,7 +11,7 @@ Every Wolfram Language runtime file bundled under `plugins/feynall/engines/` is 
 | Engine | Upstream Commit | Integration Branch | Pinned Tag | Fork Commit | Bundled Diff Policy |
 |---|---|---|---|---|---|
 | **SubTropica 2.0.0** | `SubTropica/SubTropica@v2.0.0` (`994cee4`) | `Guns160/SubTropica@feynall` | `feynall-v2.0.0-r2` | `ae787d9` | `HyperIntica.wl`, `mzv.wl`, `PolynomialQuotientFF.wl`, `Kernel/init.m` byte-identical to upstream (0 diff lines); minimal zero-whitespace-noise portability patch in `SubTropica.wl` |
-| **AMFlow 2.0** | `multiloop-pku/amflow@master` (`e3f29c9`) | `Guns160/AMFlow@feynall` | `feynall-v2.0-r2` | `dbc251e` | `FiniteFlow+LiteRed/sup.m` byte-identical to upstream; 1-line path sanitization in `DESolver.m`; minimal path-neutral `ibp_interface/*` adapters + Blade 2-master-kernel subkernel fix + `DESolver -> "MMA"` default & `DirectCPPBatch` congruence-class/summation fix (`AMFlow.m`, `io.cpp`, `mpsolver.cpp`) |
+| **AMFlow 2.0** | `multiloop-pku/amflow@master` (`e3f29c9`) | `Guns160/AMFlow@feynall` | `feynall-v2.0-r3` | `aeec257` | `FiniteFlow+LiteRed/sup.m` byte-identical to upstream; 1-line path sanitization in `DESolver.m`; minimal path-neutral `ibp_interface/*` adapters + Blade 2-master-kernel subkernel fix + isolated Wolfram workers and bounded stderr reporting + `DESolver -> "MMA"` default & `DirectCPPBatch` congruence-class/summation fix (`AMFlow.m`, `io.cpp`, `mpsolver.cpp`) |
 
 ### Default Bundled Channel vs. Acceleration Channel Evaluation (Issue #11)
 

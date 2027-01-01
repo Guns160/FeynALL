@@ -9,43 +9,20 @@ $CharacterEncoding = "UTF-8";
 {%- macro wl_list(v) -%}{%- if v is string -%}{{ v }}{%- else -%}{ {{- v | join(', ') -}} }{%- endif -%}{%- endmacro %}
 
 bladeDir = {% if blade_dir_wl | default(None) %}{{ blade_dir_wl }}{% else %}Module[
-  {explicit = SelectFirst[
-     {Environment["FEYNALL_BLADE_DIR"], Environment["BLADE_PATH"], $BladePath},
-     StringQ[#] && StringTrim[#] =!= "" &, ""],
-   candidates},
-  If[explicit =!= "",
+  {override = Environment["FEYNALL_BLADE_DIR"], explicit},
+  explicit = SelectFirst[{override, Environment["BLADE_PATH"], $BladePath},
+    StringQ[#] && StringTrim[#] =!= "" &, ""];
+  If[explicit =!= "" || StringQ[override],
     explicit,
-    candidates = DeleteDuplicates @ Join[
-      {FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade"}]},
-      Switch[$SystemID,
-        "MacOSX-ARM64", {
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon", "blade"}],
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "apple-silicon"}]
-        },
-        "Linux-x86-64" | "Linux-ARM64", {
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
-        },
-        _, {}
-      ],
-      If[$OperatingSystem === "Unix",
-        {
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux", "blade"}],
-          FileNameJoin[{$HomeDirectory, ".feynall", "engines", "blade", "linux"}]
-        },
-        {}
-      ]
-    ];
-    SelectFirst[
-      candidates,
-      Function[cand, AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{cand, #}]] === File &]],
-      ""
-    ]
+    {% include "_blade_default.wl" %}
   ]
 ]{% endif %};
 If[bladeDir === "" || !AllTrue[{"Blade.wl", "install.m"}, FileType[FileNameJoin[{bladeDir,#}]] === File &] ||
    CheckAbort[Get[FileNameJoin[{ExpandFileName[bladeDir], "Blade.wl"}]], $Failed] === $Failed,
    Print["[FeynALL][ERROR] Cannot load compiled Blade installation"]; Exit[1]];
+(* Blade 2024 launches additional script workers from this isolated kernel. *)
+If[Blade`Private`$WolframPath === First[$CommandLine],
+  Blade`Private`$WolframPath := Sequence[First[$CommandLine], "-noinit"]];
 
 Module[{tStart, tSetup, tReduce, outDir, targets, reduced, masters,
         rules, summaryAssoc},
