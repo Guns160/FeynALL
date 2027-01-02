@@ -121,9 +121,9 @@ $venvExe = Join-Path $McpDir ".venv\Scripts\feynall-mcp.exe"
 if (Test-Path $venvExe) {
     Write-Host ("  [FOUND  ] feynall-mcp venv ({0})" -f (Join-Path $McpDir ".venv"))
 } else {
-    Write-Host "  [MISSING] feynall-mcp venv (~60 MB) -> will sync via uv"
+    Write-Host "  [MISSING] feynall-mcp venv (~20 MB) -> will sync via uv"
     $NeedMcpSync = $true
-    $EstMB += 60
+    $EstMB += 20
 }
 
 # 3. Check Windows Mathematica / Wolfram

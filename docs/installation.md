@@ -47,7 +47,7 @@ No Docker is required. FeynALL includes native smart installers that **detect wh
   ```
 
 Summary of underlying prerequisites (auto-detected by `env_doctor` and the scripts above):
-1. **`uv`** (Python 3.10+ environment manager used to launch `feynall-mcp` cleanly with isolated dependencies; ~95 MB total with `.venv`).
+1. **`uv`** runs `feynall-mcp` in an isolated Python 3.10+ environment. Allow about 50 MB for `uv` and the runtime environment, excluding the Python interpreter and download cache.
 2. **Mathematica / Wolfram Engine** (12.1 – 15.0+) locally and/or on a remote Linux SSH/Slurm server.
 3. HEP tools as needed for your calculation stages (`FeynRules`, `FeynArts`, `FeynCalc 10.x`, `Kira`, `FIRE6/7`, `Blade`, `SubTropica` + `polymake` [+ optional `HyperFLINT`], `AMFlow 1.x/2.0`).
 
@@ -133,9 +133,16 @@ If you prefer registering only the local MCP server directly in `~/.codex/config
 ```toml
 [mcp_servers.feynall]
 command = "uv"
-args = ["run", "--directory", "/absolute/path/to/FeynALL/plugins/feynall/mcp_server", "feynall-mcp"]
+args = ["run", "--directory", "/absolute/path/to/FeynALL/plugins/feynall/mcp_server", "--locked", "--exact", "feynall-mcp"]
+env = { UV_PROJECT_ENVIRONMENT = ".venv" }
 enabled = true
 ```
+
+The host manages `mcp_server/.venv`. At launch `uv` removes packages outside
+the locked runtime set, including old dependencies left by an upgrade. Keep
+custom packages in another environment. For embedding from the source tree,
+use `uv sync --extra sdk` in `mcp_server` with `UV_PROJECT_ENVIRONMENT` set
+to a separate absolute path. Use `--extra dev` there for the test suite.
 
 ---
 
@@ -240,6 +247,39 @@ with `WolframKernel -noinit -noprompt -script /absolute/path/to/solution.wl`.
 
 ### Repairing an external SubTropica installation
 
+On Linux and macOS, the first MCP launch after a plugin update or a change
+to the installed runtime schedules a background check. This applies to a
+recognized, user-owned `~/.feynall/engines/subtropica/feynall-fast` or the
+equivalent under `FEYNALL_ENGINES_DIR`. A fresh installation without that
+checkout, an explicit engine registration and a modified Git checkout are
+left alone. Set `FEYNALL_AUTO_HYPERFLINT=0` in the host environment before
+launch to disable automatic maintenance.
+
+The check tests the CLI and LibraryLink locally. A working installation
+needs no downloads. For a known 1.2.16 runtime or a failed native check,
+one low-priority worker downloads pinned sources from GitHub and builds in
+a temporary directory. It uses the existing toolchain and Wolfram license.
+It never installs system packages or changes Gatekeeper. Hosts sharing the
+same checkout share a lock and a cached result. Normal tool calls do not
+start maintenance.
+
+The worker verifies the new engine before switching directories atomically,
+then verifies the active path again. It restores the old installation on
+failure. A successful repair keeps a sibling `feynall-fast.backup-*`, so
+allow extra disk space for the previous installation. New kernels use the
+repaired library. A kernel which already loaded the old library needs a
+restart. The new checkout uses sparse Git paths to save space. Run
+`git sparse-checkout disable` there if you also need the upstream docs or UI.
+
+`env_doctor(mode="verify")` reports `tools.subtropica.hyperflint_maintenance`
+when a result is available. During `checking` or `repairing` let the worker
+finish. `verified` or `repaired` indicates success. `unmanaged` means the
+worker skipped a custom or unknown runtime. For `failed`, inspect `step`
+and the prerequisites below. With unchanged files, the next launch at least
+an hour later retries automatically.
+
+#### Diagnostics and manual recovery
+
 Run `env_doctor(mode="verify")` to check the selected LibraryLink library.
 The probe checks the ABI version and calls the native `hf_find_lr_orders`
 entry point on a one-loop box. It includes the host's `HyperFLINT/dist/<platform>`
@@ -250,9 +290,8 @@ attribute and reports confirmed paths under `tools.hyperflint.quarantined_paths`
 This check leaves Gatekeeper settings unchanged. Quick mode does no LibraryLink
 or quarantine probing.
 
-For an old managed checkout such as `~/.feynall/engines/subtropica/feynall-fast`
-at 1.2.16, a missing native library, or `General::stnsleak`, use the repair
-script from the FeynALL source tree or the unpacked plugin. First save work and stop jobs using this
+For an immediate manual retry, use the repair script from the FeynALL
+source tree or the unpacked plugin. First save work and stop jobs using this
 checkout. Set `FEYNALL_ENGINES_DIR` to the parent of `subtropica/` if needed.
 Compare the dry-run target with `resolved_paths.subtropica.path` before proceeding.
 

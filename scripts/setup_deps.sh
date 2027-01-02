@@ -9,7 +9,7 @@
 # Usage:
 #   ./scripts/setup_deps.sh --dry-run                 # Inspect what is found vs missing
 #   ./scripts/setup_deps.sh                           # Interactive incremental install (profile=full)
-#   ./scripts/setup_deps.sh --profile minimal --yes   # Only uv + MCP server venv (~95 MB)
+#   ./scripts/setup_deps.sh --profile minimal --yes   # Only uv + MCP server venv (~50 MB)
 #   ./scripts/setup_deps.sh --profile analytic --yes  # Add polymake + Guns160/SubTropica + HyperFLINT
 #   ./scripts/setup_deps.sh --profile full --yes      # Full 10x+ stack (+ Guns160/AMFlow desolver)
 #   ./scripts/setup_deps.sh --with-wl                 # Also check/install Mathematica packages via wolframscript
@@ -48,8 +48,6 @@ BUILD_POLYMAKE=0
 REBUILD_HYPERFLINT=0
 CHANNEL="feynall-fast"  # feynall-fast | upstream
 
-SUBTROPICA_REPO_FAST="https://github.com/Guns160/SubTropica.git"
-SUBTROPICA_BRANCH_FAST="feynall"
 SUBTROPICA_REPO_UPSTREAM="https://github.com/SubTropica/SubTropica.git"
 
 AMFLOW_REPO_FAST="https://github.com/Guns160/AMFlow.git"
@@ -75,7 +73,7 @@ FeynALL Incremental Dependency Installer (macOS / Linux / WSL2 — Zero Docker)
 
 Options:
   --profile <minimal|analytic|full>
-        minimal  : uv + feynall-mcp Python environment only (~95 MB)
+        minimal  : uv + feynall-mcp Python environment only (~50 MB)
         analytic : minimal + polymake + SubTropica (HyperFLINT CLI & LibraryLink)
         full     : analytic + AMFlow 2.0 C++ desolver deps & binary (default)
   --channel <feynall-fast|upstream>
@@ -593,9 +591,9 @@ fi
 if [[ -d "${MCP_DIR}/.venv" ]] && [[ -x "${MCP_DIR}/.venv/bin/feynall-mcp" ]]; then
   printf "  [FOUND  ] feynall-mcp venv (%s/.venv)\n" "${MCP_DIR}"
 else
-  printf "  [MISSING] feynall-mcp venv (~60 MB) -> will sync via uv\n"
+  printf "  [MISSING] feynall-mcp venv (~20 MB) -> will sync via uv\n"
   NEED_MCP_SYNC=1
-  EST_MB=$((EST_MB + 60))
+  EST_MB=$((EST_MB + 20))
 fi
 
 # Informational: Mathematica / Wolfram Engine
@@ -713,10 +711,12 @@ if [[ "${PROFILE}" == "analytic" || "${PROFILE}" == "full" ]]; then
     fi
   else
     ST_DIR="${ENGINES_DIR}/subtropica/${CHANNEL}"
-    printf "  [MISSING] SubTropica repo  (~90 MB) -> will clone %s into %s\n" "${CHANNEL}" "${ST_DIR}"
+    ST_EST_MB=100
+    [[ "${CHANNEL}" == "feynall-fast" ]] && ST_EST_MB=50
+    printf "  [MISSING] SubTropica + HyperFLINT (~%d MB) -> will clone %s into %s\n" "${ST_EST_MB}" "${CHANNEL}" "${ST_DIR}"
     NEED_SUBTROPICA_CLONE=1
     NEED_HYPERFLINT_BUILD=1
-    EST_MB=$((EST_MB + 100))
+    EST_MB=$((EST_MB + ST_EST_MB))
   fi
 fi
 
@@ -1152,11 +1152,13 @@ fi
 if [[ "${NEED_SUBTROPICA_CLONE}" -eq 1 ]]; then
   mkdir -p "$(dirname "${ST_DIR}")"
   if [[ "${CHANNEL}" == "feynall-fast" ]]; then
-    echo "==> Cloning Guns160/SubTropica (${SUBTROPICA_BRANCH_FAST}) -> ${ST_DIR}"
-    if git clone --depth 1 --branch "${SUBTROPICA_BRANCH_FAST}" "${SUBTROPICA_REPO_FAST}" "${ST_DIR}"; then
+    echo "==> Installing the pinned SubTropica runtime -> ${ST_DIR}"
+    ST_PYTHON="${MCP_DIR}/.venv/bin/python"
+    [[ -x "${ST_PYTHON}" ]] || ST_PYTHON=python3
+    if FEYNALL_ENGINES_DIR="${ENGINES_DIR}" "${ST_PYTHON}" "${SCRIPT_DIR}/repair_hyperflint.py" --fetch-only; then
       record_ok "SubTropica clone (${CHANNEL})"
     else
-      record_fail "Failed to clone ${SUBTROPICA_REPO_FAST}"
+      record_fail "Failed to fetch the pinned SubTropica runtime"
     fi
   else
     echo "==> Cloning upstream SubTropica -> ${ST_DIR}"
@@ -1168,10 +1170,21 @@ if [[ "${NEED_SUBTROPICA_CLONE}" -eq 1 ]]; then
   fi
 fi
 
+build_installed_hyperflint() (
+  # A new managed macOS install needs the static archive only while linking.
+  # Existing checkouts retain their build caches and --keep-build behaviour.
+  if [[ "${OS_RAW}" == Darwin && "${CHANNEL}" == feynall-fast &&
+        "${NEED_SUBTROPICA_CLONE}" -eq 1 && "${KEEP_BUILD}" -eq 0 ]]; then
+    FEYNALL_HF_STAGE_DIR="$(mktemp -d "${ST_DIR}/.flint-XXXXXXXX")" || return 1
+    trap 'rm -rf -- "${FEYNALL_HF_STAGE_DIR}"' EXIT
+  fi
+  build_hyperflint "${FEYNALL_BIN}"
+)
+
 if [[ "${NEED_HYPERFLINT_BUILD}" -eq 1 ]]; then
   if [[ -d "${ST_DIR}/HyperFLINT" ]]; then
     echo "==> Building HyperFLINT C++17 analytic engine (${NCPU} threads)..."
-    if build_hyperflint "${FEYNALL_BIN}"; then
+    if build_installed_hyperflint; then
       record_ok "HyperFLINT (${ST_DIR}/HyperFLINT/build-release/hyperflint)"
     else
       record_fail "HyperFLINT C++17 build failed"

@@ -7,9 +7,12 @@
         "run",
         "--directory",
         "${CLAUDE_PLUGIN_ROOT}/mcp_server",
+        "--locked",
+        "--exact",
         "feynall-mcp"
       ],
       "env": {
+        "UV_PROJECT_ENVIRONMENT": ".venv",
         "FEYNALL_PLUGIN_ROOT": "${CLAUDE_PLUGIN_ROOT}",
         "FEYNALL_DATA_DIR": "${CLAUDE_PLUGIN_DATA}",
         "FEYNALL_PROJECT_DIR": "${CLAUDE_PROJECT_DIR:-.}"

@@ -46,7 +46,7 @@ def test_setup_deps_sh_syntax_dry_run_and_issue1_guards():
 
     # Issue #1.3: HyperFLINT builds hyperflint-cli + hyperflint_librarylink with static FLINT, libomp, mimalloc & symbol gate
     assert 'source "${SCRIPT_DIR}/build_hyperflint.sh"' in text
-    hf_script = SCRIPTS / "build_hyperflint.sh"
+    hf_script = SCRIPTS.parent / "plugins/feynall/scripts/build_hyperflint.sh"
     subprocess.run(["bash", "-n", str(hf_script)], check=True)
     hf = hf_script.read_text(encoding="utf-8")
     assert "targets=(hyperflint-cli)" in hf

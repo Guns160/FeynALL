@@ -11,6 +11,11 @@ import zipfile
 from pathlib import Path
 
 try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib
+
+try:
     import yaml  # type: ignore
 except ImportError:  # pragma: no cover - fallback when run under isolated pipx pytest
     yaml = None
@@ -263,7 +268,7 @@ def test_antigravity_native_files():
     mcp_cfg = _load_json(PLUGIN_ROOT / "mcp_config.json")
     srv = mcp_cfg["mcpServers"]["feynall"]
     assert srv["command"] == "uv"
-    assert srv["args"] == ["run", "--directory", "./mcp_server", "feynall-mcp"]
+    assert srv["args"] == ["run", "--directory", "./mcp_server", "--locked", "--exact", "feynall-mcp"]
     assert srv["env"]["FEYNALL_CLIENT"] == "antigravity"
     assert "type" not in srv
 
@@ -387,6 +392,21 @@ def test_export_plugin_converter_end_to_end(tmp_path: Path):
     for plugin in (agy, cdx, cld):
         repair = plugin / "scripts/repair_hyperflint.py"
         assert (plugin / "scripts/build_hyperflint.sh").is_file()
+        for script in (repair, plugin / "scripts/build_hyperflint.sh"):
+            assert script.read_bytes() == (PLUGIN_ROOT / "scripts" / script.name).read_bytes()
+        for manifest in ("mcp.json", ".mcp.json", "mcp_config.json"):
+            if (plugin / manifest).is_file():
+                launch = _load_json(plugin / manifest)["mcpServers"]["feynall"]
+                assert launch["args"][-3:] == ["--locked", "--exact", "feynall-mcp"]
+                assert launch["env"]["UV_PROJECT_ENVIRONMENT"] == ".venv"
+        runtime = plugin / "mcp_server"
+        packages = tomllib.loads((runtime / "uv.lock").read_text(encoding="utf-8"))["package"]
+        names = {pkg["name"] for pkg in packages}
+        assert {"mcp-types", "pyyaml", "pydantic", "mpmath", "jinja2"} <= names
+        assert not names.intersection({"mcp", "cryptography", "pytest", "uvicorn", "starlette"})
+        assert all(d["name"] in names for pkg in packages for d in pkg.get("dependencies", []))
+        original = tomllib.loads((PLUGIN_ROOT / "mcp_server/uv.lock").read_text(encoding="utf-8"))
+        assert all(pkg in original["package"] for pkg in packages if pkg["name"] != "feynall-mcp")
         dry = subprocess.run([sys.executable, str(repair), "--dry-run"], cwd=tmp_path,
                              capture_output=True, text=True, check=True)
         assert _load_json(plugin / "engines/subtropica/PATCH_VERSION.json")["fork_commit"] in dry.stdout

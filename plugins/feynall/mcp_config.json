@@ -6,9 +6,12 @@
         "run",
         "--directory",
         "./mcp_server",
+        "--locked",
+        "--exact",
         "feynall-mcp"
       ],
       "env": {
+        "UV_PROJECT_ENVIRONMENT": ".venv",
         "FEYNALL_CLIENT": "antigravity"
       }
     }

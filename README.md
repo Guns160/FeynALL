@@ -137,13 +137,15 @@ For a prepared quadratic integral family, the optional [Wolfram-free numerical w
 
 Available profiles: `minimal` (`uv` + `feynall-mcp`), `analytic` (+ `polymake` + optional `HyperFLINT`), `numeric` (+ `mpsolve` + optional AMFlow C++ `desolver`), and `full` (all stages). `--with-extras` / `--no-extras` (PowerShell: `-WithExtras` / `-NoExtras`) control the optional extras: **FORM 5.0.2** (SubTropica `Integrator->"HyperFORM"`), **Fermat** (`fer64`, auto-exported as `FERMATPATH` for Kira), **GiNaC `ginsh`** (SubTropica `STVerify`), **LoopTools 2.16** and **Package-X** (FeynHelpers `PaXEvaluate`/`LToolsEvaluate`). They are installed to `~/.feynall/opt` (symlinks in `~/.feynall/bin`) and are never loaded by default, so pipeline speed is unchanged; FeynCalc stages load FeynHelpers only with `load_feynhelpers=true`. On macOS 26/27 (Apple Clang 21), use `bash scripts/build_polymake_macos.sh --yes` for `polymake 4.15` and `bash scripts/build_amflow_blade_macos.sh` for Apple Silicon `Blade`.
 
+After an update, the local MCP server [checks and repairs HyperFLINT in the background](docs/installation.md#repairing-an-external-subtropica-installation) on Linux and macOS for recognized managed installations. Set `FEYNALL_AUTO_HYPERFLINT=0` in the host environment to opt out.
+
 ### 3. Verify Environment & Run Offline Tests
 
 In your AI host, invoke the onboarding skill (`feynall-setup`, `/feynall:feynall-setup`, or `$feynall-setup`) to run `env_doctor` and configure `~/.feynall/profiles.yaml`. You can also verify the test and benchmark suites directly from the terminal without Mathematica:
 
 ```bash
 # Manifest, protocol, convention, accelerator, and regression tests
-uv run --project plugins/feynall/mcp_server pytest -v tests/
+uv run --project plugins/feynall/mcp_server --extra dev pytest -v tests/
 
 # Offline 50-digit verification of all 5 published-paper benchmark contracts
 uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
@@ -382,10 +384,11 @@ Use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITA
    bash scripts/setup_deps.sh --profile full --with-wl
    ```
    Windows PowerShell 运行 `scripts\setup_deps.ps1 -Profile full`；macOS 26/27（Apple Clang 21）可分别通过 `scripts/build_polymake_macos.sh` 与 `scripts/build_amflow_blade_macos.sh` 构建 `polymake 4.15` 和 Apple Silicon `Blade`。
+   更新插件后，Linux 和 macOS 上首次启动 MCP 服务时会在后台[检查并修复托管的 HyperFLINT](docs/installation.md#repairing-an-external-subtropica-installation)。如需关闭，在宿主环境中设置 `FEYNALL_AUTO_HYPERFLINT=0`。
 3. **验证环境与离线基准测试**：
    在对话中调用 `feynall-setup` 完成环境体检，或在终端运行：
    ```bash
-   uv run --project plugins/feynall/mcp_server pytest -v tests/
+   uv run --project plugins/feynall/mcp_server --extra dev pytest -v tests/
    uv run --project plugins/feynall/mcp_server python benchmarks/run_benchmarks.py --mode offline
    ```
 4. **（可选）连接 Wolfram 官方 Cloud MCP**：

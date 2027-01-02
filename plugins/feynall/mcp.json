@@ -8,10 +8,13 @@
         "run",
         "--directory",
         "${PLUGIN_ROOT}/mcp_server",
+        "--locked",
+        "--exact",
         "feynall-mcp"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
+        "UV_PROJECT_ENVIRONMENT": ".venv",
         "FEYNALL_PLUGIN_ROOT": "${PLUGIN_ROOT}",
         "FEYNALL_DATA_DIR": "${PLUGIN_DATA}"
       }

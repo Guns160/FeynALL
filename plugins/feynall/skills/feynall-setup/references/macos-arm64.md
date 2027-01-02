@@ -16,7 +16,8 @@
   - Alternatively, use `polymake` from OSCAR / SageMath, or route SubTropica to a remote Linux SSH/Slurm profile.
 - **SubTropica + `HyperFLINT`**:
   - `./scripts/setup_deps.sh` installs Homebrew `libomp` and `mimalloc`, builds static `libflint.a` (via `HyperFLINT/scripts/build_static_flint.sh`) when Mathematica headers are present, and compiles both `hyperflint-cli` and `hyperflint_librarylink` into `HyperFLINT/build-release/` (auto-discovered by `SubTropica.wl`).
-  - A `failed to load` message for `dist/macos-arm64` can indicate a Git LFS pointer, a wrong architecture or a missing dependency. Keep Gatekeeper enabled. For a managed `feynall-fast` installation, use a native terminal and install any missing prerequisites with `brew install cmake pkgconf gmp mpfr flint libomp`. From the plugin export or FeynALL repository, check the target before applying the repair. Stop jobs using the checkout first.
+  - A `failed to load` message for `dist/macos-arm64` can indicate a Git LFS pointer, a wrong architecture or a missing dependency. Keep Gatekeeper enabled. On the first launch after an update, the MCP server checks recognized `feynall-fast` installations and repairs them in the background. Check `tools.subtropica.hyperflint_maintenance` in verify mode and let any active repair finish.
+  - If prerequisites are missing, use a native terminal and install them with `brew install cmake pkgconf gmp mpfr flint libomp`. For an immediate manual retry, check the target from the plugin export or FeynALL repository and stop jobs using the checkout first.
     ```bash
     python3 scripts/repair_hyperflint.py --with-spqr --dry-run
     python3 scripts/repair_hyperflint.py --with-spqr

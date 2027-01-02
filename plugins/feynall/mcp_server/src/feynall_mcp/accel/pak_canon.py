@@ -1280,7 +1280,7 @@ def _key_batches(keys: list[str]) -> Iterator[tuple[list[str], str]]:
     """Stay below SQLite's historical 999-variable limit."""
     for i in range(0, len(keys), 500):
         chunk = keys[i:i + 500]
-        yield chunk, ",".join("?" for _ in chunk)
+        yield chunk, ("?," * len(chunk))[:-1]
 
 
 class MICacheStore:
@@ -1575,17 +1575,32 @@ class SubTropicaLibraryIndex:
 
     def __init__(self, index_db_path: str | Path | None = None) -> None:
         self.db_path = Path(index_db_path) if index_db_path else (resolve_data_dir() / "subtropica_lib_index.sqlite")
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_schema()
+        if index_db_path:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._schema_ready = False
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, *, read_only: bool = False) -> sqlite3.Connection:
+        if read_only:
+            # Keep SQLite's normal locking and WAL visibility across plugin hosts.
+            # as_uri escapes characters such as '?' and '#' in the plugin data path.
+            conn = sqlite3.connect(self.db_path.absolute().as_uri() + "?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            return conn
         conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        return conn
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            # Initialize only when an operation needs the writable index.
+            if not self._schema_ready:
+                self._init_schema(conn)
+                self._schema_ready = True
+            return conn
+        except BaseException:
+            conn.close()
+            raise
 
-    def _init_schema(self) -> None:
-        with self._connect() as conn:
+    def _init_schema(self, conn: sqlite3.Connection) -> None:
+        with conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS meta (
@@ -1826,18 +1841,37 @@ class SubTropicaLibraryIndex:
     ) -> dict[str, dict[str, Any]]:
         """Read distinct keys and index metadata in one consistent SQLite snapshot."""
         keys = list(dict.fromkeys(k for k in cnis if isinstance(k, str) and k))
-        if not keys:
+        # Do not create an empty database for a miss. Recheck every time so an
+        # index created by another host is visible on the next call.
+        if not keys or not self.db_path.exists():
             return {}
         t0 = time.perf_counter()
         rows: dict[str, sqlite3.Row] = {}
-        with closing(self._connect()) as conn:
+        try:
+            reader = self._connect(read_only=True)
+        except sqlite3.OperationalError:
+            if self.db_path.exists():
+                raise
+            return {}  # Another process removed the index before SQLite opened it.
+        with closing(reader) as conn:
             conn.execute("BEGIN")
-            for chunk, placeholders in _key_batches(keys):
-                records = conn.execute(f"SELECT * FROM library_entries WHERE cni IN ({placeholders})", chunk)
-                rows.update((r["cni"], r) for r in records)
-            if not rows:
+            try:
+                for chunk, placeholders in _key_batches(keys):
+                    records = conn.execute(f"SELECT * FROM library_entries WHERE cni IN ({placeholders})", chunk)
+                    rows.update((r["cni"], r) for r in records)
+                # SELECT * already supplies the schema. Avoid extra metadata
+                # queries on the common path, including misses.
+                if not rows or not _LIB_REQUIRED_COLUMNS.issubset(next(iter(rows.values())).keys()):
+                    return {}
+                meta = dict(conn.execute("SELECT key, value FROM meta WHERE key IN ('lib_dir', 'layout')"))
+            except sqlite3.OperationalError:
+                # An obsolete or incomplete index is a miss. Propagate real
+                # errors such as lock contention on a current database.
+                columns = {r["name"] for r in conn.execute("PRAGMA table_info(library_entries)")}
+                metadata = {r["name"] for r in conn.execute("PRAGMA table_info(meta)")}
+                if _LIB_REQUIRED_COLUMNS <= columns and {"key", "value"} <= metadata:
+                    raise
                 return {}
-            meta = dict(conn.execute("SELECT key, value FROM meta WHERE key IN ('lib_dir', 'layout')"))
 
         lib_real = None
         if load_compressed_results and meta.get("layout") == "v2_library_bundled" and meta.get("lib_dir"):

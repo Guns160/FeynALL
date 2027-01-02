@@ -302,6 +302,7 @@ async def test_mcp_list_tools_exposes_tool_annotations(tmp_path: Path) -> None:
     env = dict(os.environ)
     env["FEYNALL_PLUGIN_ROOT"] = str(plugin_root)
     env["FEYNALL_DATA_DIR"] = str(tmp_path / "mcp_ann_data")
+    env["FEYNALL_AUTO_HYPERFLINT"] = "0"
     env["PYTHONUTF8"] = "1"
 
     server_params = StdioServerParameters(

@@ -1440,6 +1440,13 @@ def run_doctor(
                 "feynall-fast checkout to feynall-v2.0-r3 or later."
             )
 
+    if mode == "verify" and engine_info["subtropica"].get("configured_channel") == "feynall-fast":
+        from feynall_mcp.hyperflint_auto import read_state
+
+        state = read_state(Path(engine_info["subtropica"]["configured_path"]))
+        if state:
+            tools["subtropica"]["hyperflint_maintenance"] = state
+
     if mode == "verify" and active_wl and engine_info["subtropica"]["configured_available"]:
         checkout = Path(engine_info["subtropica"]["configured_path"])
         hf = _probe_hyperflint_library(active_wl, checkout)
@@ -1457,7 +1464,10 @@ def run_doctor(
             stale = hf.get("namespace_leak") or hf.get("lfs_pointer") or (
                 hf["status"] != "ok" and hf.get("required_version") == "1.2.16"
             )
-            if stale and checkout.parts[-2:] == ("subtropica", "feynall-fast"):
+            maintenance = tools["subtropica"].get("hyperflint_maintenance", {})
+            if maintenance.get("status") in ("checking", "repairing"):
+                hf["maintenance_in_progress"] = True
+            elif stale and checkout.parts[-2:] == ("subtropica", "feynall-fast"):
                 fix_commands.append(
                     "To replace an outdated feynall-fast installation, run 'python3 scripts/repair_hyperflint.py "
                     "--dry-run'. Check the target directory, then rerun without --dry-run to back up and repair it. "
@@ -1687,7 +1697,19 @@ def load_cached_doctor() -> dict[str, Any]:
         age = time.time() - cache_path.stat().st_mtime
         if age < _CACHE_TTL_SEC:
             try:
-                return json.loads(cache_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
+                report = json.loads(cache_path.read_text(encoding="utf-8"))
+                st = report.get("tools", {}).get("subtropica", {})
+                if (st.get("configured_channel") or st.get("channel")) == "feynall-fast":
+                    from feynall_mcp.hyperflint_auto import read_state
+
+                    state = read_state(Path(st.get("configured_path") or st["path"]))
+                    # Never advertise a stale verification after a background swap.
+                    if report.get("mode") == "verify" and st.get("hyperflint_maintenance", {}) != state:
+                        report = run_doctor(mode="quick")
+                        st = report["tools"]["subtropica"]
+                    if state:
+                        st["hyperflint_maintenance"] = state
+                return report
+            except (json.JSONDecodeError, KeyError, AttributeError, TypeError):
                 pass
     return run_doctor(mode="quick")

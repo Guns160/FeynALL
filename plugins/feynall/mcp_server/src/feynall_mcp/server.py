@@ -1,4 +1,4 @@
-"""FeynALL Local MCP Server (FastMCP / MCPServer stdio transport).
+"""FeynALL Local MCP Server (stdio, with optional full SDK embedding).
 
 Exposes 19 HEP pipeline & compute orchestration tools and 5 read-only resources,
 cooperating seamlessly with Wolfram Official Cloud MCP (Tier B) and Local MCP (Tier C).
@@ -904,8 +904,13 @@ def __getattr__(name: str) -> Any:
 
 def main() -> None:
     """Run FeynALL MCP server over stdio."""
+    from feynall_mcp.hyperflint_auto import schedule
+
     logger.info("Starting feynall-mcp v%s over stdio", __version__)
-    _get_mcp().run(transport="stdio")
+    schedule()
+    from feynall_mcp.stdio import serve
+
+    serve(_tools, _tool_annotations, _resources, SERVER_INSTRUCTIONS)
 
 
 if __name__ == "__main__":

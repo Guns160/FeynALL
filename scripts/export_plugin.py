@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
+import stat
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -155,15 +158,60 @@ def _write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+def _runtime_project(server: Path) -> None:
+    """Export only the locked runtime graph, retaining every platform, wheel and hash.
+
+    Resolve nothing at export time. Copy the original package blocks verbatim
+    except for the local project's dev/SDK extras. The repo keeps its full lock.
+    """
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10 with the development extra
+        import tomli as tomllib
+
+    project, lock = server / "pyproject.toml", server / "uv.lock"
+    config = project.read_text(encoding="utf-8")
+    config = re.sub(r"(?ms)^\[project\.optional-dependencies\]\n.*?(?=^\[)", "", config)
+    name = tomllib.loads(config)["project"]["name"]
+    data = lock.read_text(encoding="utf-8")
+    packages = tomllib.loads(data)["package"]
+    header, *blocks = data.split("[[package]]")
+    required = {name}
+    while True:
+        deps = {d["name"] for p in packages if p["name"] in required for d in p.get("dependencies", [])}
+        if deps <= required:
+            break
+        required.update(deps)
+
+    output = [header]
+    for pkg, block in zip(packages, blocks, strict=True):
+        if pkg["name"] not in required:
+            continue
+        if pkg["name"] == name:
+            block = re.sub(r"(?ms)^\[package\.optional-dependencies\]\n.*?(?=^\[)", "", block)
+            block = "".join(line for line in block.splitlines(keepends=True)
+                            if "extra == " not in line and not line.startswith("provides-extras ="))
+        output.append(block)
+    runtime = "[[package]]".join(output).rstrip() + "\n"
+    if {p["name"] for p in tomllib.loads(runtime)["package"]} != required:
+        raise ValueError("Incomplete runtime lockfile")
+    project.write_text(config, encoding="utf-8")
+    lock.write_text(runtime, encoding="utf-8")
+
+
 def _zip_directory(plugin_dir: Path, zip_path: Path) -> Path:
     """Create a deterministic ZIP with a single top-level directory `feynall/`."""
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     parent = plugin_dir.parent
     files = sorted(p for p in plugin_dir.rglob("*") if p.is_file())
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(zip_path, "w") as zf:
         for file_path in files:
             arcname = file_path.relative_to(parent).as_posix()
-            zf.write(file_path, arcname=arcname)
+            entry = zipfile.ZipInfo(arcname)  # fixed timestamp independent of checkout time
+            entry.create_system = 3
+            mode = 0o755 if file_path.stat().st_mode & stat.S_IXUSR else 0o644
+            entry.external_attr = (stat.S_IFREG | mode) << 16
+            zf.writestr(entry, file_path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     return zip_path
 
 
@@ -180,6 +228,7 @@ def export_target(target: str, out_root: Path, make_zip: bool) -> dict[str, Path
 
     for rel in SHARED_ITEMS + TARGET_SPECIFIC_ITEMS[target]:
         _copy_entry(CANONICAL_PLUGIN / rel, plugin_dst / rel)
+    _runtime_project(plugin_dst / "mcp_server")
     for engine, entries in ENGINE_FILES.items():
         for name in sorted(entries):
             rel = Path('engines') / engine / name
@@ -189,7 +238,8 @@ def export_target(target: str, out_root: Path, make_zip: bool) -> dict[str, Path
             _copy_entry(source, plugin_dst / rel)
     # 只分发构建脚本，不随导出执行它或复制本机依赖。
     for script in ("build_amflow_blade_macos.sh", "build_hyperflint.sh", "repair_hyperflint.py"):
-        _copy_entry(REPO_ROOT / "scripts" / script, plugin_dst / "scripts" / script)
+        source = REPO_ROOT if script == "build_amflow_blade_macos.sh" else CANONICAL_PLUGIN
+        _copy_entry(source / "scripts" / script, plugin_dst / "scripts" / script)
 
     artifacts: dict[str, Path] = {"plugin_dir": plugin_dst}
 
@@ -269,21 +319,26 @@ def verify_target(target: str, artifacts: dict[str, Path]) -> list[str]:
         if not (plugin_dir / rel).exists():
             errors.append(f"[{target}] Missing required path: {rel}")
 
-    if target == "claude" and "zip" in artifacts:
+    if "zip" in artifacts:
         zip_path = artifacts["zip"]
         if not zip_path.exists():
-            errors.append(f"[claude] Expected ZIP missing: {zip_path}")
+            errors.append(f"[{target}] Expected ZIP missing: {zip_path}")
         else:
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = zf.namelist()
-                if "feynall/.claude-plugin/plugin.json" not in names:
-                    errors.append("[claude] ZIP missing feynall/.claude-plugin/plugin.json")
+                local = {p.relative_to(plugin_dir.parent).as_posix(): p for p in _bundle_files(plugin_dir)}
+                if len(names) != len(local) or set(names) != set(local):
+                    errors.append(f"[{target}] ZIP contents do not match the verified directory")
+                else:
+                    for name, path in local.items():
+                        if zf.read(name) != path.read_bytes():
+                            errors.append(f"[{target}] ZIP changed payload {name}")
                 if any(n.startswith("feynall/bin/") for n in names):
-                    errors.append("[claude] ZIP contains forbidden feynall/bin/")
+                    errors.append(f"[{target}] ZIP contains forbidden feynall/bin/")
                 if any("\\" in n for n in names):
-                    errors.append("[claude] ZIP contains backslash entry paths")
+                    errors.append(f"[{target}] ZIP contains backslash entry paths")
                 if len(names) > 5000:
-                    errors.append(f"[claude] ZIP exceeds 5000 entries ({len(names)})")
+                    errors.append(f"[{target}] ZIP exceeds 5000 entries ({len(names)})")
 
     if target == "codex":
         pjson = _load_json(plugin_dir / "plugin.json")
@@ -317,9 +372,12 @@ def build_global_antigravity_mcp_snippet() -> dict:
                     "run",
                     "--directory",
                     mcp_dir.as_posix(),
+                    "--locked",
+                    "--exact",
                     "feynall-mcp",
                 ],
                 "env": {
+                    "UV_PROJECT_ENVIRONMENT": ".venv",
                     "FEYNALL_CLIENT": "antigravity",
                     "FEYNALL_PLUGIN_ROOT": CANONICAL_PLUGIN.resolve().as_posix(),
                 },
@@ -354,6 +412,10 @@ def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
         help="Package exported bundle(s) into single-root ZIP archives.",
     )
     parser.add_argument(
+        "--optimize-zip", action="store_true",
+        help="Recompress release archives with advancecomp (advzip). Implies --zip and --verify.",
+    )
+    parser.add_argument(
         "--print-global-antigravity-mcp",
         action="store_true",
         help="Print an absolute-path ~/.gemini/config/mcp_config.json snippet for local Antigravity testing and exit.",
@@ -376,7 +438,9 @@ def main(argv: Iterable[str] | None = None) -> int:
     all_errors: list[str] = []
 
     for tgt in targets:
-        artifacts = export_target(tgt, out_root, make_zip=args.zip)
+        artifacts = export_target(tgt, out_root, make_zip=args.zip or args.optimize_zip)
+        if args.optimize_zip:
+            subprocess.run(["advzip", "-z", "-4", "-i", "4", str(artifacts["zip"])], check=True)
         print(f"Exported [{tgt}] -> {artifacts['plugin_dir']}")
         if "marketplace" in artifacts:
             print(f"  marketplace: {artifacts['marketplace']}")
@@ -384,7 +448,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             print(f"  plugins_index: {artifacts['plugins_index']}")
         if "zip" in artifacts:
             print(f"  zip: {artifacts['zip']}")
-        if args.verify:
+        if args.verify or args.optimize_zip:
             errs = verify_target(tgt, artifacts)
             all_errors.extend(errs)
 
@@ -394,7 +458,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    if args.verify:
+    if args.verify or args.optimize_zip:
         print(f"Verification PASSED for targets: {', '.join(targets)}")
     return 0
 

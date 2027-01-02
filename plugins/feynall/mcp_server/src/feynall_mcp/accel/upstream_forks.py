@@ -376,6 +376,15 @@ def _engine_inventory(
     return cfg, installed
 
 
+def managed_fast_checkout() -> Path | None:
+    """Only maintain setup's default layout, never a workspace override or registered fork."""
+    cfg, inventory = _engine_inventory(None, active_only=True, selected="subtropica")
+    record = inventory["subtropica"].get("feynall-fast")
+    if not record or not record.get("auto_discovered") or cfg["installed"]["subtropica"].get("feynall-fast"):
+        return None
+    return Path(record["path"])
+
+
 def resolve_engine_path(engine: EngineName, workspace_dir: str | Path | None = None) -> str | None:
     """Resolve just the requested stage without probing unrelated engines or building load headers."""
     cfg, installed = _engine_inventory(workspace_dir, active_only=True, selected=engine)

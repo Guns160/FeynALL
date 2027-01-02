@@ -62,6 +62,7 @@ async def test_feynall_mcp_stdio_full_protocol_roundtrip(tmp_path: Path) -> None
     env = dict(os.environ)
     env["FEYNALL_PLUGIN_ROOT"] = str(plugin_root)
     env["FEYNALL_DATA_DIR"] = str(data_dir)
+    env["FEYNALL_AUTO_HYPERFLINT"] = "0"  # Never touch a developer's installation in protocol tests.
     env["PYTHONUTF8"] = "1"
 
     server_params = StdioServerParameters(
@@ -341,6 +342,7 @@ async def test_feynall_mcp_console_entrypoint_antigravity_zero_env(tmp_path: Pat
     for k in ("FEYNALL_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"):
         env.pop(k, None)
     env["FEYNALL_DATA_DIR"] = str(tmp_path / "agy_data")
+    env["FEYNALL_AUTO_HYPERFLINT"] = "0"
     env["FEYNALL_CLIENT"] = "antigravity"
 
     server_params = StdioServerParameters(

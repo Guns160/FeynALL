@@ -17,6 +17,9 @@ on:
       - "scripts/setup_deps.sh"
       - "scripts/build_hyperflint.sh"
       - "scripts/repair_hyperflint.py"
+      - "plugins/feynall/scripts/*hyperflint*"
+      - "plugins/feynall/mcp_server/src/feynall_mcp/hyperflint_auto.py"
+      - "tests/test_hyperflint_auto.py"
       - "plugins/feynall/engines/subtropica/PATCH_VERSION.json"
       - "plugins/feynall/mcp_server/src/feynall_mcp/hyperflint_check.wl"
       - "scripts/build_polymake_macos.sh"
@@ -111,8 +114,10 @@ jobs:
           FEYNALL_KEEP_HYPERFLINT_BUILD: "1"
         run: |
           export WOLFRAM_LIBRARY_INCLUDE_DIR="$RUNNER_TEMP/wl_inc"
+          export FEYNALL_HF_STAGE_DIR="$RUNNER_TEMP/hf-stage"
           bash scripts/build_hyperflint.sh "$RUNNER_TEMP/SubTropica"
           HF="$RUNNER_TEMP/SubTropica/HyperFLINT"
+          test "$HF/bin/hyperflint" -ef "$HF/build-release/hyperflint"
           test "$HF/bin/libhyperflint_librarylink.dylib" -ef "$HF/build-release/libhyperflint_librarylink.dylib"
           "$HF/bin/hyperflint" --version
           cmake --build "$HF/build-release" -j "$(sysctl -n hw.ncpu)"

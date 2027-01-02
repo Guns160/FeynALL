@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/repair_hyperflint.py"
-spec = importlib.util.spec_from_file_location("repair_hyperflint", SCRIPT)
+spec = importlib.util.spec_from_file_location("repair_hyperflint", SCRIPT.parents[1] / "plugins/feynall/scripts/repair_hyperflint.py")
 repair = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(repair)
 
@@ -87,7 +87,9 @@ def test_repair_preserves_previous_checkout(tmp_path, monkeypatch, failure):
             (new / "SPQR/noupdate").touch()
         (new / "SubTropica.wl").write_text("new installation")
 
-    def run(command, *, env, **kwargs):
+    def run(command, *, env=None, **kwargs):
+        if command[1] == "--version":
+            return subprocess.CompletedProcess(command, 0, stdout="HF_VERSION: 2.0.0\n")
         if command[0] == "bash":
             assert Path(command[1]).name == "build_hyperflint.sh"
             assert Path(command[2]) == Path(env["FEYNALL_ENGINES_DIR"]) / "subtropica/feynall-fast"
@@ -96,6 +98,9 @@ def test_repair_preserves_previous_checkout(tmp_path, monkeypatch, failure):
             build = Path(env["FEYNALL_ENGINES_DIR"]) / "subtropica/feynall-fast/HyperFLINT/build-release"
             build.mkdir(parents=True)
             (build / name).touch()
+            (build / "hyperflint").touch(mode=0o700)
+            (build.parent / "data").mkdir()
+            (build.parent / "data/mzv_reductions.json").touch()
             (build / "CMakeCache.txt").write_text("old absolute paths")
             return subprocess.CompletedProcess(command, 0)
         assert command[1:4] == ["-noinit", "-noprompt", "-script"]

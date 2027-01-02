@@ -20,9 +20,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install the release-only DEFLATE optimizer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends advancecomp
+
       - name: Export and verify clean platform bundles (Antigravity, Codex, Claude)
         run: |
-          python3 scripts/export_plugin.py --target all --out dist --verify --zip
+          python3 scripts/export_plugin.py --target all --out dist --verify --zip --optimize-zip
           mkdir -p dist/release
           cp dist/antigravity/feynall-antigravity-v*.zip dist/codex/feynall-codex-v*.zip dist/claude/feynall-claude-v*.zip dist/release/
           (cd dist/release && sha256sum feynall-*-v*.zip > SHA256SUMS.txt)

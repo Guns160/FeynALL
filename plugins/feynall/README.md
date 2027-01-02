@@ -14,6 +14,10 @@ FeynALL coordinates a complete six-stage theoretical high-energy physics workflo
 
 ## Data and Execution Privacy
 
+On Linux and macOS, the first local MCP launch after an update checks an existing managed `subtropica/feynall-fast` installation in the background. If HyperFLINT needs repair, FeynALL downloads pinned sources from GitHub, builds locally and tests the new library in a fresh Wolfram kernel. It keeps the previous checkout as a backup. Custom installations and system packages stay untouched. Set `FEYNALL_AUTO_HYPERFLINT=0` in the host environment to opt out. See `tools.subtropica.hyperflint_maintenance` in `env_doctor(mode="verify")` for the last result.
+
+The plugin reserves `mcp_server/.venv` for its locked runtime packages. Keep additional Python packages in a separate environment.
+
 FeynALL runs its bundled MCP server (`feynall-mcp`) locally over stdio on your computer and executes calculations using your local Mathematica installation, WSL2 environment, or explicitly configured SSH/Slurm compute hosts. Local jobs run under a hardened supervisor featuring:
 
 - `VmRSS+VmSwap` (Linux) / `ri_phys_footprint` (macOS) memory-limit enforcement;

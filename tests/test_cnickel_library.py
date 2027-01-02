@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -384,6 +385,62 @@ def test_oversized_files_symlinks_and_untrusted_sanitization(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
+def test_missing_index_is_not_created_or_negatively_cached(tmp_path, monkeypatch):
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "私有数据 #%"))
+    index = SubTropicaLibraryIndex()
+    cni = "111||:001||"
+    connect = sqlite3.connect
+    opened = []
+
+    def tracked(path, *args, **kwargs):
+        opened.append(path)
+        return connect(path, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", tracked)
+    assert index.lookup_cni(cni) is None
+    miss = server.mi_cache_lookup("lookup", cni_keys=[cni] * 200)
+    assert not miss["library_hits"] and miss["untrusted_data_notice"] == EXPECTED_NOTICE
+    assert not opened and not index.db_path.exists()
+
+    root = tmp_path / "SubTropica"
+    _write_v2_entry(root, cni, {"Loops": 2, "FunctionClass": "MPL", "NumPropagators": 3})
+    SubTropicaLibraryIndex().build_index(root)
+    assert index.lookup_cni(cni)["cni"] == cni
+    opened.clear()
+    assert server.mi_cache_lookup("lookup", cni_keys=[cni])["hit_count"] == 1
+    assert opened == [index.db_path.as_uri() + "?mode=ro"]
+
+
+def test_read_only_lookup_leaves_a_legacy_index_intact(tmp_path):
+    db = tmp_path / "old.sqlite"
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE library_entries (cni TEXT PRIMARY KEY)")
+        conn.execute("INSERT INTO library_entries VALUES ('obsolete')")
+    conn.close()
+    index = SubTropicaLibraryIndex(db)
+    assert index.lookup_cnis(["obsolete"]) == {}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT cni FROM library_entries").fetchall() == [("obsolete",)]
+    conn.close()
+    assert index.stats()["entries"] == 0
+
+
+def test_lookup_sees_committed_wal_changes_and_does_not_write(tmp_path):
+    root, cni = tmp_path / "st", "111||:001||"
+    _write_v2_entry(root, cni, {"Loops": 2, "FunctionClass": "MPL", "NumPropagators": 3})
+    index = SubTropicaLibraryIndex(tmp_path / "idx.sqlite")
+    index.db_path.touch()
+    assert index.lookup_cni(cni) is None
+    assert index.db_path.stat().st_size == 0
+    index.build_index(root)
+    with sqlite3.connect(index.db_path) as writer:
+        writer.execute("DELETE FROM library_entries")
+        assert index.lookup_cni(cni)["cni"] == cni
+        writer.commit()
+        assert index.lookup_cni(cni) is None
+    writer.close()
+
+
 def test_batch_cni_lookup_chunks_once_and_preserves_request_order(tmp_path, monkeypatch):
     monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
     root = tmp_path / "st"
@@ -398,8 +455,8 @@ def test_batch_cni_lookup_chunks_once_and_preserves_request_order(tmp_path, monk
     connect = index._connect
     statements = []
 
-    def traced_connection():
-        conn = connect()
+    def traced_connection(**kwargs):
+        conn = connect(**kwargs)
         conn.set_trace_callback(statements.append)
         return conn
 
