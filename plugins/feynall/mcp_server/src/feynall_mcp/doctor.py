@@ -944,7 +944,7 @@ def _probe_hyperflint_library(wolfram: dict[str, Any], checkout: Path) -> dict[s
 
 
 def _resolve_bundled_and_configured_engines(
-    workspace_dir: str | Path | None = None,
+    workspace_dir: str | Path | None = None, *, data_dir: Path | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Discover bundled plugin engines and configured external fork checkouts for SubTropica & AMFlow."""
     # Lazy import avoids circular import since feynall_mcp.accel imports doctor path helpers.
@@ -961,7 +961,7 @@ def _resolve_bundled_and_configured_engines(
 
     configured: dict[str, Any] = {}
     try:
-        configured = resolve_engine_paths(workspace_dir)
+        configured = resolve_engine_paths(workspace_dir, data_dir=data_dir)
     except Exception:
         configured = {}
 
@@ -1381,7 +1381,8 @@ def run_doctor(
                     tools[key].update(status="degraded", note=note)
 
     # 2b. Bundled plugin engines & configured fork checkouts (SubTropica & AMFlow)
-    engine_info = _resolve_bundled_and_configured_engines(workspace_dir)
+    data_dir = resolve_data_dir()
+    engine_info = _resolve_bundled_and_configured_engines(workspace_dir, data_dir=data_dir)
     for eng in ("subtropica", "amflow"):
         einfo = engine_info[eng]
         existing = tools.get(eng)
@@ -1631,9 +1632,8 @@ def run_doctor(
     tools["pysecdec"] = _probe_pysecdec(mode)
 
     # 5d. Optional Wolfram-free C++ tools (amflow_cli / blade_cli); zero subprocesses in quick mode
-    cfg = load_profiles(workspace_dir)
+    cfg = load_profiles(workspace_dir, data_dir=data_dir)
     local = cfg["profiles"].get(profile or cfg.get("default_profile", "local"), {})
-    data_dir = resolve_data_dir()
     tools.update(_probe_nowolfram_tools(
         mode, search_path, workspace_dir=workspace_dir, data_dir=data_dir,
         profile_tools=local.get("tools") if local.get("type", "local") == "local" else None,

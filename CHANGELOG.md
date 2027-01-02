@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The local stdio server uses the official `mcp-types` models. The full SDK is available as a development or embedding extra. Plugin hosts sync the private environment to the runtime lock and remove unused packages on upgrade.
 - Release archives omit development dependencies. New managed repairs fetch only the required SubTropica and SPQR sources and discard intermediate build files.
 - Direct CNickelIndex lookups use a single read-only snapshot for schema checks, results and metadata. Looking up keys before indexing a library no longer creates an empty database.
+- Quick checks and script generation resolve shared directories once per request. Each input and output path is still checked for symlink changes.
 
 ## [0.8.1] - 2027-01-01
 

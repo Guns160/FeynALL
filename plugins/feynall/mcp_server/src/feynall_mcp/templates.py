@@ -30,6 +30,7 @@ from feynall_mcp.conventions import (
     translate_family_to_kira,
 )
 from feynall_mcp.encoding import (
+    _validate_workspace_member,
     encode_wl_path,
     encode_wl_string,
     has_non_ascii,
@@ -37,7 +38,6 @@ from feynall_mcp.encoding import (
     resolve_plugin_root,
     validate_identifier,
     wl_family_symbol,
-    validate_workspace_path,
 )
 from feynall_mcp.nowolfram import (
     AMFLOW_CPP_OUTPUT_NAME,
@@ -178,7 +178,7 @@ def _generate_pysecdec_aux(
     ``{integral_id: reason}``; when nothing qualifies, no file is written and
     ``applicable`` is False, so pySecDec stays disabled for every other master.
     """
-    numeric_file = validate_workspace_path(
+    numeric_file = _validate_workspace_member(
         opts.get("numeric_path") or ws / "05_numeric" / "master_integrals_numeric.json", ws, write=False
     )
     if not numeric_file.is_file():
@@ -186,7 +186,7 @@ def _generate_pysecdec_aux(
     numeric_bytes = numeric_file.read_bytes()
     numeric_data = json.loads(numeric_bytes)
     analytic_opt = opts.get("analytic_path")
-    analytic_file = validate_workspace_path(
+    analytic_file = _validate_workspace_member(
         analytic_opt or ws / "05_analytic" / "master_integrals_analytic.json", ws, write=False
     )
     if analytic_opt and not analytic_file.is_file():
@@ -248,7 +248,7 @@ def _generate_pysecdec_aux(
     )
 
     stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["pysecdec_aux"]
-    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
+    out_dir = _validate_workspace_member(ws / stage_sub, ws, write=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     target_ws = opts.get("target_workspace_root")
     custom_out_json = opts.get("output_json_path")
@@ -262,7 +262,7 @@ def _generate_pysecdec_aux(
         numeric_target = f"{root}/{normalize_posix_path(numeric_file.relative_to(ws))}"
     else:
         if custom_out_json:
-            output_json = normalize_posix_path(validate_workspace_path(custom_out_json, ws, write=True))
+            output_json = normalize_posix_path(_validate_workspace_member(custom_out_json, ws, write=True))
         else:
             output_json = normalize_posix_path(out_dir / PYSECDEC_OUTPUT_NAME)
         numeric_target = normalize_posix_path(numeric_file)
@@ -282,7 +282,7 @@ def _generate_pysecdec_aux(
     }
     rendered = render_template("pysecdec_aux.py.j2", ctx, templates_dir=templates_dir)
     fname = opts.get("output_filename") or f"run_pysecdec_aux_{fam['family_id']}.py"
-    entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    entry_script = _validate_workspace_member(out_dir / fname, ws, write=True)
     entry_script.write_text(rendered, encoding="utf-8")
     sel_path = out_dir / "selection.json"
     sel_path.write_text(
@@ -361,7 +361,7 @@ def _generate_physics_invariants(
 ) -> dict[str, Any]:
     """Generate the Stage 6 physical invariants audit script (06_report/run_physics_invariants.wl)."""
     stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["physics_invariants"]
-    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
+    out_dir = _validate_workspace_member(ws / stage_sub, ws, write=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -378,12 +378,12 @@ def _generate_physics_invariants(
     if "output_json_path" not in inv_opts:
         inv_opts["output_json_path"] = out_dir / INVARIANTS_REPORT_NAME
 
-    out_json_resolved = validate_workspace_path(inv_opts["output_json_path"], ws, write=True)
+    out_json_resolved = _validate_workspace_member(inv_opts["output_json_path"], ws, write=True)
     inv_opts["output_json_path"] = out_json_resolved
 
     ctx = build_invariants_context(inv_opts, ws)
     fname = opts.get("output_filename") or "run_physics_invariants.wl"
-    entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    entry_script = _validate_workspace_member(out_dir / fname, ws, write=True)
     if len({spec_file, entry_script, out_json_resolved}) != 3:
         raise ValueError("Invariant script, specification and result must be distinct files")
     # Bind both the conventions and the exact generated checks, including
@@ -462,13 +462,13 @@ def _generate_amflow_cpp(
     kira_exe = opts.get("kira_executable")
     fermat_exe = opts.get("fermat_executable")
     stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR["amflow_cpp"]
-    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
+    out_dir = _validate_workspace_member(ws / stage_sub, ws, write=True)
     work_dir = normalize_posix_path(opts.get("work_dir") or f"./amflow_cpp_work_{fam['family_id']}")
     if work_dir.startswith("~"):
         raise ValueError("Use an explicit or stage-relative work_dir, without home expansion")
     work_path = None
     if not target_ws or not PurePosixPath(work_dir).is_absolute():
-        work_path = validate_workspace_path(out_dir / work_dir, ws, write=True)
+        work_path = _validate_workspace_member(out_dir / work_dir, ws, write=True)
         if work_path == ws or work_path == out_dir:
             raise ValueError("Use a dedicated work_dir for amflow_cpp")
 
@@ -493,9 +493,9 @@ def _generate_amflow_cpp(
     out_dir.mkdir(parents=True, exist_ok=True)
     custom_out_json = opts.get("output_json_path")
     req_filename = opts.get("request_filename") or f"amflow_cpp_request_{fam['family_id']}.json"
-    req_sidecar = validate_workspace_path(out_dir / req_filename, ws, write=True)
+    req_sidecar = _validate_workspace_member(out_dir / req_filename, ws, write=True)
     fname = opts.get("output_filename") or f"run_amflow_cpp_{fam['family_id']}.py"
-    entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+    entry_script = _validate_workspace_member(out_dir / fname, ws, write=True)
     if len({spec_file, entry_script, req_sidecar}) != 3:
         raise ValueError("amflow_cpp request, script and input must be distinct")
 
@@ -518,7 +518,7 @@ def _generate_amflow_cpp(
     else:
         root = PurePosixPath(ws.as_posix())
         worker_work = PurePosixPath(work_path.as_posix())
-        output_path = validate_workspace_path(custom_out_json or out_dir / AMFLOW_CPP_OUTPUT_NAME, ws, write=True)
+        output_path = _validate_workspace_member(custom_out_json or out_dir / AMFLOW_CPP_OUTPUT_NAME, ws, write=True)
         source, driver, request_file, output = (
             PurePosixPath(p.as_posix()) for p in (spec_file, entry_script, req_sidecar, output_path)
         )
@@ -603,7 +603,7 @@ def generate_stage_scripts(
     """Generate deterministic, reproducible .wl / YAML / Python scripts for a pipeline stage."""
     opts = dict(options or {})
     ws = Path(workspace_dir).expanduser().resolve()
-    spec_file = validate_workspace_path(spec_path, ws, write=False)
+    spec_file = _validate_workspace_member(spec_path, ws, write=False)
     spec_bytes = spec_file.read_bytes()
     spec = json.loads(spec_bytes.decode("utf-8"))
 
@@ -617,7 +617,7 @@ def generate_stage_scripts(
         return _generate_amflow_cpp(ws, spec_file, spec, opts, templates_dir)
 
     stage_sub = opts.get("output_subdir") or STAGE_DEFAULT_DIR.get(stage, "scripts")
-    out_dir = validate_workspace_path(ws / stage_sub, ws, write=True)
+    out_dir = _validate_workspace_member(ws / stage_sub, ws, write=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1089,7 +1089,7 @@ def generate_stage_scripts(
         }
         rendered = render_template("subtropica_eval.wl.j2", ctx, templates_dir=templates_dir)
         fname = opts.get("output_filename") or f"run_subtropica_{fam['family_id']}.wl"
-        entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+        entry_script = _validate_workspace_member(out_dir / fname, ws, write=True)
         entry_script.write_text(rendered, encoding="utf-8")
         generated_files.append(normalize_posix_path(entry_script))
 
@@ -1195,7 +1195,7 @@ def generate_stage_scripts(
         }
         rendered = render_template("amflow_solve.wl.j2", ctx, templates_dir=templates_dir)
         fname = opts.get("output_filename") or f"run_amflow_{fam['family_id']}.wl"
-        entry_script = validate_workspace_path(out_dir / fname, ws, write=True)
+        entry_script = _validate_workspace_member(out_dir / fname, ws, write=True)
         entry_script.write_text(rendered, encoding="utf-8")
         generated_files.append(normalize_posix_path(entry_script))
 

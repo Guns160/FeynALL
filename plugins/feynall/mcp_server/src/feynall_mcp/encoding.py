@@ -177,11 +177,19 @@ def validate_workspace_path(
     write: bool = False,
 ) -> Path:
     """Resolve and enforce workspace confinement for file read/write operations."""
+    return _validate_workspace_member(
+        path, Path(workspace_root).expanduser().resolve(), allow_readonly_roots=allow_readonly_roots, write=write,
+    )
+
+
+def _validate_workspace_member(
+    path: str | Path, ws_resolved: Path, *, allow_readonly_roots: Sequence[str | Path] = (), write: bool = False,
+) -> Path:
+    """Use an already resolved root for one operation. Resolve every candidate afresh."""
     raw = str(path)
     if "\x00" in raw:
         raise PathSecurityError("Path must not contain null bytes")
 
-    ws_resolved = Path(workspace_root).expanduser().resolve()
     candidate_raw = Path(raw).expanduser()
     if not candidate_raw.is_absolute():
         candidate = (ws_resolved / candidate_raw).resolve()

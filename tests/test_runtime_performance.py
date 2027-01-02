@@ -55,6 +55,75 @@ def test_workspace_check_still_resolves_symlinks_on_each_call(tmp_path, monkeypa
         encoding.validate_workspace_path("out/file", ws, write=True)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="symlinks require privileges on Windows")
+@pytest.mark.parametrize("swapped", ["spec", "output"])
+def test_script_generation_resolves_root_once_and_rechecks_members(tmp_path, monkeypatch, swapped):
+    from feynall_mcp import encoding, templates
+
+    ws = tmp_path.resolve() / "work"
+    ws.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    monkeypatch.setenv("FEYNALL_DATA_DIR", str(tmp_path / "data"))
+    spec = ws / "family.json"
+    spec.write_text(json.dumps({"source_fr": "model.fr", "lagrangian_symbol": "LQCD"}))
+    out = ws / "generated"
+    resolve = Path.resolve
+    calls = []
+
+    def tracked(path, *args, **kwargs):
+        calls.append(path)
+        return resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", tracked)
+
+    def generate():
+        return templates.generate_stage_scripts(
+            stage="feynrules", workspace_dir=ws, spec_path=spec.name,
+            options={"output_subdir": out.name, "header_comment": "Test"},
+        )
+
+    assert Path(generate()["entry_script_path"]).is_file()
+    assert calls.count(ws) == 1
+    assert spec in calls and out in calls
+    if swapped == "spec":
+        spec.rename(outside / spec.name)
+        spec.symlink_to(outside / spec.name)
+    else:
+        out.rename(ws / "previous")
+        out.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(encoding.PathSecurityError):
+        generate()
+    assert calls.count(ws) == 2
+    assert not (outside / "run_feynrules.wl").exists()
+
+
+def test_quick_doctor_shares_one_data_root_only_within_one_call(tmp_path, monkeypatch):
+    from feynall_mcp import profiles
+    from feynall_mcp.accel import upstream_forks
+
+    lookup = Mock(wraps=doctor.resolve_data_dir)
+    for module in (doctor, upstream_forks, profiles):
+        monkeypatch.setattr(module, "resolve_data_dir", lookup)
+    for index, name in enumerate(("alpha", "beta"), 1):
+        data = tmp_path / name
+        engine = data / "custom"
+        engine.mkdir(parents=True)
+        (engine / "AMFlow.m").touch()
+        (data / "profiles.yaml").write_text(json.dumps({"profiles": {name: {"type": "local"}}}))
+        (data / "engines.yaml").write_text(json.dumps({
+            "accel": {"amflow_channel": "feynall-fast"},
+            "installed": {"amflow": {"feynall-fast": {"path": str(engine)}}},
+        }))
+        monkeypatch.setenv("FEYNALL_DATA_DIR", str(data))
+        report = doctor.run_doctor(mode="quick")
+        assert lookup.call_count == index
+        assert name in report["profiles"]
+        info = report["tools"]["amflow"]
+        assert Path(info.get("configured_path") or info["path"]) == engine
+        assert (data / "doctor_cache.json").is_file()
+
+
 def test_local_cli_defers_stdio_and_numeric_comparison_imports():
     env = dict(os.environ, PYTHONPATH=str(PLUGIN / "mcp_server" / "src"))
     subprocess.run(

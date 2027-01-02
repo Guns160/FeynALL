@@ -109,8 +109,8 @@ ACCEL_MODE_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
-def engines_config_path() -> Path:
-    return resolve_data_dir() / "engines.yaml"
+def engines_config_path(*, data_dir: Path | None = None) -> Path:
+    return (data_dir if data_dir is not None else resolve_data_dir()) / "engines.yaml"
 
 
 def default_engines_config() -> dict[str, Any]:
@@ -336,9 +336,10 @@ def configure_accel(
 
 def _engine_inventory(
     workspace_dir: str | Path | None, *, active_only: bool, selected: EngineName | None = None,
+    data_dir: Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Resolve registered and setup-script installations without writing engines.yaml."""
-    config_path = engines_config_path()
+    config_path = engines_config_path(data_dir=data_dir)
     cfg = _read_engines_config(config_path, workspace_dir)
     roots = [config_path.parent / "engines"]
     for key in ("FEYNALL_ENGINES_DIR", "FEYNALL_ENGINES_ROOT"):
@@ -392,9 +393,9 @@ def resolve_engine_path(engine: EngineName, workspace_dir: str | Path | None = N
     return installed[engine].get(channel, {}).get("path")
 
 
-def resolve_engine_paths(workspace_dir: str | Path | None = None) -> dict[str, Any]:
+def resolve_engine_paths(workspace_dir: str | Path | None = None, *, data_dir: Path | None = None) -> dict[str, Any]:
     """Resolve active SubTropica & AMFlow paths and Mathematica load snippets for generate_script."""
-    cfg, installed = _engine_inventory(workspace_dir, active_only=True)
+    cfg, installed = _engine_inventory(workspace_dir, active_only=True, data_dir=data_dir)
     return _active_paths(cfg["accel"], installed)
 
 

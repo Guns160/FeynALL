@@ -65,9 +65,9 @@ def default_profiles_config() -> dict[str, Any]:
     }
 
 
-def global_profiles_path() -> Path:
+def global_profiles_path(*, data_dir: Path | None = None) -> Path:
     """Path to user-global ~/.feynall/profiles.yaml (or FEYNALL_DATA_DIR/profiles.yaml)."""
-    return resolve_data_dir() / "profiles.yaml"
+    return (data_dir if data_dir is not None else resolve_data_dir()) / "profiles.yaml"
 
 
 def workspace_config_path(workspace_dir: str | Path) -> Path:
@@ -75,17 +75,17 @@ def workspace_config_path(workspace_dir: str | Path) -> Path:
     return Path(workspace_dir).expanduser().resolve() / ".feynall.json"
 
 
-def load_global_profiles() -> dict[str, Any]:
+def load_global_profiles(*, data_dir: Path | None = None) -> dict[str, Any]:
     """只读取全局文件，写入时不混入默认值或工作区覆盖项。"""
-    path = global_profiles_path()
+    path = global_profiles_path(data_dir=data_dir)
     return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
 
 
-def load_profiles(workspace_dir: str | Path | None = None) -> dict[str, Any]:
+def load_profiles(workspace_dir: str | Path | None = None, *, data_dir: Path | None = None) -> dict[str, Any]:
     """Load merged global (~/.feynall/profiles.yaml) and optional workspace (.feynall.json) config."""
     cfg = default_profiles_config()
 
-    raw = load_global_profiles()
+    raw = load_global_profiles(data_dir=data_dir)
     if isinstance(raw, dict):
         if "default_profile" in raw:
             cfg["default_profile"] = raw["default_profile"]
